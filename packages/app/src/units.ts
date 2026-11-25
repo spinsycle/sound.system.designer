@@ -47,13 +47,13 @@ export const unitName = (u: Units): string => u;
 export function parseLength(text: string, u: Units): number | null {
   let t = text.trim().toLowerCase();
   let unit = u;
-  const m = /\s*(mm|in|")$/.exec(t);
+  const m = /\s*(mm|in|"|”)$/.exec(t);
   if (m) {
     unit = m[1] === 'mm' ? 'mm' : 'in';
     t = t.slice(0, m.index).trim();
   }
   if (t === '') return null;
-  const mixed = /^(\d+)\s+(\d+)\/(\d+)$/.exec(t);
+  const mixed = /^(\d+)(?:\s+|\s*-\s*)(\d+)\/(\d+)$/.exec(t); // "1 1/2", or "5-1/2" as datasheets write it
   const frac = /^(\d+)\/(\d+)$/.exec(t);
   let v: number;
   if (mixed) {

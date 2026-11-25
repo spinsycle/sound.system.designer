@@ -10,7 +10,7 @@ import { BOOK_PROPORTIONS, type Cabinet, type BuildView as Build, computeBuild, 
 import { saveText } from './desktop';
 import { baffleHeight, baffleSvg, foldSvg, panelSvg, ringSvg, sheetDxf, sheetSvg, slug } from './export';
 import { type FrontRing, RING_SCREW_CM, ringScrews } from './carfront';
-import { layout3d } from './layout3d';
+import { clashWarnings, clearances, layout3d } from './layout3d';
 import { Scene3D } from './Scene3D';
 import type { Band, Project } from './system';
 import { sanitizeProject } from './system';
@@ -139,6 +139,8 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
   const [transparent, setTransparent] = useState(false);
   const [speakers, setSpeakers] = useState(true);
   const layout = useMemo(() => layout3d(v, project), [v, project]);
+  const clashes = useMemo(() => clearances(layout), [layout]);
+  const warnings = useMemo(() => [...v.warnings, ...clashWarnings(clashes, layout, v.bands.map((b) => b.name), project.units)], [v, clashes, layout, project.units]);
   const base = slug(project.name);
   const set = (patch: Partial<Project>): void => onChange(sanitizeProject({ ...project, ...patch }));
   const setShop = (patch: Partial<Project['shop']>): void => set({ shop: { ...project.shop, ...patch } });
@@ -284,8 +286,8 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
               Show speakers
             </button>
           </div>
-          <Scene3D layout={layout} explode={explode} transparent={transparent} speakers={speakers} />
-          <p className="hint">Drag to orbit, scroll or pinch to zoom. One cabinet per band is drawn; braces (drawn as window frames) and dividers show when see-through or exploded; every driver and port hole is cut through its baffle. With Show speakers off the driver hole is amber and the port blue; with it on the drivers are drawn installed, motor inside or outside as set on the box page.</p>
+          <Scene3D layout={layout} explode={explode} transparent={transparent} speakers={speakers} clashes={clashes} />
+          <p className="hint">Drag to orbit, scroll or pinch to zoom. One cabinet per band is drawn; braces (drawn as window frames) and dividers show when see-through or exploded; every driver and port hole is cut through its baffle. With Show speakers off the driver hole is amber and the port blue; with it on the drivers are drawn installed, motor inside or outside as set on the box page, to the outside diameter, cut-out and depth from the driver database (silver frame) or to an estimate from the cone (grey frame). A driver that hits a wall, brace, divider, port or another driver, and what it hits, are drawn red and listed in the warnings.</p>
         </section>
 
         <section>
@@ -410,9 +412,9 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
               ))}
             </tbody>
           </table>
-          {v.warnings.length > 0 && (
+          {warnings.length > 0 && (
             <ul className="warnings">
-              {v.warnings.map((w) => (
+              {warnings.map((w) => (
                 <li key={w}>{w}</li>
               ))}
             </ul>

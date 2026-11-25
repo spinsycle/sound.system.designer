@@ -6,7 +6,8 @@ import * as P from '@soundsystemdesigner/physics';
 import { DEFAULT_TAPER } from './build';
 import { type FrontRing, checkFront, ringOf, tweeterName, wooferName } from './carfront';
 import { type CarSub, computeCarElectric, computeCarSub, mountDepthCm } from './carsub';
-import { arrangementOf, coneDiameterM, slotLabel } from './loudspeaker';
+import { arrangementOf, slotLabel } from './loudspeaker';
+import { type Mount, MOTOR_CLEAR_M, designMount, driverLabel } from './mount';
 import { type Design, bp6RearPortLengthM, bp8InnerPortLengthM, bp8RearPortLengthM, compute, driverOf, flareOf, portLengthOf, portOpeningM, prOf, tlGeometryOf, tlLineVolumeM3 } from './model';
 import { type Band, type Project, bandName, summary } from './system';
 import { type Units, formatLength } from './units';
@@ -34,6 +35,8 @@ export interface Cutout {
   hM?: number;
   /** A driver mounted the other way from the cabinet's setting (push-pull side by side): true = motor outside. */
   magnetOut?: boolean;
+  /** A driver's frame, depth and motor (database numbers or estimates), for the 3D view and the clearance check. */
+  mount?: Mount;
 }
 
 /** A positioned hole on a baffle (m from the top-left). */
@@ -221,9 +224,10 @@ export interface HolePos {
   /** Width and height of the hole (both the diameter when round), m. */
   w: number;
   h: number;
+  mount?: Mount;
 }
 
-const holePos = (h: Cutout, cx: number, cy: number): HolePos => ({ kind: h.kind, cx, cy, r: h.diameterM / 2, shape: h.shape === 'rect' ? 'rect' : 'round', w: h.shape === 'rect' ? h.wM! : h.diameterM, h: h.shape === 'rect' ? h.hM! : h.diameterM, ...(h.magnetOut === undefined ? {} : { magnetOut: h.magnetOut }) });
+const holePos = (h: Cutout, cx: number, cy: number): HolePos => ({ kind: h.kind, cx, cy, r: h.diameterM / 2, shape: h.shape === 'rect' ? 'rect' : 'round', w: h.shape === 'rect' ? h.wM! : h.diameterM, h: h.shape === 'rect' ? h.hM! : h.diameterM, ...(h.magnetOut === undefined ? {} : { magnetOut: h.magnetOut }), ...(h.mount ? { mount: h.mount } : {}) });
 
 export function holePositions(c: Cabinet, rear = false): HolePos[] {
   if (rear) return (c.rearHoles ?? []).map((h) => holePos(h, h.cx, h.cy));
@@ -287,7 +291,7 @@ interface ChamberSpec {
   /** Rear-loaded: the driver is on the front baffle. Front-loaded: it hangs from the shelf and faces down into the horn. */
   driverOn: 'front' | 'shelf';
 }
-/** Least depth of the driver's chamber, m (an assumption: the driver's frame and magnet). */
+/** Least depth of the driver's chamber, m, when the driver's own depth is not known. */
 const CHAMBER_MIN_DEPTH_M = 0.1;
 
 /**
@@ -303,13 +307,16 @@ function foldedCabinet(f: P.FoldLayout, throatM2: number, t: number, title = 'Fo
   let throatD = 0;
   if (ch) {
     const dia = ch.driver.diameterM + 2 * HOLE_MARGIN;
+    // the chamber holds the whole driver: as deep (or, hanging from the shelf, as high) as the driver reaches behind the wall it is
+    // mounted on, plus the motor's clearance; the chamber's other side follows from the air, so the air is held where it can be
+    const reach = ch.driver.mount ? Math.max(CHAMBER_MIN_DEPTH_M, ch.driver.mount.depthM + MOTOR_CLEAR_M - t) : CHAMBER_MIN_DEPTH_M;
     if (ch.driverOn === 'front') {
       hcI = Math.max(dia, ch.airM3 / (wI * f.dI));
-      dc = Math.min(f.dI, Math.max(ch.airM3 / (wI * hcI), CHAMBER_MIN_DEPTH_M));
+      dc = Math.min(f.dI, Math.max(ch.airM3 / (wI * hcI), reach));
     } else {
-      const h0 = Math.max(CHAMBER_MIN_DEPTH_M, ch.airM3 / (wI * f.dI));
+      const h0 = Math.max(reach, ch.airM3 / (wI * f.dI));
       dc = Math.min(f.dI, Math.max(ch.airM3 / (wI * h0), dia));
-      hcI = Math.max(CHAMBER_MIN_DEPTH_M, ch.airM3 / (wI * dc));
+      hcI = Math.max(reach, ch.airM3 / (wI * dc));
     }
     throatD = ch.driverOn === 'shelf' ? ch.driver.diameterM : Math.min(throatM2 / wI, dc);
   }
@@ -409,7 +416,8 @@ function bandBuild(b: Band, name: string, shop: Project['shop'], u: Units): Band
   const shared = d.type === 'sealed' || d.type === 'ported';
   const n = shared ? b.perBox : 1;
   if (!shared && b.perBox > 1) warnings.push(`${name}: ${b.perBox} drivers per box is for sealed and ported boxes; this ${d.type} box is built with one driver per cabinet.`);
-  const driverHole: Cutout = { kind: 'driver', diameterM: 2 * Math.sqrt(driver.sd / Math.PI) };
+  const dm = designMount(d);
+  const driverHole: Cutout = { kind: 'driver', diameterM: dm.cutoutM, mount: dm };
   // push-pull side by side: the second half of the drivers is mounted the other way round
   const side = lay.pushPull && lay.pushPullStyle === 'side' && n >= 2;
   const nOut = side ? (lay.mount === 'out' ? Math.ceil(n / 2) : Math.floor(n / 2)) : lay.mount === 'out' ? n : 0;
@@ -600,7 +608,7 @@ function bandBuild(b: Band, name: string, shop: Project['shop'], u: Units): Band
     main.magnetOut = lay.mount === 'out';
   }
 
-  const dname = d.driverClass < P.ALL_DRIVER_CLASSES.length ? `${driver.name} driver` : 'Custom driver';
+  const dname = driverLabel(d);
   const parts = rectPortParts(ports, t);
   for (const c of cabinets) {
     if (c.fold || c.wedge || c.column || c.taper) continue;
@@ -641,15 +649,18 @@ export function speakerBuild(p: Project): BandBuild {
   const ports: BandBuild['ports'] = [];
   const prHoles: Cutout[] = [];
   const diameters: number[] = [];
+  const mounts: Mount[] = [];
   let air = 0;
   let disp = 0;
   arr.slots.forEach((spec, k) => {
     const s = sp.slots[k]!;
     const d = s.design;
     const driver = driverOf(d);
-    const dname = d.driverClass < P.ALL_DRIVER_CLASSES.length ? `${driver.name} driver` : 'Custom driver';
+    const dname = driverLabel(d);
     drivers.push({ name: dname, qty: spec.count });
-    diameters.push(coneDiameterM(driver.sd));
+    const m = designMount(d);
+    mounts.push(m);
+    diameters.push(m.cutoutM);
     disp += spec.count * P.driverDisplacementMount(driver.sd, d.layout.mount === 'out');
     // an open-baffle driver has no chamber, and a tweeter has its sealed back built in: neither adds air or a partition
     if (s.open || spec.role === 'tweeter') return;
@@ -737,22 +748,32 @@ export function speakerBuild(p: Project): BandBuild {
   const portHoles = ports.map(portCut);
   // a port under the drivers (the default) is part of the stack; one beside a driver or on the back is placed after it
   const below = pp.place === 'below';
-  const stack: Cutout[] = [...arr.layout.map((k) => ({ kind: 'driver' as const, diameterM: diameters[k]! })), ...(below ? portHoles : []), ...prHoles];
+  const stack: Cutout[] = [...arr.layout.map((k) => ({ kind: 'driver' as const, diameterM: diameters[k]!, mount: mounts[k]! })), ...(below ? portHoles : []), ...prHoles];
   let holes: Hole[];
   if (lay0.cols > 1) {
-    holes = gridHoles(arr.layout.map((k) => ({ kind: 'driver' as const, diameterM: diameters[k]! })), [...(below ? portHoles : []), ...prHoles], lay0.cols, g.wO, baffleH);
+    holes = gridHoles(arr.layout.map((k) => ({ kind: 'driver' as const, diameterM: diameters[k]!, mount: mounts[k]! })), [...(below ? portHoles : []), ...prHoles], lay0.cols, g.wO, baffleH);
   } else {
     const total = stack.reduce((a, h) => a + h.diameterM, 0) + HOLE_GAP * Math.max(stack.length - 1, 0);
     let y = Math.max(HOLE_MARGIN, (baffleH - total) / 3);
     const top = y;
     holes = stack.map((h) => {
+      // a chamber shelf across this hole: the hole (and everything after it) moves down to clear the shelf by a hole gap, so each
+      // driver sits wholly inside one chamber and no motor runs into a shelf. Shelves are measured from the top of the interior.
+      if (!down) {
+        for (const s of shelves) {
+          const shelfTop = t + s - HOLE_GAP;
+          const shelfBottom = t + s + t + HOLE_GAP;
+          if (y < shelfBottom && y + h.diameterM > shelfTop) y = shelfBottom;
+        }
+      }
       const cy = y + h.diameterM / 2;
       y += h.diameterM + HOLE_GAP;
       return { ...h, cx: g.wO / 2, cy };
     });
+    const bottom = holes.length ? Math.max(...holes.map((h) => h.cy + h.diameterM / 2)) : 0;
     const widest = Math.max(...stack.map((h) => h.diameterM));
     if (widest + 2 * HOLE_MARGIN > g.wO) warnings.push(`${name}: the ${fl(widest, u)} hole does not fit the ${formatLength(g.wO * 1000, u)} wide baffle. Make the baffle wider or choose a smaller driver.`);
-    if (top + total + HOLE_MARGIN > baffleH + 1e-9) warnings.push(`${name}: the drivers and ports do not all fit the ${fl(baffleH, u)} high baffle. Make it taller.`);
+    if (Math.max(top + total, bottom) + HOLE_MARGIN > baffleH + 1e-9) warnings.push(`${name}: the drivers and ports do not all fit the ${fl(baffleH, u)} high baffle. Make it taller.`);
   }
   let rearHoles: Hole[] | undefined;
   if (portHoles.length && !below) {
@@ -848,7 +869,7 @@ export function carBuild(p: Project): BandBuild {
   const u = p.units;
   const t = p.shop.thicknessMm / 1000;
   const driver = driverOf(d);
-  const dname = d.driverClass < P.ALL_DRIVER_CLASSES.length ? `${driver.name} driver` : 'Custom driver';
+  const dname = driverLabel(d);
   if (d.type === 'bandpass' || d.type === 'bandpass6' || d.type === 'bandpass8') {
     // one box per sub: every volume of the install's air is shared out (the 8th-order box's inner front chamber too)
     const n = c.count;
@@ -919,14 +940,15 @@ export function carBuild(p: Project): BandBuild {
   const vNet = d.volumeL / 1000;
   const o = c.build;
   const wedge = c.shape === 'wedge';
-  const driverDia = coneDiameterM(driver.sd);
+  const dm = designMount(d);
+  const driverDia = dm.cutoutM;
   const split = side ? { front: c.count, back: 0 } : pushPullSplit(c.count, lay.pushPull);
   if (lay.pushPull && c.count < 2) warnings.push(`${name}: push-pull needs at least two subs; this install has one.`);
   if (lay.pushPull && c.count % 2 === 1) warnings.push(`${name}: push-pull works in pairs; ${c.count} subs leaves one unpaired on the front.`);
   const down = lay.facing === 'down' && !wedge;
   if (lay.facing === 'down' && wedge) warnings.push(`${name}: a wedge box cannot fire down; it is built firing front.`);
-  const frontDrivers0: Cutout[] = Array.from({ length: split.front }, (_, i) => ({ kind: 'driver', diameterM: driverDia, ...(side ? { magnetOut: (i < Math.ceil(c.count / 2)) === (lay.mount === 'out') } : {}) }));
-  const rearDrivers0: Cutout[] = Array.from({ length: split.back }, () => ({ kind: 'driver', diameterM: driverDia }));
+  const frontDrivers0: Cutout[] = Array.from({ length: split.front }, (_, i) => ({ kind: 'driver', diameterM: driverDia, mount: dm, ...(side ? { magnetOut: (i < Math.ceil(c.count / 2)) === (lay.mount === 'out') } : {}) }));
+  const rearDrivers0: Cutout[] = Array.from({ length: split.back }, () => ({ kind: 'driver', diameterM: driverDia, mount: dm }));
   let g: P.BoxGeometry;
   let panels: P.Panel[];
   let cabWedge: P.WedgeGeometry | undefined;

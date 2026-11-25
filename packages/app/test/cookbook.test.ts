@@ -158,7 +158,7 @@ describe('survivors closed', () => {
   it('gasket length is one turn round every driver hole plus 10 %; felt is 60 % of the outside wall area', () => {
     const p = S.sanitizeProject({ ...S.DEFAULT_PROJECT, shop: { ...S.DEFAULT_PROJECT.shop, thicknessMm: 12 }, bands: [{ design: d15({ type: 'sealed', volumeL: 100 }) }] });
     const v = L.computeBuild(p);
-    const dia = 2 * Math.sqrt(M.driverOf(d15({})).sd / Math.PI);
+    const dia = 2 * Math.sqrt(M.driverOf(d15({})).sd / Math.PI) * 1.12; // the estimated cut-out
     const gasket = v.bom.find((x) => x.item.startsWith('Driver gasket'))!;
     expect(gasket.qty).toBeCloseTo(Math.ceil(Math.PI * dia * 1.1 * 10 - 1e-9) / 10, 10);
     const g = v.bands[0]!.cabinets[0]!.geometry;

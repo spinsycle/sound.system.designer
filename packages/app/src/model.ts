@@ -358,17 +358,20 @@ export const DEFAULT_DESIGN: Design = {
 
 const classNamed = (name: string): number => P.ALL_DRIVER_CLASSES.findIndex((d) => d.name === name);
 
-/** Generic starting points. Invented values, not any product. */
+/**
+ * Generic starting points. Invented values, not any product. Each chamber is big enough to hold its driver (1.19 checks the cut-out
+ * and the depth behind it): the scoop is 54 cm wide so the chamber across its top holds its 50 L, not twice that.
+ */
 export const HORN_PRESETS: readonly { label: string; patch: Partial<Design> }[] = [
-  { label: 'Bass horn', patch: { driverClass: 3, volumeL: 60, plotRange: 'low', horn: { ...DEFAULT_DESIGN.horn } } },
-  { label: 'Scoop', patch: { driverClass: 3, plotRange: 'low', horn: { ...DEFAULT_DESIGN.horn, loading: 'rear', throatCm2: 600, mouthCm2: 6000, throatChamberL: 40, fold: true, foldStyle: 'tapered', legs: 2, widthCm: 90, depthCm: 96 } } },
+  { label: 'Bass horn', patch: { driverClass: 3, volumeL: 87, plotRange: 'low', horn: { ...DEFAULT_DESIGN.horn } } },
+  { label: 'Scoop', patch: { driverClass: 3, plotRange: 'low', horn: { ...DEFAULT_DESIGN.horn, loading: 'rear', throatCm2: 600, mouthCm2: 6000, throatChamberL: 50, fold: true, foldStyle: 'tapered', legs: 2, widthCm: 54, depthCm: 112 } } },
   {
     label: 'Mid horn',
-    patch: { driverClass: 5, volumeL: 6, plotRange: 'low', horn: { ...DEFAULT_DESIGN.horn, flare: 'hyperbolic', cutoffHz: 200, t: 0.7, throatCm2: 120, mouthCm2: 1500, throatChamberL: 0.3, widthCm: 30 } },
+    patch: { driverClass: 5, volumeL: 6.6, plotRange: 'low', horn: { ...DEFAULT_DESIGN.horn, flare: 'hyperbolic', cutoffHz: 200, t: 0.7, throatCm2: 120, mouthCm2: 1500, throatChamberL: 0.3, widthCm: 30 } },
   },
   {
     label: 'HF horn',
-    patch: { driverClass: 7, volumeL: 0.1, plotRange: 'high', horn: { ...DEFAULT_DESIGN.horn, flare: 'tractrix', cutoffHz: 600, throatCm2: 5, mouthCm2: 260, throatChamberL: 0, widthCm: 15 } },
+    patch: { driverClass: 7, volumeL: 0.11, plotRange: 'high', horn: { ...DEFAULT_DESIGN.horn, flare: 'tractrix', cutoffHz: 600, throatCm2: 5, mouthCm2: 260, throatChamberL: 0, widthCm: 15 } },
   },
   // desktop-size horns (generic): a 6.5 in sub bin, a 4 in mid horn and a 0.75 in compression-driver horn
   {
@@ -377,7 +380,7 @@ export const HORN_PRESETS: readonly { label: string; patch: Partial<Design> }[] 
   },
   {
     label: 'Mini mid horn',
-    patch: { driverClass: classNamed('4 in mid'), volumeL: 0.5, plotRange: 'low', horn: { ...DEFAULT_DESIGN.horn, flare: 'hyperbolic', cutoffHz: 400, t: 0.7, throatCm2: 15, mouthCm2: 250, throatChamberL: 0.05, widthCm: 15 } },
+    patch: { driverClass: classNamed('4 in mid'), volumeL: 0.9, plotRange: 'low', horn: { ...DEFAULT_DESIGN.horn, flare: 'hyperbolic', cutoffHz: 400, t: 0.7, throatCm2: 15, mouthCm2: 250, throatChamberL: 0.05, widthCm: 15 } },
   },
   {
     label: 'Mini HF horn',

@@ -84,7 +84,7 @@ describe('the driver form', () => {
   });
   it('reports a field that is not a number and ignores empty ones', () => {
     const { input, errors } = inputFromForm({ ...blankForm(), fs: 'abc', re: '4' });
-    expect(errors).toEqual(['fs is not a number.']);
+    expect(errors).toEqual(['Resonant frequency fs is not a number.']);
     expect(input).toMatchObject({ re: 4 });
     expect('fs' in input).toBe(false);
   });

@@ -4,10 +4,13 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { Hole3, Layout3 } from './layout3d';
+import type { Clash, Hole3, Layout3 } from './layout3d';
+import { bodyRadius } from './layout3d';
 
 const BAND_COLOURS = [0x6fb6c9, 0x9ccf7a, 0xd9a6e0, 0xf08a6c];
 const colour = (band: number): number => BAND_COLOURS[band % BAND_COLOURS.length]!;
+/** Anything a driver hits, and the driver itself, is drawn in this. */
+const CLASH = 0xe0413a;
 
 interface Rig {
   renderer: THREE.WebGLRenderer;
@@ -57,8 +60,9 @@ function outlinePlate(outline: [number, number][], t: number, holes: Hole3[]): T
   return geo;
 }
 
-function build(rig: Rig, layout: Layout3, explode: number, transparent: boolean, speakers: boolean): void {
+function build(rig: Rig, layout: Layout3, explode: number, transparent: boolean, speakers: boolean, clashes: readonly Clash[]): void {
   disposeGroup(rig.group);
+  const hit = (list: Clash['target']['list'], i: number): boolean => clashes.some((c) => (c.target.list === list && c.target.i === i) || (list === 'drivers' && c.driver === i));
   const [w, h, d] = layout.extent;
   const centre = new THREE.Vector3(w / 2, h / 2, -d / 2);
   const edge = new THREE.LineBasicMaterial({ color: 0x1a1a19 });
@@ -75,11 +79,11 @@ function build(rig: Rig, layout: Layout3, explode: number, transparent: boolean,
   };
   const opacity = transparent ? 0.35 : 1;
 
-  for (const b of layout.boxes) {
+  layout.boxes.forEach((b, bi) => {
     const o = new THREE.Vector3(...b.origin);
     const c = new THREE.Vector3(...b.center);
     c.add(c.clone().sub(o).multiplyScalar(explode));
-    if (b.kind !== 'panel' && !transparent && explode === 0) continue; // inside a solid box: nothing to see
+    if (b.kind !== 'panel' && !transparent && explode === 0) return; // inside a solid box: nothing to see
     let geo: THREE.BufferGeometry;
     if (b.holes?.length && b.holeAxis === 'y') {
       // the baffle is the bottom panel: draw the plate in x-y with v running along -z, then lay it flat
@@ -87,12 +91,12 @@ function build(rig: Rig, layout: Layout3, explode: number, transparent: boolean,
       geo.rotateX(-Math.PI / 2);
     } else if (b.holes?.length) geo = plate(b.size[0], b.size[1], b.size[2], b.holes);
     else geo = new THREE.BoxGeometry(...b.size);
-    addMesh(geo, b.kind === 'brace' ? 0xc9a36b : colour(b.band), b.kind === 'panel' ? opacity : 0.9, c, b.tilt ?? 0);
-  }
-  for (const q of layout.prisms) {
+    addMesh(geo, hit('boxes', bi) ? CLASH : b.kind === 'brace' ? 0xc9a36b : colour(b.band), b.kind === 'panel' ? opacity : 0.9, c, b.tilt ?? 0);
+  });
+  for (const [qi, q] of layout.prisms.entries()) {
     // a brace is inside a solid box: nothing to see until it is see-through or exploded
     if (q.kind === 'brace' && !transparent && explode === 0) continue;
-    const colourOf = q.kind === 'brace' ? 0xc9a36b : colour(q.band);
+    const colourOf = hit('prisms', qi) ? CLASH : q.kind === 'brace' ? 0xc9a36b : colour(q.band);
     const opacityOf = q.kind === 'brace' ? 0.9 : opacity;
     // eight corners: the throat quad then the mouth quad, each in order bottom-left, bottom-right, top-right, top-left
     const p = q.points.flat();
@@ -128,7 +132,7 @@ function build(rig: Rig, layout: Layout3, explode: number, transparent: boolean,
     }
     addMesh(geo, colourOf, opacityOf, off.clone());
   }
-  for (const t of layout.tubes) {
+  for (const [ti, t] of layout.tubes.entries()) {
     const up = t.axis === 'y';
     let geo: THREE.BufferGeometry;
     if (t.rect) {
@@ -139,29 +143,59 @@ function build(rig: Rig, layout: Layout3, explode: number, transparent: boolean,
       if (!up) geo.rotateX(Math.PI / 2); // along z
     }
     const at = up ? new THREE.Vector3(t.center[0], t.center[1] + t.length / 2, t.center[2]) : new THREE.Vector3(t.center[0], t.center[1], t.center[2] - t.length / 2);
-    addMesh(geo, 0xd8d6d0, 0.9, at);
+    addMesh(geo, hit('tubes', ti) ? CLASH : 0xd8d6d0, 0.9, at);
   }
   if (speakers) {
     // each driver: a flange ring, a cone dish narrowing away from the flange and a motor behind it, along the driver's direction
     const flange = new THREE.MeshStandardMaterial({ color: 0x8a8a86, roughness: 0.6 });
     const coneMat = new THREE.MeshStandardMaterial({ color: 0x1c1c1b, roughness: 0.9, side: THREE.DoubleSide });
     const motorMat = new THREE.MeshStandardMaterial({ color: 0x4a4a48, roughness: 0.5, metalness: 0.4 });
-    for (const dr of layout.drivers) {
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0xb4b8bc, roughness: 0.4, metalness: 0.5 });
+    const clashMat = new THREE.MeshStandardMaterial({ color: CLASH, roughness: 0.6 });
+    layout.drivers.forEach((dr, di) => {
       const r = dr.radius;
       const g = new THREE.Group();
-      g.add(new THREE.Mesh(new THREE.TorusGeometry(r * 0.98, r * 0.06, 8, 40), flange));
-      const coneGeo = new THREE.CylinderGeometry(r * 0.28, r * 0.9, r * 0.5, 32, 1, true);
-      coneGeo.rotateX(-Math.PI / 2); // wide end at the flange, narrow end away from it (towards local -z)
-      coneGeo.translate(0, 0, -r * 0.25);
-      g.add(new THREE.Mesh(coneGeo, coneMat));
-      const motorGeo = new THREE.CylinderGeometry(r * 0.5, r * 0.5, r * 0.55, 24);
-      motorGeo.rotateX(-Math.PI / 2);
-      motorGeo.translate(0, 0, -r * 0.5 - r * 0.275);
-      g.add(new THREE.Mesh(motorGeo, motorMat));
+      const m = dr.mount;
+      if (m) {
+        // drawn to its own size: the flange ring on the baffle face (outside diameter, flange thickness), the basket narrowing from
+        // the cut-out to the motor by half the depth, the cone dish inside it, the motor to the full depth. A driver whose size is
+        // estimated keeps the plain grey frame; a database driver with its own numbers gets a silver one; a clashing one is red.
+        const bad = hit('drivers', di);
+        const ring = new THREE.Shape();
+        ring.absarc(0, 0, m.outsideM / 2, 0, Math.PI * 2, false);
+        const inner = new THREE.Path();
+        inner.absarc(0, 0, (m.cutoutM / 2) * 0.9, 0, Math.PI * 2, true);
+        ring.holes.push(inner);
+        g.add(new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: m.flangeM, bevelEnabled: false, curveSegments: 40 }), bad ? clashMat : m.estimated ? flange : frameMat));
+        const basketEnd = 0.5 * m.depthM;
+        const basket = new THREE.CylinderGeometry(bodyRadius(m, basketEnd), bodyRadius(m, 0), basketEnd, 32, 1, true);
+        basket.rotateX(-Math.PI / 2);
+        basket.translate(0, 0, -basketEnd / 2);
+        g.add(new THREE.Mesh(basket, bad ? clashMat : m.estimated ? flange : frameMat));
+        const dish = new THREE.CylinderGeometry((m.cutoutM / 2) * 0.3, (m.cutoutM / 2) * 0.88, 0.3 * m.depthM, 32, 1, true);
+        dish.rotateX(-Math.PI / 2);
+        dish.translate(0, 0, -0.15 * m.depthM);
+        g.add(new THREE.Mesh(dish, coneMat));
+        const motorLen = m.depthM - basketEnd;
+        const motor = new THREE.CylinderGeometry(m.motorM / 2, m.motorM / 2, motorLen, 32);
+        motor.rotateX(-Math.PI / 2);
+        motor.translate(0, 0, -basketEnd - motorLen / 2);
+        g.add(new THREE.Mesh(motor, bad ? clashMat : motorMat));
+      } else {
+        g.add(new THREE.Mesh(new THREE.TorusGeometry(r * 0.98, r * 0.06, 8, 40), flange));
+        const coneGeo = new THREE.CylinderGeometry(r * 0.28, r * 0.9, r * 0.5, 32, 1, true);
+        coneGeo.rotateX(-Math.PI / 2); // wide end at the flange, narrow end away from it (towards local -z)
+        coneGeo.translate(0, 0, -r * 0.25);
+        g.add(new THREE.Mesh(coneGeo, coneMat));
+        const motorGeo = new THREE.CylinderGeometry(r * 0.5, r * 0.5, r * 0.55, 24);
+        motorGeo.rotateX(-Math.PI / 2);
+        motorGeo.translate(0, 0, -r * 0.5 - r * 0.275);
+        g.add(new THREE.Mesh(motorGeo, motorMat));
+      }
       g.position.set(...dr.flange);
       g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(...dr.dir).normalize());
       rig.group.add(g);
-    }
+    });
   }
   for (const dsc of layout.discs) {
     if (speakers && dsc.kind === 'driver') continue; // the installed driver stands in for the hole marker
@@ -195,7 +229,7 @@ function build(rig: Rig, layout: Layout3, explode: number, transparent: boolean,
   }
 }
 
-export function Scene3D({ layout, explode, transparent, speakers }: { layout: Layout3; explode: number; transparent: boolean; speakers: boolean }) {
+export function Scene3D({ layout, explode, transparent, speakers, clashes = [] }: { layout: Layout3; explode: number; transparent: boolean; speakers: boolean; clashes?: readonly Clash[] }) {
   const host = useRef<HTMLDivElement>(null);
   const rig = useRef<Rig | null>(null);
 
@@ -254,8 +288,8 @@ export function Scene3D({ layout, explode, transparent, speakers }: { layout: La
   }, []);
 
   useEffect(() => {
-    if (rig.current) build(rig.current, layout, explode, transparent, speakers);
-  }, [layout, explode, transparent, speakers]);
+    if (rig.current) build(rig.current, layout, explode, transparent, speakers, clashes);
+  }, [layout, explode, transparent, speakers, clashes]);
 
   return <div ref={host} className="scene3d" role="img" aria-label="3D preview of the cabinets. Drag to orbit, scroll to zoom." />;
 }

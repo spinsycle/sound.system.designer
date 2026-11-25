@@ -17,7 +17,13 @@ export type DriverSource = (typeof DRIVER_SOURCES)[number];
 
 /** SI numbers of an entry. The first five are always present; the rest are optional and filled when they can be derived. */
 export const CORE_KEYS = ['fs', 're', 'qes', 'qms', 'qts'] as const;
-export const OPTIONAL_KEYS = ['vasM3', 'sd', 'xmax', 'pe', 'le', 'mms', 'cms', 'bl', 'rms', 'sensDb', 'znomOhm', 'xmechM', 'cutoutWM', 'cutoutHM', 'depthM'] as const;
+export const OPTIONAL_KEYS = [
+  'vasM3', 'sd', 'xmax', 'pe', 'le', 'mms', 'cms', 'bl', 'rms', 'sensDb', 'znomOhm', 'xmechM', 'cutoutWM', 'cutoutHM', 'depthM',
+  // datasheet extras (1.19): power, coils, mounting, size, weight, response and price
+  'pmaxW', 'coils', 'coilOhm', 'nomDiaM', 'outsideDiaM', 'boltCircleM', 'mountHoles', 'flangeM', 'vcDiaM', 'weightKg', 'freqLoHz', 'freqHiHz', 'price',
+] as const;
+/** Counts: whole numbers only. */
+const INTEGER_KEYS = new Set<string>(['coils', 'mountHoles']);
 type OptionalKey = (typeof OPTIONAL_KEYS)[number];
 
 export interface DriverEntry {
@@ -28,6 +34,8 @@ export interface DriverEntry {
   manufacturer: string;
   series: string;
   model: string;
+  /** Seller's part or catalogue number (the model is the maker's name for it). */
+  partNumber: string;
   kind: DriverKind;
   favourite: boolean;
   source: DriverSource;
@@ -65,6 +73,25 @@ export interface DriverEntry {
   cutoutHM?: number;
   /** Mounting depth behind the baffle, m. */
   depthM?: number;
+  /** Peak (MAX) power, W; `pe` is the RMS rating. */
+  pmaxW?: number;
+  /** Voice coils (1, or 2 for a dual coil) and the impedance of each coil, ohm. Znom is worked out as the coils in series when not given. */
+  coils?: number;
+  coilOhm?: number;
+  /** Nominal size, overall outside (frame) diameter, bolt circle diameter, number of mounting holes and flange thickness, m. */
+  nomDiaM?: number;
+  outsideDiaM?: number;
+  boltCircleM?: number;
+  mountHoles?: number;
+  flangeM?: number;
+  /** Voice coil diameter, m. */
+  vcDiaM?: number;
+  weightKg?: number;
+  /** Rated frequency response, Hz. */
+  freqLoHz?: number;
+  freqHiHz?: number;
+  /** Price of one driver, in the price list's currency. */
+  price?: number;
   /** Keys that were computed, not entered. */
   derived: string[];
   /** The Driver Probe record this came from, kept for a later re-fit. */
@@ -72,7 +99,7 @@ export interface DriverEntry {
 }
 
 /** What a form, CSV row or probe record can hand in: any numbers, text optional. Everything is checked by buildEntry. */
-export type DriverInput = Partial<Pick<DriverEntry, 'id' | 'name' | 'manufacturer' | 'series' | 'model' | 'kind' | 'favourite' | 'source' | 'notes' | 'addedAt' | 'record'>> &
+export type DriverInput = Partial<Pick<DriverEntry, 'id' | 'name' | 'manufacturer' | 'series' | 'model' | 'partNumber' | 'kind' | 'favourite' | 'source' | 'notes' | 'addedAt' | 'record'>> &
   Partial<Record<(typeof CORE_KEYS)[number] | OptionalKey, number>>;
 
 /** Accepted range per number (SI). Outside it the entry is refused, not clamped: a wrong number that looks fine is worse than none. */
@@ -97,8 +124,21 @@ export const RANGES: Record<(typeof CORE_KEYS)[number] | OptionalKey, [number, n
   cutoutWM: [0.03, 0.4],
   cutoutHM: [0.03, 0.4],
   depthM: [0.01, 0.3],
+  pmaxW: [0.5, 50000],
+  coils: [1, 4],
+  coilOhm: [0.5, 32],
+  nomDiaM: [0.01, 1],
+  outsideDiaM: [0.01, 1],
+  boltCircleM: [0.01, 1],
+  mountHoles: [0, 32],
+  flangeM: [0.0005, 0.05],
+  vcDiaM: [0.003, 0.25],
+  weightKg: [0.005, 100],
+  freqLoHz: [1, 50000],
+  freqHiHz: [1, 50000],
+  price: [0, 1e6],
 };
-const LABEL: Record<string, string> = { fs: 'fs', re: 'Re', qes: 'Qes', qms: 'Qms', qts: 'Qts', vasM3: 'Vas', sd: 'Sd', xmax: 'Xmax', pe: 'Pe', le: 'Le', mms: 'Mms', cms: 'Cms', bl: 'Bl', rms: 'Rms', sensDb: 'Sensitivity', znomOhm: 'Znom', xmechM: 'Xmech', cutoutWM: 'Cut-out width', cutoutHM: 'Cut-out height', depthM: 'Mounting depth' };
+const LABEL: Record<string, string> = { fs: 'fs', re: 'Re', qes: 'Qes', qms: 'Qms', qts: 'Qts', vasM3: 'Vas', sd: 'Sd', xmax: 'Xmax', pe: 'Pe', le: 'Le', mms: 'Mms', cms: 'Cms', bl: 'Bl', rms: 'Rms', sensDb: 'Sensitivity', znomOhm: 'Znom', xmechM: 'Xmech', cutoutWM: 'Cut-out width', cutoutHM: 'Cut-out height', depthM: 'Mounting depth', pmaxW: 'Power MAX', coils: 'Voice coils', coilOhm: 'Ohms per coil', nomDiaM: 'Nominal diameter', outsideDiaM: 'Outside diameter', boltCircleM: 'Bolt circle', mountHoles: 'Mounting holes', flangeM: 'Flange thickness', vcDiaM: 'Voice coil diameter', weightKg: 'Weight', freqLoHz: 'Response low end', freqHiHz: 'Response high end', price: 'Price' };
 
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const text = (x: unknown, fallback: string, max = 120): string => (typeof x === 'string' && x.trim() ? x.trim().slice(0, max) : fallback);
@@ -141,8 +181,13 @@ export function buildEntry(input: DriverInput, id: string, now: string): { ok: t
     if (x === undefined) continue;
     const [lo, hi] = RANGES[k];
     if (!num(x) || x < lo || x > hi) errors.push(`${LABEL[k]} must be a number from ${lo} to ${hi}.`);
+    else if (INTEGER_KEYS.has(k) && !Number.isInteger(x)) errors.push(`${LABEL[k]} must be a whole number.`);
     else v[k] = x;
   }
+  // datasheet numbers that contradict each other are refused rather than guessed at
+  if (v.pe !== undefined && v.pmaxW !== undefined && v.pmaxW < v.pe) errors.push('Power MAX must be at least the RMS power (Pe).');
+  if (v.freqLoHz !== undefined && v.freqHiHz !== undefined && v.freqHiHz <= v.freqLoHz) errors.push('The response high end must be above its low end.');
+  if (v.cutoutWM !== undefined && v.outsideDiaM !== undefined && v.cutoutWM >= v.outsideDiaM) errors.push('The cut-out must be smaller than the outside diameter, or the frame falls through the hole.');
   const derived: string[] = [];
   if (v.qts !== undefined && v.qes !== undefined && v.qms !== undefined) {
     const q = 1 / (1 / v.qes + 1 / v.qms);
@@ -167,6 +212,7 @@ export function buildEntry(input: DriverInput, id: string, now: string): { ok: t
   }
   if (v.mms === undefined && v.cms !== undefined) (v.mms = 1 / (ws * ws * v.cms)), derived.push('mms');
   else if (v.cms === undefined && v.mms !== undefined) (v.cms = 1 / (ws * ws * v.mms)), derived.push('cms');
+  if (v.znomOhm === undefined && v.coils !== undefined && v.coilOhm !== undefined) (v.znomOhm = v.coils * v.coilOhm), derived.push('znomOhm');
   if (v.mms !== undefined) {
     if (v.bl === undefined) (v.bl = Math.sqrt((ws * v.mms * re) / qes)), derived.push('bl');
     if (v.rms === undefined) (v.rms = (ws * v.mms) / qms), derived.push('rms');
@@ -181,6 +227,7 @@ export function buildEntry(input: DriverInput, id: string, now: string): { ok: t
     manufacturer,
     series,
     model,
+    partNumber: text(input.partNumber, '', 60),
     kind: DRIVER_KINDS.includes(input.kind as DriverKind) ? (input.kind as DriverKind) : guessKind({ fs, sd: v.sd }, text(input.name, '')),
     favourite: input.favourite === true,
     source: DRIVER_SOURCES.includes(input.source as DriverSource) ? (input.source as DriverSource) : 'hand',
@@ -231,13 +278,20 @@ export interface DriverSnapshot {
   cutoutWM?: number;
   cutoutHM?: number;
   depthM?: number;
+  /** Outside diameter, flange thickness and price, when the entry has them (the 3D view, the double baffle and the price list use them). */
+  outsideDiaM?: number;
+  flangeM?: number;
+  price?: number;
 }
 const SNAP_KEYS = ['fs', 're', 'qes', 'qms', 'vasM3', 'sd', 'xmax', 'pe'] as const;
-const SNAP_OPTIONAL = ['le', 'cutoutWM', 'cutoutHM', 'depthM'] as const;
+const SNAP_OPTIONAL = ['le', 'cutoutWM', 'cutoutHM', 'depthM', 'outsideDiaM', 'flangeM', 'price'] as const;
 
 export function snapshotOf(e: DriverEntry): DriverSnapshot | null {
   const s = entryToSpec(e);
-  return s ? { id: e.id, name: e.name, fs: s.fs, re: s.re, qes: s.qes, qms: s.qms, vasM3: s.vasM3, sd: s.sd, xmax: s.xmax, pe: s.pe, ...(s.le !== undefined ? { le: s.le } : {}), ...(e.cutoutWM !== undefined ? { cutoutWM: e.cutoutWM } : {}), ...(e.cutoutHM !== undefined ? { cutoutHM: e.cutoutHM } : {}), ...(e.depthM !== undefined ? { depthM: e.depthM } : {}) } : null;
+  if (!s) return null;
+  const snap: DriverSnapshot = { id: e.id, name: e.name, fs: s.fs, re: s.re, qes: s.qes, qms: s.qms, vasM3: s.vasM3, sd: s.sd, xmax: s.xmax, pe: s.pe };
+  for (const k of SNAP_OPTIONAL) if (e[k] !== undefined) snap[k] = e[k];
+  return snap;
 }
 export const snapshotSpec = (s: DriverSnapshot): DriverSpec => ({ name: s.name, fs: s.fs, qes: s.qes, qms: s.qms, vasM3: s.vasM3, sd: s.sd, re: s.re, xmax: s.xmax, pe: s.pe, ...(s.le !== undefined ? { le: s.le } : {}) });
 

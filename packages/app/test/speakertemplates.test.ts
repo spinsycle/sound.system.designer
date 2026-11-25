@@ -69,10 +69,10 @@ describe('the starting points hold the numbers they say', () => {
   it('woofer air, drivers and baffles', () => {
     const got = L.SPEAKER_TEMPLATES.map((t) => [t.speaker.slots[0]!.design.volumeL, P.ALL_DRIVER_CLASSES[t.speaker.slots[0]!.design.driverClass]!.name, t.speaker.baffleWidthCm, t.speaker.baffleHeightCm, t.speaker.xover[0]]);
     expect(got).toEqual([
-      [3, '4 in', 14, 22, 3000],
+      [3, '4 in', 14, 23, 3000],
       [8, '5.25 in', 20, 32, 2500],
       [12, '5.25 in', 20, 36, 2500],
-      [10, '5.25 in', 24, 30, 2500],
+      [10, '5.25 in', 28, 30, 2500],
       [25, '8 in', 24, 95, 1800],
       [5, '4 in mid', 16, 40, 2500],
       [20, '5.25 in', 18, 100, 2500],

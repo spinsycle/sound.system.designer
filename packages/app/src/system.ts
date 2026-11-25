@@ -130,6 +130,14 @@ const bin = (driverClass: number, volumeL: number, throat: number, mouth: number
   horn: horn(throat, mouth, length),
 });
 
+/**
+ * Interior proportions width 1.44 : height 2 : depth 1 (a Cookbook ratio) for a horn's chamber: squarer than the default 2.6 : 1.6 : 1,
+ * so the chamber's front is wide enough for the driver's cut-out and deep enough for its motor (1.19 checks both).
+ */
+const CHAMBER_BUILD = { build: { ...DEFAULT_BUILD, rw: 1.44, rh: 2, rd: 1 } };
+/** The same for the 18 and 21 in bass chambers, whose cut-outs need a front nearly as wide as it is tall: 1.7 : 1.8 : 1. */
+const BASS_CHAMBER_BUILD = { build: { ...DEFAULT_BUILD, rw: 1.7, rh: 1.8, rd: 1 } };
+
 const DEFAULT_BANDS = (): Band[] => [band(SUB_18), band(MID_12), band(MID_65), band(HF_HORN)];
 export const DEFAULT_PROJECT: Project = {
   nBands: 1,
@@ -174,25 +182,25 @@ export const TEMPLATES: readonly Template[] = [
     label: 'Jamaican-style: roots dub stack',
     description: 'Four-way: a deep folded 21 in bass bin, 15 in mid bin, 8 in mid horn and a compression-driver horn; 90 Hz, 400 Hz and 2.5 kHz.',
     xover: [90, 400, 2500],
-    bands: [band(bin(4, 60, 450, 6000, 1.9)), band(bin(2, 25, 300, 2500, 0.6)), band(bin(5, 6, 80, 800, 0.12, true)), band(HF_HORN)],
+    bands: [band(bin(4, 80, 450, 6000, 1.9), BASS_CHAMBER_BUILD), band(bin(2, 48, 300, 2500, 0.6), CHAMBER_BUILD), band(bin(5, 6.5, 80, 800, 0.12, true), CHAMBER_BUILD), band(HF_HORN)],
   },
   {
     label: 'Jamaican-style: dancehall stack',
     description: 'Four-way: an 18 in scoop, 12 in mid bin, 6.5 in mid horn and a compression-driver horn; 100 Hz, 900 Hz and 3 kHz (above the mid horn flare cutoff of about 740 Hz).',
     xover: [100, 900, 3000],
-    bands: [band(scoop(3, 40, 600, 4000, 1.0)), band(bin(1, 20, 250, 2000, 0.5)), band(bin(6, 4, 60, 900, 0.1, true)), band(HF_HORN)],
+    bands: [band(scoop(3, 50, 600, 4000, 1.0), BASS_CHAMBER_BUILD), band(bin(1, 20, 250, 2000, 0.5), CHAMBER_BUILD), band(bin(6, 4, 60, 900, 0.1, true)), band(HF_HORN)],
   },
   {
     label: 'Jamaican-style: small set',
     description: 'Three-way: a 15 in scoop, a 12 in mid bin and a compression-driver horn; 100 Hz and 2.4 kHz.',
     xover: [100, 2400],
-    bands: [band(scoop(2, 30, 400, 3000, 0.9)), band(bin(1, 20, 250, 2000, 0.6)), band({ ...HF_HORN, horn: horn(4, 150, 0.25) })],
+    bands: [band(scoop(2, 48, 400, 3000, 0.9), CHAMBER_BUILD), band(bin(1, 20, 250, 2000, 0.6), CHAMBER_BUILD), band({ ...HF_HORN, horn: horn(4, 150, 0.25) })],
   },
   {
     label: "Jamaican-style: selector's rig",
     description: 'Two-way: an 18 in scoop and one 8 in horn-loaded top, crossed at 250 Hz.',
     xover: [250],
-    bands: [band(scoop(3, 50, 600, 4000, 1.0)), band(bin(5, 6, 80, 800, 0.2, true))],
+    bands: [band(scoop(3, 50, 600, 4000, 1.0), BASS_CHAMBER_BUILD), band(bin(5, 6.5, 80, 800, 0.2, true), CHAMBER_BUILD)],
   },
   // desktop-size stacks: small drivers and small horns. A small horn flares out at a high frequency, so the mid and top horns here
   // are crossed above their cutoffs and the scoop only plays the upper bass; the ported 6.5 in sub carries the low end.
@@ -203,7 +211,7 @@ export const TEMPLATES: readonly Template[] = [
     lowestHz: 60,
     bands: [
       band({ driverClass: cn('6.5 in sub'), type: 'ported', volumeL: 6, tuneHz: 55 }),
-      band(bin(cn('4 in mid'), 0.5, 15, 250, 0.2, true)),
+      band(bin(cn('4 in mid'), 0.9, 15, 250, 0.2, true)),
       band(bin(cn('0.75 in compression'), 0.1, 2, 42, 0.06, true), { invert: true }),
     ],
   },
@@ -213,8 +221,8 @@ export const TEMPLATES: readonly Template[] = [
     xover: [450, 2800],
     lowestHz: 110,
     bands: [
-      band(scoop(cn('6.5 in sub'), 3, 40, 500, 0.4)),
-      band(bin(cn('4 in mid'), 0.5, 15, 250, 0.2, true)),
+      band(scoop(cn('6.5 in sub'), 3.3, 40, 500, 0.4), CHAMBER_BUILD),
+      band(bin(cn('4 in mid'), 0.9, 15, 250, 0.2, true)),
       band(bin(cn('0.75 in compression'), 0.1, 2, 42, 0.06, true), { invert: true }),
     ],
   },

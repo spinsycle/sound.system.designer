@@ -8,13 +8,14 @@ import { splitLine, num } from '../probe/csvimport';
 import { type DriverEntry, type DriverInput, buildEntry } from './entry';
 
 export const DB_CSV_TEMPLATE =
-  'manufacturer,series,model,name,kind,favourite,fs_hz,qts,qes,qms,re_ohm,vas_l,sd_cm2,xmax_mm,pe_w,le_mh,mms_g,cms_mm_n,bl_tm,rms,sens_db,znom_ohm,xmech_mm,cutout_mm,cutout_h_mm,depth_mm,notes\n' +
-  'Generic,Generic,Example 12 in,,woofer,no,38,0.35,0.40,4.5,5.4,90,520,8,400,1.2,,,,,92,8,,,,,from a datasheet\n';
+  'manufacturer,series,model,part_number,name,kind,favourite,fs_hz,qts,qes,qms,re_ohm,vas_l,sd_cm2,xmax_mm,pe_w,pmax_w,le_mh,mms_g,cms_mm_n,bl_tm,rms,sens_db,znom_ohm,coils,coil_ohm,xmech_mm,nom_dia_mm,od_mm,cutout_mm,cutout_h_mm,depth_mm,bolt_circle_mm,mount_holes,flange_mm,vc_dia_mm,freq_lo_hz,freq_hi_hz,weight_kg,price,notes\n' +
+  'Generic,Generic,Example 12 in,,,woofer,no,38,0.35,0.40,4.5,5.4,90,520,8,400,800,1.2,,,,,92,8,1,8,,305,310,282,,140,295,8,8,65,35,2000,6.5,120,from a datasheet\n';
 
 const ALIASES: Record<string, string[]> = {
   manufacturer: ['manufacturer', 'brand', 'make'],
   series: ['series', 'line'],
-  model: ['model', 'modelnumber', 'partnumber'],
+  model: ['model', 'modelnumber'],
+  partNumber: ['partnumber', 'partno', 'sku'],
   name: ['name', 'driver'],
   kind: ['kind', 'type'],
   favourite: ['favourite', 'favorite', 'fav'],
@@ -28,7 +29,20 @@ const ALIASES: Record<string, string[]> = {
   sd: ['sd', 'sdcm2'],
   xmax: ['xmax', 'xmaxmm'],
   xmech: ['xmech', 'xmechmm'],
-  pe: ['pe', 'pew', 'power', 'powerw'],
+  pe: ['pe', 'pew', 'power', 'powerw', 'powerrms', 'rmsw', 'rmspower'],
+  pmax: ['pmax', 'pmaxw', 'powermax', 'maxpower', 'peakpower'],
+  coils: ['coils', 'voicecoils'],
+  coilohm: ['coilohm', 'ohmspercoil', 'coilimpedance'],
+  nomdia: ['nomdia', 'nomdiamm', 'nominaldiameter'],
+  od: ['od', 'odmm', 'outsidediameter', 'overalloutsidediameter'],
+  bolt: ['boltcircle', 'boltcirclemm', 'boltcirclediameter'],
+  holes: ['mountholes', 'mountingholes'],
+  flange: ['flange', 'flangemm', 'flangethickness'],
+  vcdia: ['vcdia', 'vcdiamm', 'voicecoildiameter'],
+  freqlo: ['freqlo', 'freqlohz'],
+  freqhi: ['freqhi', 'freqhihz'],
+  weight: ['weight', 'weightkg'],
+  price: ['price', 'cost'],
   le: ['le', 'lemh'],
   mms: ['mms', 'mmsg'],
   cms: ['cms', 'cmsmmn'],
@@ -40,7 +54,7 @@ const ALIASES: Record<string, string[]> = {
   cutouth: ['cutouth', 'cutouthmm', 'cutoutheight'],
   depth: ['depth', 'depthmm', 'mountingdepth'],
 };
-const TEXT = new Set(['manufacturer', 'series', 'model', 'name', 'kind', 'favourite', 'notes']);
+const TEXT = new Set(['manufacturer', 'series', 'model', 'partNumber', 'name', 'kind', 'favourite', 'notes']);
 /** CSV value to the SI number buildEntry wants. */
 const SCALE: Record<string, [keyof DriverInput, number]> = {
   fs: ['fs', 1],
@@ -63,6 +77,19 @@ const SCALE: Record<string, [keyof DriverInput, number]> = {
   cutout: ['cutoutWM', 1e-3],
   cutouth: ['cutoutHM', 1e-3],
   depth: ['depthM', 1e-3],
+  pmax: ['pmaxW', 1],
+  coils: ['coils', 1],
+  coilohm: ['coilOhm', 1],
+  nomdia: ['nomDiaM', 1e-3],
+  od: ['outsideDiaM', 1e-3],
+  bolt: ['boltCircleM', 1e-3],
+  holes: ['mountHoles', 1],
+  flange: ['flangeM', 1e-3],
+  vcdia: ['vcDiaM', 1e-3],
+  freqlo: ['freqLoHz', 1],
+  freqhi: ['freqHiHz', 1],
+  weight: ['weightKg', 1],
+  price: ['price', 1],
 };
 const YES = new Set(['yes', 'y', 'true', '1', 'x', '*', 'fav', 'favourite', 'favorite']);
 
@@ -83,7 +110,7 @@ export function parseDriverCsvEntries(text: string, now: string, mint: () => str
     const i = header.findIndex((h) => names.includes(h));
     if (i >= 0) col[k] = i;
   }
-  const lacking = [col.name === undefined && col.model === undefined && 'name or model', col.fs === undefined && 'fs', col.re === undefined && 're'].filter(Boolean) as string[];
+  const lacking = [col.name === undefined && col.model === undefined && col.partNumber === undefined && 'name or model', col.fs === undefined && 'fs', col.re === undefined && 're'].filter(Boolean) as string[];
   const qCols = ['qts', 'qes', 'qms'].filter((k) => col[k] !== undefined).length;
   if (lacking.length || qCols < 2) return { entries, errors: [`The header needs name or model, fs, re and at least two of qts, qes, qms. Missing: ${[...lacking, ...(qCols < 2 ? ['two of qts/qes/qms'] : [])].join(', ')}.`] };
 
@@ -91,7 +118,7 @@ export function parseDriverCsvEntries(text: string, now: string, mint: () => str
   lines.slice(1).forEach((line, idx) => {
     const f = splitLine(line, delim);
     const cell = (k: string): string => (col[k] === undefined ? '' : (f[col[k]!] ?? '').trim());
-    const label = cell('name') || cell('model') || cell('manufacturer');
+    const label = cell('name') || cell('model') || cell('partNumber') || cell('manufacturer');
     const bad = (m: string): void => {
       errors.push(`Row ${idx + 2}${label ? ` (${label})` : ''}: ${m}`);
     };

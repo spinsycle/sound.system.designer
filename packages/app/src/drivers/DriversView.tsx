@@ -8,7 +8,7 @@ import { openText, saveText } from '../desktop';
 import { parseRecord } from '../probe/record';
 import { DB_CSV_TEMPLATE, parseDriverCsvEntries } from './csv';
 import { DRIVER_KINDS, DRIVER_SOURCES, type DriverEntry, type DriverSnapshot, buildEntry, entryFromRecord, isGeneric, isUsable, missingFields, snapshotOf } from './entry';
-import { FIELDS, type FormState, blankForm, formFromEntry, inputFromForm, shown } from './fields';
+import { FIELDS, GROUPS, type FormState, type Group, blankForm, formFromEntry, inputFromForm, shown } from './fields';
 import { type DriverFilter, NO_FILTER, type Range, type SortKey, coneIn, filterDrivers, manufacturers, sortDrivers } from './filter';
 import { type Target } from './pick';
 import { type DriverDb, allDrivers, exportDb, importDb, mergeImported, newId, removeEntry, toggleFavourite, upsertEntry } from './library';
@@ -326,10 +326,10 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
         <form className="driverform" aria-label={editing.base && !editing.copy ? 'Edit driver' : 'New driver'} onSubmit={(ev) => { ev.preventDefault(); save(); }}>
           <h3>{editing.base && !editing.copy ? `Edit ${editing.base.name}` : editing.copy ? 'New driver (a copy)' : 'New driver'}</h3>
           <div className="actions">
-            {(['manufacturer', 'series', 'model'] as const).map((k) => (
+            {([['manufacturer', 'Manufacturer'], ['series', 'Series'], ['model', 'Model'], ['partNumber', 'Part number']] as const).map(([k, label]) => (
               <label key={k}>
-                {k[0]!.toUpperCase() + k.slice(1)}{' '}
-                <input type="text" className="left" size={16} placeholder="Generic" value={editing.form[k]} onChange={(ev) => field(k, ev.target.value)} />
+                {label}{' '}
+                <input type="text" className="left" size={16} placeholder={k === 'partNumber' ? '' : 'Generic'} value={editing.form[k]} onChange={(ev) => field(k, ev.target.value)} />
               </label>
             ))}
             <label>
@@ -349,8 +349,12 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
             </label>
           </div>
           <p className="hint">Needed: fs, Re and two of Qts, Qes, Qms (the third is worked out). Vas, Sd, Xmax and Pe are needed before the driver can be used in a design. Anything else you leave empty is worked out when it can be.</p>
+          <p className="hint">Lengths take millimetres or inches as the datasheet writes them (5-1/2&quot;, 4.125 in); Vas takes litres or cubic feet (0.27 ft3); weight takes kg or lb.</p>
+          {(Object.keys(GROUPS) as Group[]).map((grp) => (
+          <fieldset key={grp} className="fieldgroup">
+          <legend>{GROUPS[grp]}</legend>
           <div className="actions fieldgrid">
-            {FIELDS.map((f) => {
+            {FIELDS.filter((f) => f.group === grp).map((f) => {
               const derived = built?.ok ? built.entry.derived.includes(f.key) && built.entry[f.key] !== undefined : false;
               return (
                 <label key={f.key}>
@@ -374,6 +378,8 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
               );
             })}
           </div>
+          </fieldset>
+          ))}
           <label className="notes">
             Notes{' '}
             <input type="text" className="left" size={60} value={editing.form.notes} onChange={(ev) => field('notes', ev.target.value)} />

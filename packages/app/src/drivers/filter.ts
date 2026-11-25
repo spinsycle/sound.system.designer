@@ -8,7 +8,7 @@ export interface Range {
   max?: number;
 }
 export interface DriverFilter {
-  /** Words that must all appear somewhere in name, manufacturer, series, model, notes or kind. */
+  /** Words that must all appear somewhere in name, manufacturer, series, model, part number, notes or kind. */
   text: string;
   favouritesOnly: boolean;
   usableOnly: boolean;
@@ -46,7 +46,7 @@ export function filterDrivers(list: readonly DriverEntry[], f: DriverFilter): Dr
     if (!within(e.vasM3 === undefined ? undefined : e.vasM3 * 1000, f.vasL)) return false;
     if (!within(coneIn(e), f.coneIn)) return false;
     if (words.length) {
-      const hay = `${e.name} ${e.manufacturer} ${e.series} ${e.model} ${e.notes} ${e.kind}`.toLowerCase();
+      const hay = `${e.name} ${e.manufacturer} ${e.series} ${e.model} ${e.partNumber} ${e.notes} ${e.kind}`.toLowerCase();
       if (!words.every((w) => hay.includes(w))) return false;
     }
     return true;

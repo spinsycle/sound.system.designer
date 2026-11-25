@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The 3D preview's geometry as plain data (metres; x right, y up, z towards the viewer, baffles face +z), so the scene
 // code only draws it and the tests can check it against the cut list.
-import type { BuildView, Cabinet } from './buildlist';
+import type { BuildView, Cabinet, HolePos } from './buildlist';
+import { type Mount, MOTOR_CLEAR_M } from './mount';
+import { type Units, formatLength } from './units';
 import { holePositions } from './buildlist';
 import { BRACE_BAR } from '@soundsystemdesigner/physics';
 import type { Project } from './system';
@@ -55,6 +57,8 @@ export interface Driver3 {
   /** Unit vector from the flange towards the motor. */
   dir: [number, number, number];
   radius: number;
+  /** Frame, depth and motor of a driver that has them (database numbers or estimates); absent for a passive radiator. */
+  mount?: Mount;
 }
 
 export interface Tube3 {
@@ -90,6 +94,8 @@ export interface Layout3 {
   /** Overall width, height and depth. */
   extent: [number, number, number];
 }
+
+const mountOf3 = (h: HolePos): Pick<Driver3, 'mount'> => (h.mount ? { mount: h.mount } : {});
 
 const holeOf = (h: ReturnType<typeof holePositions>[number], u: number, v: number): Hole3 => ({ u, v, radius: h.r, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.w, h: h.h } : {}) });
 
@@ -142,7 +148,7 @@ function wedgeBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
       const n: [number, number, number] = [0, -ny, -nz];
       const motorOut = c.magnetOut === true;
       const back = motorOut ? -t : 0;
-      out.drivers.push({ band, flange: [cx + h.cx - wO / 2, y + n[1] * back, z + n[2] * back], dir: motorOut ? n : [0, ny, nz], radius: h.r });
+      out.drivers.push({ band, flange: [cx + h.cx - wO / 2, y + n[1] * back, z + n[2] * back], dir: motorOut ? n : [0, ny, nz], radius: h.r, ...mountOf3(h) });
     }
   }
   return -db - t;
@@ -185,7 +191,7 @@ function columnBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layou
   for (const h of holePositions(c)) {
     (front.holes ??= []).push(holeOf(h, h.cx - g.wO / 2, g.hO / 2 - h.cy));
     out.discs.push({ band, kind: h.kind, center: [cx + h.cx - g.wO / 2, g.hO - h.cy, LIFT], radius: h.r });
-    if (h.kind === 'driver') out.drivers.push({ band, flange: [cx + h.cx - g.wO / 2, g.hO - h.cy, 0], dir: [0, 0, -1], radius: h.r });
+    if (h.kind === 'driver') out.drivers.push({ band, flange: [cx + h.cx - g.wO / 2, g.hO - h.cy, 0], dir: [0, 0, -1], radius: h.r, ...mountOf3(h) });
   }
   return -g.dO;
 }
@@ -304,7 +310,7 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
     if (front) (front.holes ??= []).push(holeOf(h, h.cx - g.wideO / 2, g.hO / 2 - h.cy));
     if (towerFront) towerFront.holes!.push(holeOf(h, h.cx, g.hO - h.cy));
     out.discs.push({ band, kind: h.kind, center: [x, y, LIFT], radius: h.r, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.w, h: h.h } : {}) });
-    if (h.kind === 'driver') out.drivers.push({ band, flange: [x, y, (h.magnetOut ?? motorOut) ? -t : 0], dir: (h.magnetOut ?? motorOut) ? [0, 0, 1] : [0, 0, -1], radius: h.r });
+    if (h.kind === 'driver') out.drivers.push({ band, flange: [x, y, (h.magnetOut ?? motorOut) ? -t : 0], dir: (h.magnetOut ?? motorOut) ? [0, 0, 1] : [0, 0, -1], radius: h.r, ...mountOf3(h) });
   }
   return -g.dO;
 }
@@ -374,7 +380,7 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
       out.discs.push({ band, kind: h.kind, center: [cx + h.cx - g.wO / 2, lift - LIFT, z0 - h.cy], radius: h.r, tilt: Math.PI / 2, ...rect(h) });
       if (h.kind === 'driver') {
         const mo = h.magnetOut ?? motorOut;
-        out.drivers.push({ band, flange: [cx + h.cx - g.wO / 2, lift + (mo ? t : 0), z0 - h.cy], dir: mo ? [0, -1, 0] : [0, 1, 0], radius: h.r });
+        out.drivers.push({ band, flange: [cx + h.cx - g.wO / 2, lift + (mo ? t : 0), z0 - h.cy], dir: mo ? [0, -1, 0] : [0, 1, 0], radius: h.r, ...mountOf3(h) });
       }
     }
   } else {
@@ -383,7 +389,7 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
       out.discs.push({ band, kind: h.kind, center: [cx + h.cx - g.wO / 2, g.hO - h.cy, z0 + LIFT], radius: h.r, ...rect(h) });
       if (h.kind === 'driver') {
         const mo = h.magnetOut ?? motorOut;
-        out.drivers.push({ band, flange: [cx + h.cx - g.wO / 2, g.hO - h.cy, z0 - (mo ? t : 0)], dir: mo ? [0, 0, 1] : [0, 0, -1], radius: h.r });
+        out.drivers.push({ band, flange: [cx + h.cx - g.wO / 2, g.hO - h.cy, z0 - (mo ? t : 0)], dir: mo ? [0, 0, 1] : [0, 0, -1], radius: h.r, ...mountOf3(h) });
       }
     }
   }
@@ -394,7 +400,7 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
     const zb = z0 - g.dO;
     (backPlate.holes ??= []).push(holeOf(h, g.wO / 2 - h.cx, g.hO / 2 - h.cy));
     out.discs.push({ band, kind: h.kind, center: [x, y, zb - LIFT], radius: h.r, rotY: Math.PI });
-    if (h.kind === 'driver') out.drivers.push({ band, flange: [x, y, zb + (motorOut ? t : 0)], dir: motorOut ? [0, 0, -1] : [0, 0, 1], radius: h.r });
+    if (h.kind === 'driver') out.drivers.push({ band, flange: [x, y, zb + (motorOut ? t : 0)], dir: motorOut ? [0, 0, -1] : [0, 0, 1], radius: h.r, ...mountOf3(h) });
   }
   return cz;
 }
@@ -508,4 +514,163 @@ export function layout3d(v: BuildView, p: Project): Layout3 {
   });
   out.extent = [Math.max(x - GAP, 0), maxY, maxZ - minZ];
   return out;
+}
+
+// ---- clearance: does a driver's body reach into a wall, a brace, a divider, a port or another driver? ----
+
+type V = [number, number, number];
+const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a: V, b: V): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const scale = (a: V, k: number): V => [a[0] * k, a[1] * k, a[2] * k];
+const add3 = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const unit = (a: V): V => scale(a, 1 / (Math.hypot(...a) || 1));
+
+export { MOTOR_CLEAR_M };
+/** Axial step of the body samples, m. */
+const STEP_M = 0.004;
+const EPS = 1e-6;
+
+/**
+ * The radius of a driver's body at a distance s behind its flange: the basket at the cut-out (a hair inside it, so it never grazes
+ * its own hole) for the first 15 % of the depth, narrowing to the motor by half the depth, then the motor to the back.
+ */
+export function bodyRadius(m: Mount, s: number): number {
+  const cut = (m.cutoutM / 2) * 0.97;
+  const motor = m.motorM / 2;
+  if (s <= 0.15 * m.depthM) return cut;
+  if (s >= 0.5 * m.depthM) return motor;
+  return cut + ((motor - cut) * (s - 0.15 * m.depthM)) / (0.35 * m.depthM);
+}
+
+function inHoles(holes: readonly Hole3[] | undefined, u: number, v: number): boolean {
+  return (holes ?? []).some((h) => (h.shape === 'rect' ? Math.abs(u - h.u) <= h.w! / 2 + EPS && Math.abs(v - h.v) <= h.h! / 2 + EPS : Math.hypot(u - h.u, v - h.v) <= h.radius + EPS));
+}
+
+/** A point inside a box's solid (its holes are air). */
+export function inBox(b: Box3, p: V): boolean {
+  let [x, y, z] = sub(p, b.center);
+  if (b.tilt) {
+    const c = Math.cos(-b.tilt);
+    const s = Math.sin(-b.tilt);
+    [y, z] = [y * c - z * s, y * s + z * c];
+  }
+  const [w, h, d] = b.size;
+  if (Math.abs(x) > w / 2 - EPS || Math.abs(y) > h / 2 - EPS || Math.abs(z) > d / 2 - EPS) return false;
+  return !(b.holeAxis === 'y' ? inHoles(b.holes, x, z) : inHoles(b.holes, x, y));
+}
+
+const FACES = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] as const;
+/** A point inside a prism (a convex eight-cornered plate or wall); a holed plate's holes are air, measured on its first face. */
+export function inPrism(pr: Prism3, p: V): boolean {
+  const pts = pr.points as V[];
+  const mid = scale(pts.reduce(add3, [0, 0, 0] as V), 1 / pts.length);
+  for (const f of FACES) {
+    const a = pts[f[0]]!;
+    let n = cross(sub(pts[f[1]]!, a), sub(pts[f[3]]!, a));
+    if (Math.hypot(...n) < 1e-12) n = cross(sub(pts[f[2]]!, a), sub(pts[f[3]]!, a)); // a face whose first edge has no length
+    if (dot(n, sub(mid, a)) > 0) n = scale(n, -1); // point it outwards
+    if (dot(n, sub(p, a)) > EPS * Math.hypot(...n)) return false;
+  }
+  if (!pr.holes?.length) return true;
+  const o = pts[0]!;
+  const eu = unit(sub(pts[1]!, o));
+  const ev3 = sub(pts[3]!, o);
+  const ev = unit(sub(ev3, scale(eu, dot(ev3, eu))));
+  const q = sub(p, o);
+  return !inHoles(pr.holes, dot(q, eu), dot(q, ev));
+}
+
+/** A point inside a port tube (counted solid: a motor in a port blocks it as surely as one in a wall). */
+export function inTube(t: Tube3, p: V): boolean {
+  const q = sub(p, t.center);
+  const along = t.axis === 'y' ? q[1] : -q[2];
+  if (along < -EPS || along > t.length + EPS) return false;
+  const [a, b] = t.axis === 'y' ? [q[0], q[2]] : [q[0], q[1]];
+  return t.rect ? Math.abs(a) <= t.rect.w / 2 + EPS && Math.abs(b) <= t.rect.h / 2 + EPS : Math.hypot(a, b) <= t.radius + EPS;
+}
+
+/** A point inside another driver's body. */
+function inDriver(d: Driver3, p: V): boolean {
+  if (!d.mount) return false;
+  const q = sub(p, d.flange);
+  const s = dot(q, d.dir);
+  if (s < 0 || s > d.mount.depthM) return false;
+  return Math.hypot(...sub(q, scale(d.dir, s))) <= bodyRadius(d.mount, s);
+}
+
+export interface Clash {
+  /** Index of the driver in layout.drivers, and its band. */
+  driver: number;
+  band: number;
+  what: 'wall' | 'brace' | 'divider' | 'port' | 'driver';
+  /** What it hits: the list and the index in it, so the 3D view can colour it. */
+  target: { list: 'boxes' | 'prisms' | 'tubes' | 'drivers'; i: number };
+  /** How much more room the driver needs behind the baffle (its depth plus MOTOR_CLEAR_M, less the depth of the first contact), m. */
+  shortM: number;
+}
+
+/** Sample points of a driver's body from s = 0 at the flange to its depth plus the motor clearance, nearest the flange first. */
+function bodySamples(d: Driver3): { s: number; p: V }[] {
+  const m = d.mount!;
+  const dir = unit(d.dir);
+  const e1 = unit(Math.abs(dir[0]) < 0.9 ? cross(dir, [1, 0, 0]) : cross(dir, [0, 1, 0]));
+  const e2 = cross(dir, e1);
+  const end = m.depthM + MOTOR_CLEAR_M;
+  const out: { s: number; p: V }[] = [];
+  for (let s = STEP_M; s <= end + 1e-9; s += STEP_M) {
+    const r = bodyRadius(m, Math.min(s, m.depthM));
+    const c = add3(d.flange, scale(dir, s));
+    out.push({ s, p: c });
+    for (let k = 0; k < 12; k++) {
+      const a = (k * Math.PI) / 6;
+      out.push({ s, p: add3(c, add3(scale(e1, r * Math.cos(a)), scale(e2, r * Math.sin(a)))) });
+    }
+  }
+  return out;
+}
+
+/**
+ * Every place a driver's body (basket and motor, plus MOTOR_CLEAR_M behind it) reaches into the cabinet: walls, braces, dividers,
+ * port tubes and the other drivers. One clash per driver and thing hit, with the shortfall measured from the first contact. Passive
+ * radiators (no mount) are not checked. Drivers mounted with the motor outside are checked the same way, so they clash only with
+ * what is outside the box.
+ */
+export function clearances(layout: Layout3): Clash[] {
+  const out: Clash[] = [];
+  layout.drivers.forEach((d, i) => {
+    if (!d.mount) return;
+    const end = d.mount.depthM + MOTOR_CLEAR_M;
+    const first = new Map<string, Clash>();
+    for (const { s, p } of bodySamples(d)) {
+      const hit = (what: Clash['what'], list: Clash['target']['list'], j: number): void => {
+        const key = `${list}${j}`;
+        if (!first.has(key)) first.set(key, { driver: i, band: d.band, what, target: { list, i: j }, shortM: end - s + STEP_M });
+      };
+      layout.boxes.forEach((b, j) => inBox(b, p) && hit(b.kind === 'panel' ? 'wall' : b.kind, 'boxes', j));
+      layout.prisms.forEach((pr, j) => inPrism(pr, p) && hit(pr.kind === 'brace' ? 'brace' : 'wall', 'prisms', j));
+      layout.tubes.forEach((t, j) => inTube(t, p) && hit('port', 'tubes', j));
+      layout.drivers.forEach((o, j) => j !== i && inDriver(o, p) && hit('driver', 'drivers', j));
+    }
+    out.push(...first.values());
+  });
+  return out;
+}
+
+const HINT: Record<Clash['what'], string> = {
+  wall: 'make the box deeper or pick a shallower driver',
+  brace: 'move the brace, open its window or leave it out',
+  divider: 'move the divider or make the chamber deeper',
+  port: 'move or shorten the port, or put it on another wall',
+  driver: 'space the drivers further apart or mount one the other way round',
+};
+
+/** One warning per clash, naming the band, which of its drivers, what it hits, how much room is missing and what to change. */
+export function clashWarnings(clashes: readonly Clash[], layout: Layout3, bandNames: readonly string[], u: Units): string[] {
+  const nth = (i: number): number => layout.drivers.slice(0, i + 1).filter((d) => d.band === layout.drivers[i]!.band).length;
+  return clashes.map((c) => {
+    const est = layout.drivers[c.driver]!.mount?.estimated ? ' (its size is estimated; enter the depth, outside diameter and cut-out in the driver database for an exact check)' : '';
+    const room = `${formatLength(c.shortM * 1000, u)} ${u}`;
+    return `${bandNames[c.band] ?? 'Box'}: driver ${nth(c.driver)} hits a ${c.what === 'driver' ? 'neighbouring driver' : c.what === 'wall' ? 'cabinet wall' : c.what}, about ${room} short of room behind it, keeping ${formatLength(MOTOR_CLEAR_M * 1000, u)} ${u} clear of the motor; ${HINT[c.what]}${est}.`;
+  });
 }

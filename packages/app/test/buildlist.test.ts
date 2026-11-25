@@ -82,7 +82,7 @@ describe('ported, band-pass and braces', () => {
     expect(b.port!.diameterM).toBeCloseTo(0.1, 12);
     expect(b.port!.lengthM).toBeCloseTo(P.portLengthM(0.1, 40, 0.1), 12);
     expect(b.cabinets[0]!.cutouts.map((c) => c.kind)).toEqual(['driver', 'port']);
-    expect(b.cabinets[0]!.cutouts[0]!.diameterM).toBeCloseTo(2 * Math.sqrt(0.0855 / Math.PI), 12);
+    expect(b.cabinets[0]!.cutouts[0]!.diameterM).toBeCloseTo(2 * Math.sqrt(0.0855 / Math.PI) * 1.12, 12); // the estimated cut-out, 1.12 times the cone
     expect(b.cabinets[0]!.geometry.netM3).toBeCloseTo(0.1, 9);
     expect(b.cabinets[0]!.geometry.wO).toBeGreaterThan(L.computeBuild(project([band(sealed100)])).bands[0]!.cabinets[0]!.geometry.wO);
     expect(ported.bom.some((x) => x.item.startsWith('Round port tube'))).toBe(true);

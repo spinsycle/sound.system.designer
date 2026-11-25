@@ -2,6 +2,17 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.19.0 (2026-11-25)
+
+- **Every number on a driver datasheet:** the driver form (four boxes: Thiele-Small parameters, power and impedance, mounting and size, response weight and price) adds part number, power MAX (Pe is now labelled RMS), voice coils and ohms per coil (a 4+4 ohm dual coil; nominal impedance worked out as the coils in series when not typed), voice coil diameter, nominal diameter, overall outside diameter, bolt circle, mounting holes, flange thickness, frequency response range, weight and price. Lengths take millimetres, centimetres or inches as a datasheet writes them (5-1/2", 4.125 in), Vas takes litres or cubic feet, weight kg or lb. Contradictions are refused (MAX below RMS, cut-out not smaller than the frame, a response high end below its low end, half a voice coil). The CSV template and import have the new columns; part number is its own column now (it used to fill the model). Search finds part numbers.
+- **The driver as built:** a database driver's own cut-out sets the baffle hole, and its name (not "Custom driver") is used in the cut list and bill of materials. A generic driver gets an estimated real-size cut-out: 1.12 times its cone, a dome or planar tweeter its faceplate (dome + 4 cm), a car front class its own hole (earlier versions cut every hole the size of the cone).
+- **True-size drivers in 3D:** the frame, cut-out, basket, cone and motor are drawn to the database numbers (silver frame) or to an estimate from the cone (grey frame; the car sub classes use their known mounting depth).
+- **Clearance check:** a driver whose basket or motor (plus 5 mm behind the motor) reaches a wall, brace, divider, port tube or another driver is drawn red with what it hits, and the Build page warns how much room is missing and what to change; an estimated driver says so and asks for its numbers. PA bands, home speakers and car subs; rectangular, tapered and wedge boxes.
+- **Speaker chamber shelves:** a driver crossed by a chamber shelf moves down below it, so each sits wholly in its own chamber (the 2.5-way tower's lower woofer did not).
+- **Folded horns:** the driver's chamber is at least as deep (or, for a driver hanging from the shelf, as high) as the driver reaches, plus 5 mm; it was a fixed 10 cm.
+- **Starting points:** every system, home speaker, car and box-page horn starting point builds with no warning and no clash, checked by a test. Changed to get there: the Jamaican stacks' horn chambers (bigger, squarer), the box page's Bass horn, Scoop (50 L chamber, 54 cm wide, 112 cm deep), Mid, HF and Mini mid horns, the Desktop 2-way (23 cm tall) and the Studio monitor (28 cm wide).
+- Project file unchanged (version 4); a stored database driver keeps the extra numbers when the entry has them.
+
 ## 1.18.0 (2026-11-23)
 
 - **Outline nesting for the car wedge and the horn:** the two sides of a car wedge box are right trapezoids; they are now drawn with their true outline on the sheet layout (SVG, DXF, on screen) and laid as a pair, one turned half a turn, their slanted edges a kerf apart, which makes a rectangle with no waste but the kerf. A horn section whose ends differ in height has two isosceles trapezoid sides, which pair head to tail the same way as a tower's front and back. The cut list notes give the two parallel edges; a section with equal ends is a rectangle and says so. The waste figure counts true areas.

@@ -225,7 +225,7 @@ describe('project', () => {
     expect(p.xover).toEqual([100, 900, 3000]);
     expect(S.computeSystem(p).warnings.filter((w) => w.includes('cancel'))).toEqual([]);
     const [bass, mid] = p.bands;
-    expect([bass!.design.driverClass, bass!.design.type, bass!.design.horn.loading, bass!.design.horn.throatCm2, bass!.design.horn.mouthCm2, bass!.design.horn.throatChamberL]).toEqual([3, 'horn', 'rear', 600, 4000, 40]);
+    expect([bass!.design.driverClass, bass!.design.type, bass!.design.horn.loading, bass!.design.horn.throatCm2, bass!.design.horn.mouthCm2, bass!.design.horn.throatChamberL]).toEqual([3, 'horn', 'rear', 600, 4000, 50]); // 50 L (was 40): room for the 18 in driver
     // the plugin gives throat, mouth and length; the flare that has them is 1 m long
     expect(S.computeSystem(p).bands[0]!.summary).toBe('18 in, scoop, 52 Hz exponential');
     expect([mid!.design.driverClass, mid!.design.horn.loading, mid!.design.volumeL]).toEqual([1, 'front', 20]);

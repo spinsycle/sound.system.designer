@@ -104,7 +104,7 @@ describe('push-pull', () => {
 
 describe('facing down', () => {
   it('the baffle is the bottom panel and the floor clearance is checked', () => {
-    const d = design({ type: 'sealed', volumeL: 200, layout: lay({ facing: 'down', clearanceCm: 1 }) });
+    const d = design({ type: 'sealed', volumeL: 300, layout: lay({ facing: 'down', clearanceCm: 1 }) });
     const v = L.computeBuild(project([band(d)]));
     const cab = v.bands[0]!.cabinets[0]!;
     expect(cab.facing).toBe('down');
@@ -230,8 +230,8 @@ describe('details the first pass left uncovered', () => {
   });
   it('floor clearance below a quarter of the hole size is warned about, above is not', () => {
     const make = (cm: number): string[] => L.computeBuild(project([band(design({ type: 'sealed', volumeL: 100, layout: lay({ facing: 'down', clearanceCm: cm }) }))])).warnings;
-    expect(make(5).some((w) => w.includes('floor clearance'))).toBe(true); // a 15 in cone is about 33 cm: a quarter is 8 cm
-    expect(make(9).some((w) => w.includes('floor clearance'))).toBe(false);
+    expect(make(5).some((w) => w.includes('floor clearance'))).toBe(true); // a 15 in hole (1.12 times its 33 cm cone) is about 37 cm: a quarter is 9.2 cm
+    expect(make(10).some((w) => w.includes('floor clearance'))).toBe(false);
   });
   it('a speaker takes its columns and facing from the layout and lays the drivers out in columns', () => {
     const sp = structuredClone(S.DEFAULT_PROJECT.speaker);

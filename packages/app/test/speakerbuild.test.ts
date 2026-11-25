@@ -80,8 +80,8 @@ describe('exact geometry', () => {
   });
   it('a baffle too narrow for hole plus margins, or just too short for the stack plus a margin, is flagged', () => {
     expect(B.computeBuild(project(speaker('two-way', (x) => (x.baffleWidthCm = 12)))).warnings.some((w) => w.includes('wide baffle'))).toBe(true);
-    expect(B.computeBuild(project(speaker('two-way', (x) => (x.baffleHeightCm = 19)))).warnings.some((w) => w.includes('high baffle'))).toBe(true);
-    expect(B.computeBuild(project(speaker('two-way', (x) => (x.baffleHeightCm = 21)))).warnings).toEqual([]);
+    expect(B.computeBuild(project(speaker('two-way', (x) => (x.baffleHeightCm = 25)))).warnings.some((w) => w.includes('high baffle'))).toBe(true); // real-size cut-outs (1.19): the stack needs 26 cm
+    expect(B.computeBuild(project(speaker('two-way', (x) => (x.baffleHeightCm = 26)))).warnings).toEqual([]);
   });
 });
 
