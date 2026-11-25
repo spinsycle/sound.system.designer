@@ -5,7 +5,7 @@
 // sum as complex pressure and the baffle step multiplies the sum. Pure functions; the page draws what computeLoudspeaker
 // returns. Spec: "Loudspeaker cabinets" (v0.11).
 import * as P from '@soundsystemdesigner/physics';
-import { BOX_SHAPES, type BoxShape, DEFAULT_TAPER, TAPER_RANGE } from './build';
+import { BOX_SHAPES, type BoxShape, DEFAULT_TAPER, TAPER_RANGE, sanitizeOuterMm } from './build';
 import { DEFAULT_SHAPE, type XoShape, sanitizeShape, shapeBands, shapeLow, shapeNotes } from './crossover';
 import { BOX_RANGES, DEFAULT_DESIGN, type Design, type Range, REF_VOLTS, driverOf, rawEvaluator, sanitize } from './model';
 
@@ -87,6 +87,9 @@ export interface Loudspeaker {
   taper: number;
   /** Where the port holes of the ported slots go on the cabinet (cut list, drawing and 3D only; the response is unchanged). */
   portPos: PortPosition;
+  /** A second front baffle with frame-sized holes so the drivers sit flush (1.20); `outerMm` 0 is the wall's thickness. */
+  doubleBaffle: boolean;
+  outerMm: number;
 }
 
 export type SpeakerField = 'baffleWidthCm' | 'baffleHeightCm';
@@ -135,6 +138,8 @@ export function defaultSpeaker(id: ArrangementId = 'two-way'): Loudspeaker {
     quantity: 2,
     brace: 'none',
     boxShape: 'box',
+    doubleBaffle: false,
+    outerMm: 0,
     taper: DEFAULT_TAPER,
     portPos: { place: 'below', dxCm: 0, dyCm: 0 },
   };
@@ -172,6 +177,8 @@ export function sanitizeLoudspeaker(input: unknown): Loudspeaker {
     brace: i.brace === 'single' || i.brace === 'window' ? i.brace : 'none',
     boxShape: BOX_SHAPES.some((b) => b.id === i.boxShape) ? (i.boxShape as BoxShape) : 'box',
     taper: num(i.taper, TAPER_RANGE, DEFAULT_TAPER),
+    doubleBaffle: i.doubleBaffle === true,
+    outerMm: sanitizeOuterMm(i.outerMm),
     portPos: {
       place: PORT_PLACES.find((x) => x === obj(i.portPos).place) ?? 'below',
       dxCm: num(obj(i.portPos).dxCm, PORT_OFFSET_RANGE.dxCm, 0),
@@ -362,19 +369,19 @@ function template(id: ArrangementId, baffle: [number, number], xover: number[], 
 
 /** Generic starting points: invented driver values, no brand or model. Desktop to floorstanding. */
 export const SPEAKER_TEMPLATES: readonly SpeakerTemplate[] = [
-  { label: 'Desktop 2-way (4 in)', description: 'A small sealed speaker for a desk or shelf: 4 in woofer, 0.75 in dome, crossed at 3 kHz.', speaker: template('two-way', [14, 23], [3000], [{ cls: '4 in', volumeL: 3 }, { cls: '0.75 in dome', volumeL: 0.3 }]) },
+  { label: 'Desktop 2-way (4 in)', description: 'A small sealed speaker for a desk or shelf: 4 in woofer, 0.75 in dome, crossed at 3 kHz.', speaker: template('two-way', [14, 26], [3000], [{ cls: '4 in', volumeL: 3 }, { cls: '0.75 in dome', volumeL: 0.3 }]) },
   { label: 'Bookshelf 2-way, sealed (5.25 in)', description: 'The classic bookshelf: 5.25 in woofer in 8 L sealed, 1 in dome, 2.5 kHz.', speaker: template('two-way', [20, 32], [2500], [{ cls: '5.25 in', volumeL: 8 }, { cls: '1 in dome', volumeL: 0.5 }]) },
-  { label: 'Bookshelf 2-way, ported (5.25 in)', description: 'The same drivers in a bigger ported box for more bass, 2.5 kHz.', speaker: template('two-way', [20, 36], [2500], [{ cls: '5.25 in', volumeL: 12, ported: true }, { cls: '1 in dome', volumeL: 0.5 }]) },
+  { label: 'Bookshelf 2-way, ported (5.25 in)', description: 'The same drivers in a bigger ported box for more bass, 2.5 kHz.', speaker: template('two-way', [20, 39], [2500], [{ cls: '5.25 in', volumeL: 12, ported: true }, { cls: '1 in dome', volumeL: 0.5 }]) },
   { label: 'Studio monitor, port beside the tweeter (5 in)', description: 'A near-field monitor: 5 in woofer in 10 L ported, 1 in dome, with the port on the front beside the tweeter. 2.5 kHz.', speaker: template('two-way', [28, 30], [2500], [{ cls: '5.25 in', volumeL: 10, ported: true }, { cls: '1 in dome', volumeL: 0.5 }], { portPos: { place: 'top-right', dxCm: 0, dyCm: 0 } }) },
   { label: 'Floorstander 2-way (8 in)', description: 'A tall ported speaker: 8 in woofer in 25 L, 1.25 in dome, crossed at 1.8 kHz.', speaker: template('two-way', [24, 95], [1800], [{ cls: '8 in', volumeL: 25, ported: true }, { cls: '1.25 in dome', volumeL: 0.6 }]) },
-  { label: "D'Appolito bookshelf (2 x 4 in)", description: 'MTM: two 4 in drivers either side of a dome, sealed, crossed at 2.5 kHz. Narrow, with a tall, even sound field.', speaker: template('mtm', [16, 40], [2500], [{ cls: '4 in mid', volumeL: 5 }, { cls: '1 in dome', volumeL: 0.5 }]) },
+  { label: "D'Appolito bookshelf (2 x 4 in)", description: 'MTM: two 4 in drivers either side of a dome, sealed, crossed at 2.5 kHz. Narrow, with a tall, even sound field.', speaker: template('mtm', [16, 42], [2500], [{ cls: '4 in mid', volumeL: 5 }, { cls: '1 in dome', volumeL: 0.5 }]) },
   { label: 'MTM tower (2 x 5.25 in)', description: 'A ported tower: two 5.25 in drivers around a dome, 2.5 kHz.', speaker: template('mtm', [18, 100], [2500], [{ cls: '5.25 in', volumeL: 20, ported: true }, { cls: '1 in dome', volumeL: 0.6 }]) },
-  { label: '3-way floorstander', description: '10 in ported woofer, 4 in midrange, dome tweeter; 350 Hz and 3 kHz.', speaker: template('three-way', [28, 110], [350, 3000], [{ cls: '10 in', volumeL: 40, ported: true }, { cls: '4 in mid', volumeL: 2 }, { cls: '1 in dome', volumeL: 0.5 }]) },
+  { label: '3-way floorstander', description: '10 in ported woofer, 4 in midrange, dome tweeter; 350 Hz and 3 kHz.', speaker: template('three-way', [28, 110], [350, 3000], [{ cls: '10 in', volumeL: 44, ported: true }, { cls: '4 in mid', volumeL: 2 }, { cls: '1 in dome', volumeL: 0.5 }]) },
   { label: '2.5-way tower (2 x 5.25 in)', description: 'Two woofers, the lower playing only the bass (below 300 Hz), plus a dome; 2.5 kHz.', speaker: template('two-and-half', [20, 85], [300, 2500], [{ cls: '5.25 in', volumeL: 8 }, { cls: '5.25 in', volumeL: 8 }, { cls: '1 in dome', volumeL: 0.5 }]) },
 ];
 
 /** A starting design as the speaker, keeping how many to build and the bracing. */
 export function applySpeakerTemplate(sp: Loudspeaker, index: number): Loudspeaker {
   const t = SPEAKER_TEMPLATES[index]!.speaker;
-  return sanitizeLoudspeaker({ ...t, quantity: sp.quantity, brace: sp.brace, chambers: sp.chambers, boxShape: sp.boxShape, taper: sp.taper });
+  return sanitizeLoudspeaker({ ...t, quantity: sp.quantity, brace: sp.brace, chambers: sp.chambers, boxShape: sp.boxShape, taper: sp.taper, doubleBaffle: sp.doubleBaffle, outerMm: sp.outerMm });
 }

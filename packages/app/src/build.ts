@@ -25,7 +25,20 @@ export interface BuildOpts {
   shape?: BoxShape;
   /** Narrow end over wide end of a tapered box (absent: the default). */
   taper?: number;
+  /**
+   * A second front baffle glued over the first (1.20): the drivers mount on the inner one and the outer one has holes the size of
+   * their frames, so the rings sit flush. `outerMm` is its thickness; 0 is the wall material's.
+   */
+  doubleBaffle?: boolean;
+  outerMm?: number;
 }
+
+/** Thickness of the outer baffle when it is not the wall's own. */
+export const OUTER_RANGE: Range = { label: 'Outer baffle thickness', unit: 'mm', min: 3, max: 50, linear: true };
+/** The outer baffle's thickness, m: 0 without a double baffle, the wall's when none is set. */
+export const outerOf = (o: { doubleBaffle?: boolean; outerMm?: number }, wallMm: number): number => (o.doubleBaffle ? (o.outerMm || wallMm) / 1000 : 0);
+/** A stored outer thickness: 0 (the wall's) or a value in range. */
+export const sanitizeOuterMm = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? P.clamp(v, OUTER_RANGE.min, OUTER_RANGE.max) : 0);
 
 /** Wall material and sheet stock; one for the whole project. Millimetres. */
 export interface Shop {
@@ -48,7 +61,7 @@ export const BUILD_RANGES: Record<BuildField, Range> = {
   rd: { label: 'Depth', unit: '', min: 0.2, max: 5 },
 };
 /** The Cookbook's interior ratios (p. 113): Thiele's 2.6 : 1.6 : 1 height : width : depth, which avoids equal sides and pipe resonances. */
-export const DEFAULT_BUILD: BuildOpts = { rw: 1.6, rh: 2.6, rd: 1, brace: 'none', shape: 'box', taper: DEFAULT_TAPER };
+export const DEFAULT_BUILD: BuildOpts = { rw: 1.6, rh: 2.6, rd: 1, brace: 'none', shape: 'box', taper: DEFAULT_TAPER, doubleBaffle: false, outerMm: 0 };
 
 export type ShopField = keyof Shop;
 export const SHOP_RANGES: Record<ShopField, Range> = {
@@ -80,6 +93,8 @@ export function sanitizeBuild(input: unknown): BuildOpts {
     brace: BRACES.some((b) => b.id === i.brace) ? (i.brace as P.Brace) : d.brace,
     shape: BOX_SHAPES.some((b) => b.id === i.shape) ? (i.shape as BoxShape) : 'box',
     taper: num(i.taper, TAPER_RANGE, DEFAULT_TAPER),
+    doubleBaffle: i.doubleBaffle === true,
+    outerMm: sanitizeOuterMm(i.outerMm),
   };
 }
 

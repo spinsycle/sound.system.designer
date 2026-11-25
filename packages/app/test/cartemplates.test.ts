@@ -163,15 +163,15 @@ describe('the ported defaults for a sub (carPortedDefaults)', () => {
 
 describe('the port-longer-than-the-box warning', () => {
   it('a port longer than the inside depth warns, once, naming both sizes; a short one does not', () => {
-    const c = C.sanitizeCar({ ...C.DEFAULT_CAR, design: { ...C.DEFAULT_CAR.design, type: 'ported', tuneHz: 30, portDiameterCm: 12 }, space: { id: 'none', wCm: 0, hCm: 0, dCm: 0 } });
+    const c = C.sanitizeCar({ ...C.DEFAULT_CAR, design: { ...C.DEFAULT_CAR.design, type: 'ported', tuneHz: 30, portDiameterCm: 12, portAuto: false }, space: { id: 'none', wCm: 0, hCm: 0, dCm: 0 } });
     const w = B.computeBuild(project(c)).warnings.filter((x) => x.includes('Fold them'));
     expect(w).toHaveLength(1);
     expect(w[0]).toContain('Fold them');
-    const ok = C.sanitizeCar({ ...C.DEFAULT_CAR, design: { ...C.DEFAULT_CAR.design, type: 'ported', ...C.carPortedDefaults(C.DEFAULT_CAR.design) }, space: { id: 'none', wCm: 0, hCm: 0, dCm: 0 } });
+    const ok = C.sanitizeCar({ ...C.DEFAULT_CAR, design: { ...C.DEFAULT_CAR.design, type: 'ported', portAuto: false, ...C.carPortedDefaults(C.DEFAULT_CAR.design) }, space: { id: 'none', wCm: 0, hCm: 0, dCm: 0 } });
     expect(B.computeBuild(project(ok)).warnings.some((x) => x.includes('Fold them'))).toBe(false);
   });
   it('a port between the top and the bottom depth of a wedge warns: it is compared with the top', () => {
-    const wedge = (len: number): C.CarSub => C.sanitizeCar({ ...C.DEFAULT_CAR, shape: 'wedge', taper: 0.3, design: { ...C.DEFAULT_CAR.design, type: 'ported', ...C.carPortedDefaults(C.DEFAULT_CAR.design, 1, len) }, space: { id: 'none', wCm: 0, hCm: 0, dCm: 0 } });
+    const wedge = (len: number): C.CarSub => C.sanitizeCar({ ...C.DEFAULT_CAR, shape: 'wedge', taper: 0.3, design: { ...C.DEFAULT_CAR.design, type: 'ported', portAuto: false, ...C.carPortedDefaults(C.DEFAULT_CAR.design, 1, len) }, space: { id: 'none', wCm: 0, hCm: 0, dCm: 0 } });
     const w0 = B.computeBuild(project(wedge(0.2))).bands[0]!.cabinets[0]!.wedge!;
     const between = B.computeBuild(project(wedge((w0.dTopI + w0.dBottomI) / 2))).bands[0]!;
     const w = between.cabinets[0]!.wedge!;

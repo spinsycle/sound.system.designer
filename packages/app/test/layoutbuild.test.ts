@@ -8,7 +8,7 @@ import * as S from '../src/system';
 import { baffleSvg } from '../src/export';
 import { layout3d } from '../src/layout3d';
 
-const design = (more: Partial<M.Design>): M.Design => ({ ...M.DEFAULT_DESIGN, driverClass: 2, ...more }); // the 15 in class: Sd 0.0855 m2
+const design = (more: Partial<M.Design>): M.Design => ({ ...M.DEFAULT_DESIGN, driverClass: 2, portAuto: false, ...more }); // the 15 in class: Sd 0.0855 m2; a port as typed
 const band = (d: M.Design, more: Partial<S.Band> = {}): S.Band => ({ ...S.DEFAULT_PROJECT.bands[0]!, design: d, ...more });
 const project = (bands: S.Band[]): S.Project => S.sanitizeProject({ ...S.DEFAULT_PROJECT, nBands: bands.length, bands: [...bands, ...S.DEFAULT_PROJECT.bands.slice(bands.length)] });
 const lay = (more: Partial<M.DriverLayout>): M.DriverLayout => ({ ...M.DEFAULT_LAYOUT, ...more });

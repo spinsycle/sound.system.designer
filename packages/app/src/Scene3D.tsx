@@ -95,9 +95,9 @@ function build(rig: Rig, layout: Layout3, explode: number, transparent: boolean,
   });
   for (const [qi, q] of layout.prisms.entries()) {
     // a brace is inside a solid box: nothing to see until it is see-through or exploded
-    if (q.kind === 'brace' && !transparent && explode === 0) continue;
-    const colourOf = hit('prisms', qi) ? CLASH : q.kind === 'brace' ? 0xc9a36b : colour(q.band);
-    const opacityOf = q.kind === 'brace' ? 0.9 : opacity;
+    if ((q.kind === 'brace' || q.kind === 'horn') && !transparent && explode === 0) continue;
+    const colourOf = hit('prisms', qi) ? CLASH : q.kind === 'brace' ? 0xc9a36b : q.kind === 'horn' ? 0xe8e4da : colour(q.band);
+    const opacityOf = q.kind === 'brace' ? 0.9 : q.kind === 'horn' ? 0.55 : opacity;
     // eight corners: the throat quad then the mouth quad, each in order bottom-left, bottom-right, top-right, top-left
     const p = q.points.flat();
     const idx = [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0];

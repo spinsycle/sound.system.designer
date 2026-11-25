@@ -6,7 +6,8 @@ import { useMemo, useState } from 'react';
 import { Field } from './BoxDesigner';
 import { BOX_SHAPES, BRACES, BUILD_RANGES, DEFAULT_TAPER, MATERIALS, SHOP_RANGES, TAPER_RANGE } from './build';
 import type { Range } from './model';
-import { BOOK_PROPORTIONS, type Cabinet, type BuildView as Build, computeBuild, holePositions } from './buildlist';
+import { BOOK_PROPORTIONS, type Cabinet, type BuildView as Build, computeBuild, holePositions, outerCabinet } from './buildlist';
+import { DoubleBaffleControls } from './LayoutControls';
 import { saveText } from './desktop';
 import { baffleHeight, baffleSvg, foldSvg, panelSvg, ringSvg, sheetDxf, sheetSvg, slug } from './export';
 import { type FrontRing, RING_SCREW_CM, ringScrews } from './carfront';
@@ -217,6 +218,7 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
                 ))}
               </select>
             </div>
+            <DoubleBaffleControls idp={`band-${k}`} on={band.build.doubleBaffle === true} outerMm={band.build.outerMm ?? 0} wallMm={project.shop.thicknessMm} onChange={(patch) => setBuild(k, patch)} />
             <p className="hint">
               Proportions of the inside, width : height : depth{(band.build.shape ?? 'box') !== 'box' ? ' (the width is the wide end; a tapered box is for sealed, ported and passive-radiator boxes with one driver)' : ''}. {v.bands[k]!.cabinets.map((c) => `${c.title}: ${mm(c.geometry.wI, project.units)} x ${mm(c.geometry.hI, project.units)} x ${mm(c.geometry.dI, project.units)} ${project.units} inside`).join('; ') || 'Horn sections only.'}
             </p>
@@ -300,6 +302,14 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
                   <button type="button" className="no-print" onClick={() => download(`${base}-${slug(b.name)}-${slug(c.title)}-baffle.svg`, baffleSvg(c, `${b.name}: ${c.title}`, project.units), 'image/svg+xml')}>
                     Download SVG
                   </button>
+                  {c.outerM ? (
+                    <>
+                      <Baffle c={{ ...outerCabinet(c), title: `${b.name}: ${c.title}, outer baffle` }} u={project.units} />
+                      <button type="button" className="no-print" onClick={() => download(`${base}-${slug(b.name)}-${slug(c.title)}-outer-baffle.svg`, baffleSvg(outerCabinet(c), `${b.name}: ${c.title}, outer baffle`, project.units), 'image/svg+xml')}>
+                        Download SVG (outer baffle)
+                      </button>
+                    </>
+                  ) : null}
                   {c.rearHoles && (
                     <>
                       <Baffle c={{ ...c, title: `${b.name}: ${c.title}` }} u={project.units} rear />

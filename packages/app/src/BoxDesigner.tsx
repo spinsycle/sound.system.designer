@@ -26,6 +26,8 @@ import {
   EXTRA_RANGES,
   FLARES,
   HORN_PRESETS,
+  HORN_STRAIGHT_MAX_M,
+  hornFolds,
   HORN_RANGES,
   type HornDesign,
   type HornField,
@@ -82,9 +84,9 @@ export function Field(p: { range: Range; value: number; onChange: (v: number) =>
   );
 }
 
-export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox, wallM, db = emptyDb() }: { design: Design; onChange: (d: Design) => void; count?: number; perBox?: number; onPerBox?: (n: number) => void; wallM?: number; db?: DriverDb }) {
+export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox, wallM, db = emptyDb(), portPowerW }: { design: Design; onChange: (d: Design) => void; count?: number; perBox?: number; onPerBox?: (n: number) => void; wallM?: number; db?: DriverDb; portPowerW?: number }) {
   const [hover, setHover] = useState<number | null>(null);
-  const c = useMemo(() => compute(design, wallM), [design, wallM]);
+  const c = useMemo(() => compute(design, wallM, portPowerW), [design, wallM, portPowerW]);
 
   const set = (patch: Partial<Design>): void => onChange(sanitize({ ...design, ...patch }));
   const setHorn = (patch: Partial<HornDesign>): void => set({ horn: { ...design.horn, ...patch } });
@@ -510,7 +512,13 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
               <div className="field">
                 <label htmlFor="fold-on">Fold the horn into the box</label>
                 <input id="fold-on" type="checkbox" checked={design.horn.fold} onChange={(e) => setHorn({ fold: e.target.checked })} />
-                <span className="unit">{design.horn.fold ? 'folded' : 'straight'}</span>
+                <span className="unit">
+                  {design.horn.fold
+                    ? 'folded, as set below'
+                    : hornFolds(design)
+                      ? `straight in the plots; the Build page folds it into its box with the recommended fold (${design.horn.loading === 'rear' ? 'a scoop always is' : `longer than ${HORN_STRAIGHT_MAX_M * 100} cm`}). Tick to simulate the legs as built and set the fold yourself`
+                      : 'straight, inside its box'}
+                </span>
               </div>
               {design.horn.fold && (
                 <>

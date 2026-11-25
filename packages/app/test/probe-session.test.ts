@@ -83,9 +83,15 @@ describe.skipIf(!existsSync(exe))('ProbeSession with the firmware controller', (
   it('runs a whole sweep, shows a running fit before the end, and lands on the driver', async () => {
     const proc = spawn(exe, ['--re', '3.4', '--fs', '38', '--qms', '5', '--qes', '0.5', '--noise', '0.004', '--seed', '3']);
     const seen: (number | null)[] = [];
+    let started = false;
     const done = new Promise<SessionState>((res) => {
-      const s = new ProbeSession((l) => proc.stdin.write(l + '\n'), 'usb', (st) => {
+      const s: ProbeSession = new ProbeSession((l) => proc.stdin.write(l + '\n'), 'usb', (st) => {
         seen.push(st.fit ? st.fit.fs : null);
+        // start the sweep once the probe has answered hello (a fixed 50 ms delay raced the simulator under a loaded test run)
+        if (st.phase === 'ready' && !started) {
+          started = true;
+          queueMicrotask(() => s.start({ f0: 6, f1: 230, n: 120, vpeak: 0.5 }));
+        }
         if (st.phase === 'done') res(st);
       });
       let buf = '';
@@ -98,7 +104,6 @@ describe.skipIf(!existsSync(exe))('ProbeSession with the firmware controller', (
         }
       });
       s.hello();
-      setTimeout(() => s.start({ f0: 6, f1: 230, n: 120, vpeak: 0.5 }), 50);
     });
     const st = await done;
     proc.kill();

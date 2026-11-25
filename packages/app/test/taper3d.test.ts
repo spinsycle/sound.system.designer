@@ -114,7 +114,7 @@ describe('the exploded view moves every wall', () => {
       for (const b of l.boxes) expect(b.origin).toEqual(origin);
     }
   });
-  it('the sides of a wedge and the sections of a TQWT column move too; a horn section stays', () => {
+  it('the sides of a wedge, the sections of a TQWT column and a horn inside its box move too', () => {
     const car = S.sanitizeProject({ ...S.DEFAULT_PROJECT, kind: 'car', car: C.sanitizeCar({ ...C.DEFAULT_CAR, shape: 'wedge', taper: 0.5 }) });
     const w = lay(car);
     expect(w.prisms.length).toBeGreaterThan(0);
@@ -122,8 +122,9 @@ describe('the exploded view moves every wall', () => {
     const tq = lay(proj({ type: 'tqwt', tl: M.tqwtSettingsFor(M.driverOf(M.sanitize({ ...M.DEFAULT_DESIGN, driverClass: 1 }))) }, {}));
     expect(tq.prisms.length).toBeGreaterThan(0);
     expect(tq.prisms.every((q) => q.origin !== undefined)).toBe(true);
-    const horn = lay(proj({ type: 'horn', volumeL: 40 }, {}));
-    expect(horn.prisms.some((q) => q.origin === undefined)).toBe(true);
+    const horn = lay(proj({ type: 'horn', volumeL: 6, horn: { ...M.DEFAULT_DESIGN.horn, cutoffHz: 200, throatCm2: 120, mouthCm2: 1500, widthCm: 30 } }, {}));
+    expect(horn.prisms.length).toBeGreaterThan(0);
+    expect(horn.prisms.every((q) => q.origin !== undefined)).toBe(true); // 1.20: the flare is inside its box and moves with it
   });
 });
 

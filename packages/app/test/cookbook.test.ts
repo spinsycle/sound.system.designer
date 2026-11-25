@@ -6,7 +6,7 @@ import * as L from '../src/buildlist';
 import * as M from '../src/model';
 import * as S from '../src/system';
 
-const d15 = (more: Partial<M.Design>): M.Design => M.sanitize({ ...M.DEFAULT_DESIGN, driverClass: 2, ...more });
+const d15 = (more: Partial<M.Design>): M.Design => M.sanitize({ ...M.DEFAULT_DESIGN, driverClass: 2, portAuto: false, ...more }); // a port as typed (Size the port for air speed off)
 const build = (design: M.Design) => L.computeBuild(S.sanitizeProject({ ...S.DEFAULT_PROJECT, bands: [{ design }] }));
 const val = (c: M.Computed, label: string): string => [...c.readouts, ...c.extras].find((r) => r.label.startsWith(label))!.value;
 

@@ -7,7 +7,7 @@ import * as M from '../src/model';
 import * as S from '../src/system';
 
 const one = (design: Partial<M.Design>, build: Partial<S.Band['build']> = {}): S.Project =>
-  S.sanitizeProject({ ...S.DEFAULT_PROJECT, bands: [{ design: { ...M.DEFAULT_DESIGN, driverClass: 2, ...design }, build }] });
+  S.sanitizeProject({ ...S.DEFAULT_PROJECT, bands: [{ design: { ...M.DEFAULT_DESIGN, driverClass: 2, portAuto: false, ...design }, build }] }); // a port as typed (Size the port for air speed off)
 const vol = (b: D.Box3): number => b.size[0] * b.size[1] * b.size[2];
 
 describe('cabinet boxes', () => {
@@ -136,22 +136,6 @@ describe('systems and horns', () => {
     const left = (k: number): number => Math.min(...l.boxes.filter((b) => b.band === k).map((b) => b.center[0] - b.size[0] / 2));
     expect(left(1) - right(0)).toBeCloseTo(D.GAP, 12);
     expect(l.extent[0]).toBeCloseTo(right(1), 12);
-  });
-
-  it('a horn has one prism per section, joined end to end, with the section heights', () => {
-    const hb = v.bands.findIndex((b) => b.horn);
-    const prisms = lay.prisms.filter((q) => q.band === hb);
-    const secs = v.bands[hb]!.horn!.sections;
-    expect(prisms.length).toBe(secs.length);
-    prisms.forEach((q, i) => {
-      expect(q.points[3]![1]).toBeCloseTo(secs[i]!.h1, 12);
-      expect(q.points[7]![1]).toBeCloseTo(secs[i]!.h2, 12);
-      expect(q.points[4]![2] - q.points[0]![2]).toBeCloseTo(secs[i]!.sideLen, 12);
-      if (i > 0) expect(q.points[0]![2]).toBeCloseTo(prisms[i - 1]!.points[4]![2], 12);
-    });
-    const w = roots.bands[hb]!.design.horn.widthCm / 100;
-    expect(prisms[0]!.points[1]![0] - prisms[0]!.points[0]![0]).toBeCloseTo(w, 12);
-    expect(lay.extent[1]).toBeGreaterThanOrEqual(Math.max(...secs.flatMap((s) => [s.h1, s.h2])));
   });
 
   it('every coordinate is finite, for every starting point', () => {

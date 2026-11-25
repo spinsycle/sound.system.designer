@@ -3,7 +3,9 @@
 // The controls for how drivers sit in a cabinet (columns, motor in or out, push-pull, facing) and for the port's shape.
 // Shared by the PA box page, the home speaker page and the car page: each passes the Design (or layout) it edits.
 import { Field } from './BoxDesigner';
+import * as P from '@soundsystemdesigner/physics';
 import { BOX_RANGES, type Design, type DriverLayout, LAYOUT_RANGES, sanitizeLayout } from './model';
+import { OUTER_RANGE } from './build';
 
 function Segmented<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: readonly { id: T; label: string }[]; onPick: (v: T) => void }) {
   return (
@@ -17,20 +19,55 @@ function Segmented<T extends string>({ label, value, options, onPick }: { label:
   );
 }
 
-/** Port: round (diameter) or rectangular (width, height, horizontal or vertical). `idp` keeps element ids unique per page. */
+/**
+ * Port: round (diameter), a rectangular tube or a slot along a wall (width, height, horizontal or vertical), and for a ported box the
+ * switch that sizes it for air speed. Typing a size turns that switch off. `idp` keeps element ids unique per page.
+ */
 export function PortControls({ design, onChange, idp }: { design: Design; onChange: (patch: Partial<Design>) => void; idp: string }) {
+  const shape = design.portShape === 'round' ? 'round' : design.portOnWall ? 'slot' : 'rect';
+  const auto = design.type === 'ported' && design.portAuto;
+  const byHand = (patch: Partial<Design>): void => onChange({ ...patch, portAuto: false });
   return (
     <div className="port-controls">
-      <Segmented label="Port shape" value={design.portShape} options={[{ id: 'round', label: 'Round port' }, { id: 'rect', label: 'Rectangular port' }]} onPick={(portShape) => onChange({ portShape })} />
+      <Segmented
+        label="Port shape"
+        value={shape}
+        options={[{ id: 'round', label: 'Round port' }, { id: 'rect', label: 'Rectangular tube' }, { id: 'slot', label: 'Slot along a wall' }]}
+        onPick={(v) => onChange(v === 'round' ? { portShape: 'round', portOnWall: false } : { portShape: 'rect', portOnWall: v === 'slot' })}
+      />
+      {design.type === 'ported' && (
+        <label className="check">
+          <input type="checkbox" checked={design.portAuto} onChange={(e) => onChange({ portAuto: e.target.checked })} /> Size the port for air speed ({P.PORT_SPEED_TARGET} m/s, up to {P.PORT_SPEED_MAX} m/s where it would not fit)
+        </label>
+      )}
+      {auto ? (
+        <p className="hint">The size is chosen for the air speed (see the port readouts); the shape and direction are kept. Type a size to set it by hand.</p>
+      ) : null}
       {design.portShape === 'round' ? (
-        <Field id={`${idp}-pd`} slider range={BOX_RANGES.portDiameterCm} value={design.portDiameterCm} onChange={(v) => onChange({ portDiameterCm: v })} />
+        <Field id={`${idp}-pd`} slider range={BOX_RANGES.portDiameterCm} value={design.portDiameterCm} onChange={(v) => byHand({ portDiameterCm: v })} />
       ) : (
         <>
-          <Field id={`${idp}-pw`} range={BOX_RANGES.portWidthCm} value={design.portWidthCm} onChange={(v) => onChange({ portWidthCm: v })} />
-          <Field id={`${idp}-ph`} range={BOX_RANGES.portHeightCm} value={design.portHeightCm} onChange={(v) => onChange({ portHeightCm: v })} />
+          <Field id={`${idp}-pw`} range={BOX_RANGES.portWidthCm} value={design.portWidthCm} onChange={(v) => byHand({ portWidthCm: v })} />
+          <Field id={`${idp}-ph`} range={BOX_RANGES.portHeightCm} value={design.portHeightCm} onChange={(v) => byHand({ portHeightCm: v })} />
           <Segmented label="Port direction" value={design.portOrient} options={[{ id: 'horizontal', label: 'Horizontal' }, { id: 'vertical', label: 'Vertical' }]} onPick={(portOrient) => onChange({ portOrient })} />
+          {design.portOnWall && <p className="hint">A slot is built against the bottom wall (a side wall when vertical): the wall is one of its sides, so the cut list has three panels for it, not four.</p>}
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * A double baffle (1.20): a second front baffle glued over the first, with holes the drivers' frames sit in so they look flush. Its
+ * thickness starts at the wall's; a thinner sheet about as thick as the flanges makes them truly flush.
+ */
+export function DoubleBaffleControls({ on, outerMm, wallMm, onChange, idp }: { on: boolean; outerMm: number; wallMm: number; onChange: (patch: { doubleBaffle?: boolean; outerMm?: number }) => void; idp: string }) {
+  return (
+    <div className="double-baffle">
+      <label className="check">
+        <input type="checkbox" id={`${idp}-double`} checked={on} onChange={(e) => onChange({ doubleBaffle: e.target.checked })} /> Double baffle (the drivers sit flush)
+      </label>
+      {on && <Field id={`${idp}-outer`} range={OUTER_RANGE} value={outerMm || wallMm} onChange={(v) => onChange({ outerMm: v === wallMm ? 0 : v })} />}
     </div>
   );
 }

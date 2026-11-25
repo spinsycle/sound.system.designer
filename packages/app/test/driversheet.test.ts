@@ -135,7 +135,8 @@ describe('mounting', () => {
     const sd = M.driverOf(d).sd;
     const m = designMount(d);
     expect(m.cutoutM).toBeCloseTo(coneOf(sd) * 1.12, 12);
-    expect(m.outsideM).toBeCloseTo(coneOf(sd) * 1.3, 12);
+    const cut = coneOf(sd) * 1.12;
+    expect(m.outsideM).toBeCloseTo(cut + 2 * (0.01 + 0.03 * cut), 12); // a ring 1 cm plus 3 % of the hole all round
     expect(m.depthM).toBeCloseTo(coneOf(sd) * 0.5 + 0.03, 12);
     expect(m.estimated).toBe(true);
     expect(driverLabel(d)).toBe(`${M.driverOf(d).name} driver`);

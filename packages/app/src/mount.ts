@@ -26,6 +26,13 @@ export interface Mount {
 /** Room kept clear behind a motor, m: a motor touching a wall gets no air and buzzes against it. */
 export const MOTOR_CLEAR_M = 0.005;
 
+/**
+ * An estimated frame: the cut-out plus a ring 1 cm and 3 % of the cut-out wide all round (a 5.5 in woofer's 15 cm frame over its 12.7 cm
+ * hole, a 12 in sub's 31 cm over 28 cm, a dome's 10 cm faceplate over 7.5 cm).
+ */
+export const FRAME_RING_M = 0.01;
+export const FRAME_RING_PER_CUT = 0.03;
+
 /** Cone diameter from Sd, m. */
 export const coneOf = (sd: number): number => 2 * Math.sqrt(sd / Math.PI);
 
@@ -43,14 +50,14 @@ export function classCutoutM(name: string, sd: number): number {
 
 /**
  * The mounting numbers of a driver of cone area `sd`, taken from `snap` where it has them. Estimates (a hole 1.12 times the cone,
- * a frame 1.3 times the cone, a depth half the cone plus 3 cm, a motor 0.55 times the frame) err deep, so a generic driver is more
+ * a frame with a ring 1 cm plus 3 % of the hole wide, a depth half the cone plus 3 cm, a motor 0.55 times the frame) err deep, so a generic driver is more
  * likely to show a clash than to hide one. A class passes its own hole (`classCutM`, see classCutoutM) and, where known (the car
  * subs), its mounting depth (`classDepthM`).
  */
 export function mountOf(sd: number, snap?: DriverSnapshot, classDepthM = 0, classCutM = 0): Mount {
   const cone = coneOf(sd);
   const cutoutM = snap?.cutoutWM ?? (classCutM > 0 ? classCutM : cone * CUTOUT_PER_CONE);
-  const outsideM = snap?.outsideDiaM ?? Math.max(cone * 1.3, cutoutM * 1.08);
+  const outsideM = snap?.outsideDiaM ?? cutoutM + 2 * (FRAME_RING_M + FRAME_RING_PER_CUT * cutoutM);
   const depthM = snap?.depthM ?? (classDepthM > 0 ? classDepthM : cone * 0.5 + 0.03);
   return {
     cutoutM,

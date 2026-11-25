@@ -20,7 +20,7 @@ import { type Design, sanitize } from './model';
 import { migrateDesignV1, migrateProjectV1 } from './migrate';
 import type { Loudspeaker } from './loudspeaker';
 import type { CarSub } from './carsub';
-import { DEFAULT_PROJECT, type Project, bandName, sanitizeProject } from './system';
+import { DEFAULT_PROJECT, type Project, bandDriverPowerW, bandName, sanitizeProject } from './system';
 
 const PROJECT_KEY = 'soundsystemdesigner.project.v2';
 /** Version 1 stored the Custom driver as class 8; it is read once and migrated, never overwritten. */
@@ -184,7 +184,7 @@ export function App() {
       ) : build ? (
         <BuildView project={project} onChange={setProject} />
       ) : box ? (
-        <BoxDesigner db={db} wallM={project.shop.thicknessMm / 1000} design={project.bands[project.selected]!.design} count={project.bands[project.selected]!.count} perBox={project.bands[project.selected]!.perBox} onPerBox={(perBox) => set({ bands: project.bands.map((b, k) => (k === project.selected ? { ...b, perBox } : b)) })} onChange={(design) => set({ bands: project.bands.map((b, k) => (k === project.selected ? { ...b, design } : b)) })} />
+        <BoxDesigner db={db} wallM={project.shop.thicknessMm / 1000} portPowerW={bandDriverPowerW(project.bands[project.selected]!)} design={project.bands[project.selected]!.design} count={project.bands[project.selected]!.count} perBox={project.bands[project.selected]!.perBox} onPerBox={(perBox) => set({ bands: project.bands.map((b, k) => (k === project.selected ? { ...b, perBox } : b)) })} onChange={(design) => set({ bands: project.bands.map((b, k) => (k === project.selected ? { ...b, design } : b)) })} />
       ) : speaker ? (
         <SpeakerView db={db} project={project} onChange={setProject} />
       ) : car ? (

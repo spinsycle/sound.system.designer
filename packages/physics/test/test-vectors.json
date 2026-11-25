@@ -8232,6 +8232,64 @@
       "tol": {
         "abs": 1e-09
       }
+    },
+    {
+      "id": "port_u_per_volt",
+      "desc": "Port volume velocity per volt (m3/s/V) of the reference driver in the exact B4 box at 20, 30 (= fb) and 60 Hz",
+      "inputs": {
+        "fs": 30.0,
+        "vas_l": 200.0,
+        "vb_l": 141.42135623730948,
+        "fb": 30.0,
+        "re": 5.0,
+        "sd": 0.085
+      },
+      "outputs": {
+        "u_20hz": 0.007621010336483926,
+        "u_30hz": 0.008239492068393478,
+        "u_60hz": 0.0014537136616145543
+      },
+      "tol": {
+        "rel": 1e-09
+      }
+    },
+    {
+      "id": "port_speed_20w",
+      "desc": "Peak port air speed (m/s) of the reference driver in the B4 box, 100 mm round port, Xmax 10 mm, 20 W: the voltage (lowered to keep the cone within Xmax), the frequency of the peak, and whether Xmax set the voltage",
+      "inputs": {
+        "power_w": 20.0,
+        "xmax_m": 0.01,
+        "area_m2": 0.007853981633974483,
+        "n": 400
+      },
+      "outputs": {
+        "speed": 15.839090264367757,
+        "volts": 14.142135623730951,
+        "f_peak": 26.130131416234715,
+        "limited": 0.0
+      },
+      "tol": {
+        "rel": 1e-09
+      }
+    },
+    {
+      "id": "port_speed_1000w",
+      "desc": "Peak port air speed (m/s) of the reference driver in the B4 box, 100 mm round port, Xmax 10 mm, 1000 W: the voltage (lowered to keep the cone within Xmax), the frequency of the peak, and whether Xmax set the voltage",
+      "inputs": {
+        "power_w": 1000.0,
+        "xmax_m": 0.01,
+        "area_m2": 0.007853981633974483,
+        "n": 400
+      },
+      "outputs": {
+        "speed": 31.747849430863276,
+        "volts": 28.346476023506632,
+        "f_peak": 26.130131416234715,
+        "limited": 1.0
+      },
+      "tol": {
+        "rel": 1e-09
+      }
     }
   ]
 }

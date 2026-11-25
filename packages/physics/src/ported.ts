@@ -77,3 +77,51 @@ export function portLengthFromAreaM(vbM3: number, fb: number, areaM2: number): n
   const dEq = Math.sqrt((4 * areaM2) / Math.PI);
   return (C * C * areaM2) / (4 * Math.PI * Math.PI * fb * fb * vbM3) - 0.732 * dEq;
 }
+
+/**
+ * Port volume velocity per volt in a lossless vented box, m^3/s/V (spec v0.25): the cone's s*Sd*X times wb^2/(s^2+wb^2), whose
+ * (s^2 tb^2 + 1) cancels the displacement numerator, so it is finite at fb.
+ */
+export function ventedPortU(f: number, d: DriverSpec, r: DriverDerived, alpha: number, fb: number): Cx {
+  const s = jw(f);
+  const ts = tau(d.fs);
+  const num = scale(s, d.sd * (r.bl / (d.re * r.mms)) * ts * ts);
+  return div(num, poly(ventedDenCoefs(d.fs, r.qts, alpha, fb), s));
+}
+
+/** Peak air speed in a port, and what set it. */
+export interface PortSpeed {
+  /** Peak air speed in the port, m/s. */
+  speedMs: number;
+  /** Peak voltage used: sqrt(2 P Re), or lower when the cone would pass Xmax. */
+  volts: number;
+  /** Frequency of the peak, Hz. */
+  fPeakHz: number;
+  /** True when Xmax, not the power, set the voltage. */
+  limited: boolean;
+}
+/** Air speed guide figures, m/s: clean up to 17, some chuffing up to 30, port noise above. */
+export const PORT_SPEED_TARGET = 17;
+export const PORT_SPEED_MAX = 30;
+
+/**
+ * Peak port air speed at a design power (spec v0.25): the peak voltage sqrt(2 P Re), lowered if the cone would pass Xmax, times the
+ * largest port volume velocity per volt, over the port's area. Both maxima over n log-spaced points from fb/sqrt(2) to 4 fb (a
+ * subsonic filter is assumed below). Lossless: leakage would only lower the flow.
+ */
+export function portSpeed(d: DriverSpec, r: DriverDerived, alpha: number, fb: number, powerW: number, areaM2: number, xmaxM = d.xmax, n = 400): PortSpeed {
+  const lo = fb / Math.SQRT2;
+  const hi = 4 * fb;
+  const vPeak = Math.sqrt(2 * powerW * d.re);
+  let xMax = 0;
+  let uMax = 0;
+  let fPeak = lo;
+  for (let i = 0; i < n; i++) {
+    const f = lo * (hi / lo) ** (i / (n - 1));
+    xMax = Math.max(xMax, abs(ventedX(f, d, r, alpha, fb)));
+    const u = abs(ventedPortU(f, d, r, alpha, fb));
+    if (u > uMax) (uMax = u), (fPeak = f);
+  }
+  const volts = Math.min(vPeak, xmaxM / xMax);
+  return { speedMs: (uMax * volts) / areaM2, volts, fPeakHz: fPeak, limited: volts < vPeak };
+}

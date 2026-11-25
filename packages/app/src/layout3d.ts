@@ -5,7 +5,7 @@
 import type { BuildView, Cabinet, HolePos } from './buildlist';
 import { type Mount, MOTOR_CLEAR_M } from './mount';
 import { type Units, formatLength } from './units';
-import { holePositions } from './buildlist';
+import { holePositions, outerHoles } from './buildlist';
 import { BRACE_BAR } from '@soundsystemdesigner/physics';
 import type { Project } from './system';
 
@@ -81,8 +81,8 @@ export interface Prism3 {
   holes?: Hole3[];
   /** Centre of the cabinet it belongs to: in the exploded view the prism moves away from it, as the boxes do. Absent: it stays put (a horn section). */
   origin?: [number, number, number];
-  /** A brace is drawn brown and only when the box is see-through or exploded; absent is a wall. */
-  kind?: 'panel' | 'brace';
+  /** A brace is drawn brown and only when the box is see-through or exploded; a horn (the flare's air inside its box) shows only then too; absent is a wall. */
+  kind?: 'panel' | 'brace' | 'horn';
 }
 
 export interface Layout3 {
@@ -96,6 +96,9 @@ export interface Layout3 {
 }
 
 const mountOf3 = (h: HolePos): Pick<Driver3, 'mount'> => (h.mount ? { mount: h.mount } : {});
+/** A cabinet's outer-baffle holes on a plate, u and v from the plate's centre (or, `fromCorner`, from its bottom left corner). */
+const outerHoles3 = (c: Cabinet, wO: number, hO: number, fromCorner = false): Hole3[] =>
+  outerHoles(c).map((h) => ({ u: fromCorner ? h.cx : h.cx - wO / 2, v: fromCorner ? hO - h.cy : hO / 2 - h.cy, radius: h.diameterM / 2, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.wM!, h: h.hM! } : {}) }));
 
 const holeOf = (h: ReturnType<typeof holePositions>[number], u: number, v: number): Hole3 => ({ u, v, radius: h.r, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.w, h: h.h } : {}) });
 
@@ -221,6 +224,7 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
     // half width at depth z (z from 0 at the front to -dO at the back)
     const hw = (z: number): number => F + ((B - F) * -z) / g.dO;
     front = box([g.wideO, g.hO, t], 0, g.hO / 2, -t / 2);
+    if (c.outerM) box([g.wideO, g.hO, c.outerM], 0, g.hO / 2, c.outerM / 2).holes = outerHoles3(c, g.wideO, g.hO);
     backPlate = box([g.narrowO, g.hO, t], 0, g.hO / 2, -g.dO + t / 2);
     const z0 = -t;
     const z1 = -(g.dO - t);
@@ -250,6 +254,7 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
     // the front is a trapezoid plate; its driver and port holes are cut through it by the scene (u across from the bottom left corner, v up)
     towerFront = { band, points: [...face(0), ...face(-t)], holes: [], origin };
     out.prisms.push(towerFront);
+    if (c.outerM) out.prisms.push({ band, points: [...face(c.outerM), ...face(0)], holes: outerHoles3(c, g.wideO, g.hO, true), origin });
     towerBack = { band, points: [...face(-g.dO + t), ...face(-g.dO)], holes: [], origin }; // back, a trapezoid plate like the front
     out.prisms.push(towerBack);
     box([g.wideO, t, g.dO - 2 * t], 0, t / 2, -g.dO / 2); // bottom
@@ -327,6 +332,8 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
     return b;
   };
   const frontPlate = add('panel', [g.wO, g.hO, t], 0, 0, g.dO / 2 - t / 2); // front baffle
+  // a double baffle's outer layer, glued in front with holes the frames sit in (1.20)
+  if (c.outerM) add('panel', [g.wO, g.hO, c.outerM], 0, 0, g.dO / 2 + c.outerM / 2).holes = outerHoles3(c, g.wO, g.hO);
   const backPlate = add('panel', [g.wO, g.hO, t], 0, 0, -g.dO / 2 + t / 2); // back
   add('panel', [g.wO, t, g.dO - 2 * t], 0, g.hO / 2 - t / 2, 0); // top
   const bottomPlate = add('panel', [g.wO, t, g.dO - 2 * t], 0, -g.hO / 2 + t / 2, 0); // bottom
@@ -372,6 +379,26 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
   }
   const motorOut = c.magnetOut === true;
   const rect = (h: ReturnType<typeof holePositions>[number]): Pick<Disc3, 'shape' | 'w' | 'h'> => (h.shape === 'rect' ? { shape: 'rect', w: h.w, h: h.h } : {});
+  // a straight horn inside its box (1.20): the flare from the mouth in the front baffle back to the throat, the throat chamber gap, the
+  // driver board with the driver on its front face firing into the throat, the rear chamber behind it
+  const hb = c.hornBox;
+  if (hb) {
+    const quad = (z: number, h: number): [number, number, number][] => [[cx - hb.widthM / 2, cy - h / 2, z], [cx + hb.widthM / 2, cy - h / 2, z], [cx + hb.widthM / 2, cy + h / 2, z], [cx - hb.widthM / 2, cy + h / 2, z]];
+    let z = z0 - t;
+    for (const s of [...hb.sections].reverse()) {
+      out.prisms.push({ band, points: [...quad(z - s.sideLen, s.h1), ...quad(z, s.h2)], origin, kind: 'horn' });
+      z -= s.sideLen;
+    }
+    const boardFront = z0 - t - hb.lengthM - hb.gapM;
+    const r = hb.driver.diameterM / 2;
+    add('divider', [g.wI, g.hI, t], 0, 0, boardFront - t / 2 - cz).holes = [{ u: 0, v: 0, radius: r }];
+    // the sealed can behind the board: its walls where it is narrower or lower than the box
+    const canZ = boardFront - t - hb.chamberM / 2 - cz;
+    if (hb.canW < g.wI - 1e-9) for (const sx of [-1, 1]) add('divider', [t, hb.canH, hb.chamberM], sx * (hb.canW / 2 + t / 2), 0, canZ);
+    if (hb.canH < g.hI - 1e-9) for (const sy of [-1, 1]) add('divider', [hb.canW + (hb.canW < g.wI - 1e-9 ? 2 * t : 0), t, hb.chamberM], 0, sy * (hb.canH / 2 + t / 2), canZ);
+    out.discs.push({ band, kind: 'driver', center: [cx, cy, boardFront + LIFT], radius: r });
+    out.drivers.push({ band, flange: [cx, cy, boardFront], dir: [0, 0, -1], radius: r, ...(hb.driver.mount ? { mount: hb.driver.mount } : {}) });
+  }
   if (c.facing === 'down') {
     // the baffle is the bottom panel: cy runs back from the front edge, the discs lie flat facing the floor
     bottomPlate.holeAxis = 'y';
@@ -417,8 +444,6 @@ export function layout3d(v: BuildView, p: Project): Layout3 {
   let minZ = 0;
   let maxZ = 0;
   v.bands.forEach((b, band) => {
-    const hornWidth = p.bands[band]!.design.horn.widthCm / 100;
-    const bandLeft = x;
     b.cabinets.forEach((c, i) => {
       const g = c.geometry;
       const cx = x + g.wO / 2;
@@ -491,25 +516,6 @@ export function layout3d(v: BuildView, p: Project): Layout3 {
       minZ = Math.min(minZ, cz - g.dO / 2);
       maxZ = Math.max(maxZ, 0);
     });
-    if (b.horn) {
-      const first = b.cabinets[0];
-      const midX = first ? bandLeft + first.geometry.wO / 2 : x + hornWidth / 2;
-      const hw = hornWidth / 2;
-      const quad = (z: number, h: number): [number, number, number][] => [
-        [midX - hw, 0, z],
-        [midX + hw, 0, z],
-        [midX + hw, h, z],
-        [midX - hw, h, z],
-      ];
-      let z = 0;
-      for (const s of b.horn.sections) {
-        out.prisms.push({ band, points: [...quad(z, s.h1), ...quad(z + s.sideLen, s.h2)] });
-        z += s.sideLen;
-        maxY = Math.max(maxY, s.h1, s.h2);
-        maxZ = Math.max(maxZ, z);
-      }
-      x = Math.max(x, midX + hw);
-    }
     x += GAP;
   });
   out.extent = [Math.max(x - GAP, 0), maxY, maxZ - minZ];

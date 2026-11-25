@@ -231,6 +231,13 @@ export interface Design {
   portWidthCm: number;
   portHeightCm: number;
   portOrient: PortOrient;
+  /** A rectangular port built against a wall of the box (a slot): the wall is one of its four sides, so it has three of its own. */
+  portOnWall: boolean;
+  /**
+   * Size the port for air speed (1.20): at the design power its area is chosen for 17 m/s; where the Build page finds the tube too
+   * long for the box it is narrowed toward 30 m/s and then the box grows deeper. Off: the port is exactly as typed.
+   */
+  portAuto: boolean;
   layout: DriverLayout;
   /** Box leakage Q of a ported, band-pass or passive-radiator box (Cookbook: design at 7). 0 is lossless, the plugin's model. */
   qL: number;
@@ -344,6 +351,8 @@ export const DEFAULT_DESIGN: Design = {
   portWidthCm: 20,
   portHeightCm: 4,
   portOrient: 'horizontal',
+  portOnWall: false,
+  portAuto: true,
   layout: DEFAULT_LAYOUT,
   qL: 7,
   fillPct: 0,
@@ -363,7 +372,7 @@ const classNamed = (name: string): number => P.ALL_DRIVER_CLASSES.findIndex((d) 
  * and the depth behind it): the scoop is 54 cm wide so the chamber across its top holds its 50 L, not twice that.
  */
 export const HORN_PRESETS: readonly { label: string; patch: Partial<Design> }[] = [
-  { label: 'Bass horn', patch: { driverClass: 3, volumeL: 87, plotRange: 'low', horn: { ...DEFAULT_DESIGN.horn } } },
+  { label: 'Bass horn', patch: { driverClass: 3, volumeL: 90, plotRange: 'low', horn: { ...DEFAULT_DESIGN.horn } } },
   { label: 'Scoop', patch: { driverClass: 3, plotRange: 'low', horn: { ...DEFAULT_DESIGN.horn, loading: 'rear', throatCm2: 600, mouthCm2: 6000, throatChamberL: 50, fold: true, foldStyle: 'tapered', legs: 2, widthCm: 54, depthCm: 112 } } },
   {
     label: 'Mid horn',
@@ -418,6 +427,9 @@ export function sanitize(input: unknown): Design {
     plotRange: i.plotRange === 'high' || i.plotRange === 'low' ? i.plotRange : d.plotRange,
     portShape: i.portShape === 'rect' ? 'rect' : 'round',
     portOrient: i.portOrient === 'vertical' ? 'vertical' : 'horizontal',
+    portOnWall: i.portShape === 'rect' && i.portOnWall === true,
+    // a stored design made before 1.20 keeps the port it was given; a new one (from the defaults) sizes its port for air speed
+    portAuto: i.portAuto === true,
     layout: sanitizeLayout(i.layout),
     horn,
   };
@@ -474,6 +486,32 @@ export function portOpeningM(d: Design): { wM: number; hM: number } {
   const b = d.portHeightCm / 100;
   return d.portOrient === 'horizontal' ? { wM: Math.max(a, b), hM: Math.min(a, b) } : { wM: Math.min(a, b), hM: Math.max(a, b) };
 }
+/**
+ * Peak port air speed of a ported box at `powerW` per driver, each driver with `chamberL` litres and its own port (spec v0.25), or
+ * null for any other box type. The cone is kept within Xmax.
+ */
+export function portSpeedOf(d: Design, powerW: number, chamberL = d.volumeL): P.PortSpeed | null {
+  if (d.type !== 'ported' || !(chamberL > 0)) return null;
+  const driver = driverOf(d);
+  return P.portSpeed(driver, P.deriveDriver(driver), driver.vasM3 / (chamberL / 1000), d.tuneHz, powerW, portAreaM2(d));
+}
+
+/** The design with its port resized to `areaM2`: a round port by its diameter, a rectangular one keeping its proportions; clamped to the ranges. */
+export function withPortArea(d: Design, areaM2: number): Design {
+  // rounded up to the millimetre, so the port is never smaller (and the air never faster) than asked for
+  const up = (cm: number): number => Math.ceil(cm * 10 - 1e-9) / 10;
+  if (d.portShape === 'round') return { ...d, portDiameterCm: P.clamp(up(Math.sqrt((4 * areaM2) / Math.PI) * 100), BOX_RANGES.portDiameterCm.min, BOX_RANGES.portDiameterCm.max) };
+  const k = d.portWidthCm / d.portHeightCm;
+  const h = Math.sqrt(areaM2 / k) * 100;
+  return { ...d, portWidthCm: P.clamp(up(k * h), BOX_RANGES.portWidthCm.min, BOX_RANGES.portWidthCm.max), portHeightCm: P.clamp(up(h), BOX_RANGES.portHeightCm.min, BOX_RANGES.portHeightCm.max) };
+}
+
+/** The design with its port sized for `speedMs` at `powerW` per driver (each with `chamberL` litres); unchanged for a box with no port speed. */
+export function portForSpeed(d: Design, powerW: number, speedMs: number, chamberL = d.volumeL): Design {
+  const ps = portSpeedOf(d, powerW, chamberL);
+  return ps ? withPortArea(d, (ps.speedMs * portAreaM2(d)) / speedMs) : d;
+}
+
 /** Port length for the design's port in a chamber of `chamberL` litres, m. Round ports use the round form exactly. */
 export const portLengthOf = (d: Design, chamberL: number): number =>
   d.portShape === 'rect' ? P.portLengthFromAreaM(chamberL / 1000, d.tuneHz, portAreaM2(d)) : P.portLengthM(chamberL / 1000, d.tuneHz, d.portDiameterCm / 100);
@@ -759,6 +797,26 @@ function directRaw(d: Design): (f: number) => Raw {
   return (f) => ({ g: P.boxResponse(box, f), x: P.boxDisplacement(box, f), z: P.boxImpedance(box, f) });
 }
 
+/** A straight horn longer than this is folded into its box: no one builds a bass horn as a long flare sticking out of a cabinet (1.20). */
+export const HORN_STRAIGHT_MAX_M = 0.8;
+
+/**
+ * Whether the horn is built folded (1.20): when asked to, and always for a rear-loaded horn (a scoop) or one longer than
+ * HORN_STRAIGHT_MAX_M. A shorter front-loaded horn (a mid or HF horn) sits straight inside its box, its mouth in the front baffle.
+ */
+export const hornFolds = (d: Design): boolean => d.horn.fold || d.horn.loading === 'rear' || P.flareLength(flareOf(d)) > HORN_STRAIGHT_MAX_M + 1e-9;
+
+/**
+ * The horn as the Build page builds it (1.20): a horn folded by the rule above but not by hand takes the recommended fold (legs,
+ * width, depth); one folded by hand keeps its own; a straight horn is unchanged. The box page simulates the design as set (folded
+ * only when ticked), so the plots and every system stay as they were.
+ */
+export function builtHorn(d: Design, wallM = DEFAULT_WALL_M): Design {
+  if (d.type !== 'horn' || d.horn.fold || !hornFolds(d)) return d;
+  const sug = P.suggestFold(flareOf(d), d.horn.widthCm / 100, wallM, d.horn.foldStyle);
+  return { ...d, horn: { ...d.horn, fold: true, ...(sug ? { legs: sug.legs, widthCm: sug.widthM * 100, depthCm: sug.depthOutM * 100 } : {}) } };
+}
+
 /** The horn as it is simulated: the builder's panels when given, else the ideal flare in IDEAL_SEGMENTS pieces. */
 export function hornGeometry(d: Design, wallM = DEFAULT_WALL_M): { flare: P.Flare; lengthM: number; ideal: P.Joint[]; built: P.Joint[] | null; fold: P.FoldLayout | null } {
   const flare = flareOf(d);
@@ -873,7 +931,12 @@ export function tlLineVolumeM3(g: P.TlGeometry): number {
   return Math.abs(r - 1) < 1e-9 ? g.startM2 * g.lengthM : (g.lengthM * (g.startM2 - g.exitM2)) / Math.log(r);
 }
 
-export function compute(d: Design, wallM = DEFAULT_WALL_M): Computed {
+/**
+ * Everything the box page shows. `portPowerW` is the power each driver is driven with for the port's air speed: the band's amplifier
+ * where the caller knows it, else the box's own amp power. A ported box with Size the port on gets the port for 17 m/s at that power.
+ */
+export function compute(input: Design, wallM = DEFAULT_WALL_M, portPowerW = input.powerW): Computed {
+  const d = input.type === 'ported' && input.portAuto ? portForSpeed(input, portPowerW, P.PORT_SPEED_TARGET) : input;
   const driver = driverOf(d);
   const derived = P.deriveDriver(driver);
   const freqs = plotFreqs(d.plotRange);
@@ -899,7 +962,12 @@ export function compute(d: Design, wallM = DEFAULT_WALL_M): Computed {
     const dMin = P.minVentDiameterM(vd, d.tuneHz);
     const dNow = portEquivDiameterM(d);
     extras.push({ label: 'Smallest vent (Cookbook)', value: `${fmt(dMin * 100)} cm (Small's stricter bound ${fmt(P.minVentDiameterConservativeM(vd, d.tuneHz) * 100)} cm)` });
-    if (dNow < dMin) warnings.push(`The vent is ${fmt(dNow * 100)} cm across; the Cookbook's minimum for this driver and tuning is ${fmt(dMin * 100)} cm. Expect port noise and compression.`);
+    if (dNow < dMin) {
+      // sized for air speed, the port is checked against the actual flow at the design power; the Cookbook's rule of thumb assumes the cone's
+      // full Xmax at the tuning, where a vented box holds the cone nearly still, so it is a note then, not a warning
+      if (d.type === 'ported' && d.portAuto) notes.push(`The Cookbook's rule of thumb wants a ${fmt(dMin * 100)} cm vent (the cone's full Xmax pushed through the port at the tuning); this one is ${fmt(dNow * 100)} cm, sized from the air speed the port really sees at the design power.`);
+      else warnings.push(`The vent is ${fmt(dNow * 100)} cm across; the Cookbook's minimum for this driver and tuning is ${fmt(dMin * 100)} cm. Expect port noise and compression.`);
+    }
     const ratio = P.ventAreaRatio(driver.sd, portAreaM2(d));
     if (ratio > 9) warnings.push(`The cone is ${fmt(ratio)} times the vent's area. The Cookbook allows 9:1 at most and wants 4:1 or better for a clean vent.`);
     else if (ratio > 4) notes.push(`Cone to vent area is ${fmt(ratio)}:1; the Cookbook calls 4:1 or better reasonably linear.`);
@@ -982,6 +1050,11 @@ export function compute(d: Design, wallM = DEFAULT_WALL_M): Computed {
       const f3 = P.ventedF3(driver.fs, derived.qts, driver.vasM3 / vb, d.tuneHz, d.qL > 0 ? d.qL : undefined);
       readouts.push({ label: 'F3', value: f3 > 0 ? `${fmt(f3)} Hz` : 'none below 4 Fs' });
       port(d.volumeL);
+      const ps = portSpeedOf(d, portPowerW)!;
+      extras.push({ label: `Port air speed at ${fmt(portPowerW)} W`, value: `${fmt(ps.speedMs)} m/s${ps.limited ? ' (cone held at Xmax)' : ''}` });
+      if (ps.speedMs > P.PORT_SPEED_MAX) warnings.push(`At ${fmt(portPowerW)} W the air in the port reaches ${fmt(ps.speedMs)} m/s, above ${P.PORT_SPEED_MAX} m/s: expect port noise. Widen the port, use more ports or turn on Size the port for air speed.`);
+      else if (ps.speedMs > P.PORT_SPEED_TARGET + 0.5) notes.push(`At ${fmt(portPowerW)} W the air in the port reaches ${fmt(ps.speedMs)} m/s: above the ${P.PORT_SPEED_TARGET} m/s that stays clean, so expect some chuffing at full power.`);
+      if (d.portAuto) notes.push(`The port is sized for ${P.PORT_SPEED_TARGET} m/s at ${fmt(portPowerW)} W per driver. Where the tube is too long for the box, the Build page narrows it (up to ${P.PORT_SPEED_MAX} m/s) and then makes the box deeper.`);
       if (d.qL === 0) notes.push('Lossless box (QL = infinity). The Cookbook designs ported boxes at QL = 7; set the box losses to see a realistic response.');
     } else if (d.type === 'passive') {
       const pr = prOf(d);

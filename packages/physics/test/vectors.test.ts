@@ -850,6 +850,19 @@ describe('shared vectors', () => {
     expectVec('xo_opt_eval', 'rms_db_t2', e2.rmsDb);
   });
 
+  it('port air speed (v0.25)', () => {
+    const u = vec('port_u_per_volt').inputs;
+    for (const f of [20, 30, 60]) expectVec('port_u_per_volt', `u_${f}hz`, P.abs(P.ventedPortU(f, spec, ref, u.vas_l! / u.vb_l!, u.fb!)));
+    for (const id of ['port_speed_20w', 'port_speed_1000w']) {
+      const v = vec(id).inputs;
+      const ps = P.portSpeed({ ...spec, xmax: v.xmax_m! }, ref, u.vas_l! / u.vb_l!, u.fb!, v.power_w!, v.area_m2!, v.xmax_m!, v.n!);
+      expectVec(id, 'speed', ps.speedMs);
+      expectVec(id, 'volts', ps.volts);
+      expectVec(id, 'f_peak', ps.fPeakHz);
+      expectVec(id, 'limited', ps.limited ? 1 : 0);
+    }
+  });
+
   afterAll(() => {
     const missing = file.vectors.flatMap((v) => Object.keys(v.outputs).map((k) => `${v.id}.${k}`)).filter((k) => !asserted.has(k));
     expect(missing, 'vector outputs never asserted').toEqual([]);

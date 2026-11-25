@@ -7,7 +7,7 @@ import * as L from '../src/buildlist';
 import * as M from '../src/model';
 import * as S from '../src/system';
 
-const design = (more: Partial<M.Design>): M.Design => ({ ...M.DEFAULT_DESIGN, driverClass: 2, ...more }); // the 15 in class: Sd 0.0855 m2
+const design = (more: Partial<M.Design>): M.Design => ({ ...M.DEFAULT_DESIGN, driverClass: 2, portAuto: false, ...more }); // the 15 in class: Sd 0.0855 m2; a port as typed
 const band = (d: M.Design, more: Partial<S.Band> = {}): S.Band => ({ ...S.DEFAULT_PROJECT.bands[0]!, design: d, ...more });
 const project = (bands: S.Band[], more: Partial<S.Project> = {}): S.Project =>
   S.sanitizeProject({ ...S.DEFAULT_PROJECT, nBands: bands.length, bands: [...bands, ...S.DEFAULT_PROJECT.bands.slice(bands.length)], ...more });
@@ -160,7 +160,7 @@ describe('horns and warnings', () => {
 describe('shop and build settings', () => {
   it('stored values are clamped, and round-trip through the project', () => {
     expect(B.sanitizeShop({ thicknessMm: 1, sheetLmm: 1e6, sheetWmm: 'x', kerfMm: -2 })).toEqual({ thicknessMm: 3, sheetLmm: 6000, sheetWmm: 1220, kerfMm: 0 });
-    expect(B.sanitizeBuild({ rw: 0, rh: 99, rd: 2, brace: 'bogus' })).toEqual({ rw: 0.2, rh: 5, rd: 2, brace: 'none', shape: 'box', taper: 0.7 });
+    expect(B.sanitizeBuild({ rw: 0, rh: 99, rd: 2, brace: 'bogus' })).toEqual({ rw: 0.2, rh: 5, rd: 2, brace: 'none', shape: 'box', taper: 0.7, doubleBaffle: false, outerMm: 0 });
     expect(B.sanitizeBuild({ brace: 'window' }).brace).toBe('window');
     const p = project([band(sealed100, { build: { rw: 1.2, rh: 1, rd: 2, brace: 'single' } })], { shop: { thicknessMm: 12, sheetLmm: 2500, sheetWmm: 1250, kerfMm: 2 } });
     expect(S.sanitizeProject(p)).toEqual(p);
@@ -195,11 +195,12 @@ describe('details the first pass left uncovered', () => {
     expect(v.bands[0]!.port!.lengthM).toBeCloseTo(P.portLengthM(0.04, 60, 0.08), 12);
   });
 
-  it('a front-loaded horn has a rear chamber and a throat chamber, named in the cut list', () => {
+  it('a horn is always built inside its box (1.20): a long one folded, a short one straight with a driver board', () => {
     const v = L.computeBuild(project([band(design({ type: 'horn', volumeL: 20, horn: { ...M.DEFAULT_DESIGN.horn, throatChamberL: 2 } }))]));
-    expect(v.bands[0]!.cabinets.map((c) => c.title)).toEqual(['Rear chamber', 'Throat chamber']);
-    expect(v.cutList.some((r) => r.part === 'Rear chamber: Front baffle')).toBe(true);
-    expect(v.cutList.some((r) => r.part === 'Throat chamber: Sides')).toBe(true);
+    expect(v.bands[0]!.cabinets.map((c) => c.title)).toEqual(['Folded horn']);
+    const short = L.computeBuild(project([band(design({ type: 'horn', volumeL: 6, horn: { ...M.DEFAULT_DESIGN.horn, cutoffHz: 200, throatCm2: 120, mouthCm2: 1500, throatChamberL: 0.3, widthCm: 30 } }))]));
+    expect(short.bands[0]!.cabinets.map((c) => c.title)).toEqual(['Horn box']);
+    expect(short.cutList.some((r) => r.part === 'Driver board')).toBe(true);
     const tiny = L.computeBuild(project([band(design({ type: 'horn', volumeL: 20, horn: { ...M.DEFAULT_DESIGN.horn, throatChamberL: 0.04 } }))]));
     expect(tiny.bands[0]!.cabinets.length).toBe(1);
   });
@@ -239,8 +240,11 @@ function sealed(volumeL: number): M.Design {
   return design({ type: 'sealed', volumeL });
 }
 
+/** How far a driver's frame reaches past its hole (1.20: holes are spaced by their frames). */
+const ring = (h: { r: number; mount?: { outsideM: number } }): number => (h.mount ? Math.max((h.mount.outsideM - 2 * h.r) / 2, 0) : 0);
+
 describe('hole positions', () => {
-  it('one hole is centred on the baffle; two are stacked 20 mm apart and centred as a pair', () => {
+  it('one hole is centred on the baffle; two are stacked 20 mm apart (frame to frame) and centred as a pair', () => {
     const solo = L.computeBuild(project([band(sealed(100))])).bands[0]!.cabinets[0]!;
     const h = L.holePositions(solo);
     expect(h.length).toBe(1);
@@ -248,8 +252,8 @@ describe('hole positions', () => {
     expect(h[0]!.cy).toBeCloseTo(solo.geometry.hO / 2, 12);
     const two = L.computeBuild(project([band(design({ type: 'ported', volumeL: 100, tuneHz: 40, portDiameterCm: 10 }))])).bands[0]!.cabinets[0]!;
     const [a, b] = L.holePositions(two);
-    expect(b!.cy - a!.cy).toBeCloseTo(a!.r + 0.02 + b!.r, 12);
-    expect((a!.cy - a!.r + (b!.cy + b!.r)) / 2).toBeCloseTo(two.geometry.hO / 2, 12);
+    expect(b!.cy - a!.cy).toBeCloseTo(a!.r + ring(a!) + 0.02 + ring(b!) + b!.r, 12); // 20 mm between the frames
+    expect((a!.cy - a!.r - ring(a!) + (b!.cy + b!.r + ring(b!))) / 2).toBeCloseTo(two.geometry.hO / 2, 12);
   });
 });
 

@@ -104,7 +104,7 @@ export const CAR_TEMPLATES: readonly CarTemplate[] = [
   {
     label: 'Sedan trunk: 12 in ported',
     description: 'The same sub in a 60 L ported box tuned near 34 Hz: louder at the bottom, bigger, in a full-size trunk.',
-    car: template({ cabin: 'sedan', cls: '12 in car sub', type: 'ported', volumeL: 60, loadOhm: 1, minLoadOhm: 1, space: 'trunk-full', build: { rw: 2, rh: 1, rd: 1.2 } }),
+    car: template({ cabin: 'sedan', cls: '12 in car sub', type: 'ported', volumeL: 60, loadOhm: 1, minLoadOhm: 1, space: 'trunk-full', build: { rw: 1.6, rh: 1, rd: 1.2 } }),
   },
   {
     label: 'Sedan trunk: wedge against the seat',
@@ -119,7 +119,7 @@ export const CAR_TEMPLATES: readonly CarTemplate[] = [
   {
     label: 'SUV: two 10 in ported',
     description: 'Two 10 in car subs in one 70 L ported box on the cargo floor, coils in series to give the amp a 3.6 ohm load.',
-    car: template({ cabin: 'suv', cls: '10 in car sub', count: 2, type: 'ported', volumeL: 70, coilSeries: 2, loadOhm: 2, minLoadOhm: 2, space: 'hatch', build: { rw: 3, rh: 1, rd: 1.4 } }),
+    car: template({ cabin: 'suv', cls: '10 in car sub', count: 2, type: 'ported', volumeL: 70, coilSeries: 2, loadOhm: 2, minLoadOhm: 2, space: 'hatch', build: { rw: 3.2, rh: 1, rd: 1.4 } }),
   },
   {
     label: 'Under the seat: 10 in shallow',
@@ -128,8 +128,8 @@ export const CAR_TEMPLATES: readonly CarTemplate[] = [
   },
   {
     label: 'Truck: two 10 in behind the seat',
-    description: 'Two 10 in subs in a wide, shallow ported box behind the seat of an extended cab: 60 L.',
-    car: template({ cabin: 'truck', cls: '10 in car sub', count: 2, type: 'ported', volumeL: 60, coilSeries: 2, loadOhm: 2, minLoadOhm: 2, space: 'behind-seat', build: { rw: 4, rh: 1.1, rd: 0.8 } }),
+    description: 'Two 10 in subs in a wide, shallow ported box behind the seat of an extended cab: 55 L.',
+    car: template({ cabin: 'truck', cls: '10 in car sub', count: 2, type: 'ported', volumeL: 55, coilSeries: 2, loadOhm: 2, minLoadOhm: 2, space: 'behind-seat', build: { rw: 4, rh: 1, rd: 0.8 } }),
   },
   {
     label: 'Door speakers and a sub',

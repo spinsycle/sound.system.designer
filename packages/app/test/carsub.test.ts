@@ -11,11 +11,16 @@ import * as S from '../src/system';
 const cls = (name: string): number => P.ALL_DRIVER_CLASSES.findIndex((d) => d.name === name);
 const car = (edit: (c: C.CarSub) => void = () => {}): C.CarSub => {
   const c = structuredClone(C.DEFAULT_CAR);
+  c.design.portAuto = false; // a port as typed (Size the port for air speed off)
   edit(c);
+  c.design.portAuto = false;
   return C.sanitizeCar(c);
 };
 const project = (c: C.CarSub, more: Partial<S.Project> = {}): S.Project => S.sanitizeProject({ ...S.DEFAULT_PROJECT, kind: 'car', car: c, ...more });
 const dbOf = (z: P.Cx): number => P.dB(P.abs(z));
+
+/** How far a driver's frame reaches past its hole (1.20: holes are spaced by their frames). */
+const ring = (h: { r: number; mount?: { outsideM: number } }): number => (h.mount ? Math.max((h.mount.outsideM - 2 * h.r) / 2, 0) : 0);
 
 describe('sanitise', () => {
   it('garbage becomes the default; numbers are clamped; wiring is made consistent', () => {
@@ -214,24 +219,24 @@ describe('the enclosure', () => {
       x.space = { id: 'none', wCm: 0, hCm: 0, dCm: 0 };
     };
     // a box about 0.48 m wide: the two 8 in drivers fit a row, the ports as well do not
-    const narrow = build(car((x) => { base(x); x.build = { ...x.build, rw: 1, rh: 1, rd: 1 }; })).cabinets[0]!;
+    const narrow = build(car((x) => { base(x); x.build = { ...x.build, rw: 1.1, rh: 1, rd: 1 }; })).cabinets[0]!; // the two frames fit a row, centred
     const [a, b, p1, p2] = B.holePositions(narrow);
     expect(narrow.geometry.wO).toBeGreaterThan(0.404);
     expect(narrow.geometry.wO).toBeLessThan(0.604);
     expect(a!.cy).toBeCloseTo(b!.cy, 12);
     expect(a!.cx).toBeLessThan(b!.cx);
-    expect(b!.cx - b!.r - (a!.cx + a!.r)).toBeCloseTo(B.HOLE_GAP, 12);
-    expect((a!.cx - a!.r + (b!.cx + b!.r)) / 2).toBeCloseTo(narrow.geometry.wO / 2, 12); // centred
+    expect(b!.cx - b!.r - ring(b!) - (a!.cx + a!.r + ring(a!))).toBeCloseTo(B.HOLE_GAP, 12); // the gap is between the frames
+    expect((a!.cx - a!.r - ring(a!) + (b!.cx + b!.r + ring(b!))) / 2).toBeCloseTo(narrow.geometry.wO / 2, 12); // centred
     expect(p1!.cy).toBeGreaterThan(a!.cy);
     expect(p1!.cy).toBeCloseTo(p2!.cy, 12);
     expect(p1!.cx).toBeLessThan(p2!.cx);
-    expect(p2!.cy - a!.cy).toBeCloseTo(a!.r + B.HOLE_GAP + p2!.r, 12); // the second row starts a gap under the first
+    expect(p2!.cy - a!.cy).toBeCloseTo(a!.r + ring(a!) + B.HOLE_GAP + p2!.r, 12); // the second row starts a gap under the first row's frames
     // a wide box: one row, drivers then ports, all on one centre line
     const wide = build(car((x) => { base(x); x.build = { ...x.build, rw: 3, rh: 1, rd: 1 }; })).cabinets[0]!;
     const hs = B.holePositions(wide);
     expect(hs.map((h) => h.kind)).toEqual(['driver', 'driver', 'port', 'port']);
     for (const h of hs) expect(h.cy).toBeCloseTo(hs[0]!.cy, 12);
-    for (let i = 1; i < hs.length; i++) expect(hs[i]!.cx - hs[i]!.r - (hs[i - 1]!.cx + hs[i - 1]!.r)).toBeCloseTo(B.HOLE_GAP, 12);
+    for (let i = 1; i < hs.length; i++) expect(hs[i]!.cx - hs[i]!.r - ring(hs[i]!) - (hs[i - 1]!.cx + hs[i - 1]!.r + ring(hs[i - 1]!))).toBeCloseTo(B.HOLE_GAP, 12);
     expect(hs[0]!.cy).toBeCloseTo(wide.geometry.hO / 2, 12);
   });
   it('holes that do not fit the width or the height are warned about; a box that suits the drivers is clean', () => {

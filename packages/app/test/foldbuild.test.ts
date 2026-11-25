@@ -96,10 +96,11 @@ describe('build', () => {
     expect(cab.chamber).toBeDefined();
     expect(cab.chamber!.driverOn).toBe('shelf');
     expect(cab.panels.some((x) => x.name === 'Chamber shelf')).toBe(true);
-    expect(L.computeBuild(project(horn())).bands[0]!.cabinets.map((c) => c.title)).toEqual(['Rear chamber', 'Throat chamber']);
-    const straight = L.computeBuild(project(horn())).bands[0]!;
+    expect(L.computeBuild(project(horn())).bands[0]!.cabinets.map((c) => c.title)).toEqual(['Folded horn']); // 1.20: a long horn is always built folded
+    const straight = L.computeBuild(project(horn({ cutoffHz: 200, throatCm2: 120, mouthCm2: 1500, widthCm: 30 }))).bands[0]!; // a short horn stays straight, inside its box
     expect(straight.horn).not.toBeNull();
     expect(straight.cabinets.some((c) => c.fold)).toBe(false);
+    expect(straight.cabinets[0]!.hornBox).toBeDefined();
   });
   it('the rear-loaded scoop folds too', () => {
     const bb = L.computeBuild(project(folded(4, 140, { loading: 'rear', throatChamberL: 30 }))).bands[0]!;

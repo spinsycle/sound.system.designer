@@ -21,7 +21,11 @@ const portedSmall = (s: L.Loudspeaker): void => {
   s.slots[0]!.design.type = 'ported';
   s.slots[0]!.design.tuneHz = 60;
   s.slots[0]!.design.portDiameterCm = 3;
+  s.slots[0]!.design.portAuto = false; // a port as typed
 };
+
+/** How far a driver's frame reaches past its hole (1.20: holes are spaced by their frames). */
+const ring = (h: { r: number; mount?: { outsideM: number } }): number => (h.mount ? Math.max((h.mount.outsideM - 2 * h.r) / 2, 0) : 0);
 
 describe('the cabinet', () => {
   const p = project(speaker('two-way'));
@@ -75,13 +79,13 @@ describe('exact geometry', () => {
   it('the driver stack starts a third of the way down the spare height', () => {
     const cab = B.computeBuild(project(speaker('two-way'))).bands[0]!.cabinets[0]!;
     const [tw, wf] = B.holePositions(cab);
-    const total = 2 * (tw!.r + wf!.r) + B.HOLE_GAP;
-    expect(tw!.cy - tw!.r).toBeCloseTo((cab.geometry.hO - total) / 3, 12);
+    const total = 2 * (tw!.r + ring(tw!) + wf!.r + ring(wf!)) + B.HOLE_GAP;
+    expect(tw!.cy - tw!.r - ring(tw!)).toBeCloseTo((cab.geometry.hO - total) / 3, 12);
   });
   it('a baffle too narrow for hole plus margins, or just too short for the stack plus a margin, is flagged', () => {
     expect(B.computeBuild(project(speaker('two-way', (x) => (x.baffleWidthCm = 12)))).warnings.some((w) => w.includes('wide baffle'))).toBe(true);
-    expect(B.computeBuild(project(speaker('two-way', (x) => (x.baffleHeightCm = 25)))).warnings.some((w) => w.includes('high baffle'))).toBe(true); // real-size cut-outs (1.19): the stack needs 26 cm
-    expect(B.computeBuild(project(speaker('two-way', (x) => (x.baffleHeightCm = 26)))).warnings).toEqual([]);
+    expect(B.computeBuild(project(speaker('two-way', (x) => (x.baffleHeightCm = 29)))).warnings.some((w) => w.includes('high baffle'))).toBe(true); // real-size cut-outs and frames: the stack needs 30 cm
+    expect(B.computeBuild(project(speaker('two-way', (x) => (x.baffleHeightCm = 30)))).warnings).toEqual([]);
   });
 });
 
@@ -155,7 +159,7 @@ describe('the baffle', () => {
     expect(holes).toHaveLength(2);
     expect(holes[0]!.r).toBeLessThan(holes[1]!.r); // the tweeter above the woofer
     for (const h of holes) expect(h.cx).toBeCloseTo(0.1, 12);
-    expect(holes[1]!.cy - holes[1]!.r - (holes[0]!.cy + holes[0]!.r)).toBeCloseTo(B.HOLE_GAP, 12);
+    expect(holes[1]!.cy - holes[1]!.r - ring(holes[1]!) - (holes[0]!.cy + holes[0]!.r + ring(holes[0]!))).toBeCloseTo(B.HOLE_GAP, 12);
   });
   it('an MTM has the tweeter between two equal woofers; a WTW the same; a TMM the tweeter on top', () => {
     const radii = (id: L.ArrangementId): number[] => B.holePositions(B.computeBuild(project(speaker(id))).bands[0]!.cabinets[0]!).map((h) => h.r);
