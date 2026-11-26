@@ -2,6 +2,13 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.38.0 (2026-11-26)
+
+- **System wizard** (header button): builds a PA system in order on a copy of the design. What (the PA system as it is, a starting point, or a fresh default), Bands and crossover (number of bands, points, alignment; apply a saved crossover or build one with the Crossover wizard), Boxes (per band: keep it, use a saved PA box, or build one with the Box wizard locked to that band), Drivers and amps, Level (Level the bands, trims, delay, invert, solo, mute), Check.
+- The Box and Crossover wizards open inside it on its copy; what they finish with comes back into the system, never the design (a crossover is applied to the system's points when the ways match).
+- Finish: Save to library, Use as the PA system (bands, boxes, amps and crossover; project name, shop, invoice, home speaker, car and Crossover page kept; undoable), or Save and use.
+- Outside the wizard the System page is unchanged. This completes the library and wizards plan (1.35 to 1.38).
+
 ## 1.37.0 (2026-11-26)
 
 - **Crossover wizard** (header button): builds a crossover one step at a time on a copy of the design. What (from the Crossover page as it is, or a fresh default), Ways (active or passive, 2 to 4 ways, sub split, or start from the PA system, home speaker or car fronts), Drivers, Crossover points, Alignment (with Compare crossovers), Circuit (active circuit and values; passive Zobel, amplifier and Optimise the parts), Check (schematic, parts, bill of materials, polarity and timing, warnings).
