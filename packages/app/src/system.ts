@@ -9,6 +9,7 @@ import { type BuildOpts, DEFAULT_BUILD, DEFAULT_SHOP, type Shop, sanitizeBuild, 
 import { DEFAULT_DESIGN, type Design, type HornDesign, type Range, REF_VOLTS, driverOf, rawEvaluator, sanitize } from './model';
 import { type Loudspeaker, defaultSpeaker, sanitizeLoudspeaker } from './loudspeaker';
 import { type CarSub, DEFAULT_CAR, sanitizeCar } from './carsub';
+import { DEFAULT_INVOICE, type Invoice, sanitizeInvoice } from './pricing';
 import { DEFAULT_SHAPE, DEFAULT_XO, type XoShape, type XoState, sanitizeShape, sanitizeXo, shapeBands, shapeNotes } from './crossover';
 
 export const MAX_BANDS = 4;
@@ -71,6 +72,8 @@ export interface Project {
   car: CarSub;
   /** The crossover workbench, likewise kept. */
   xo: XoState;
+  /** The Estimate / Invoice for this job (1.21; file version 5). */
+  invoice: Invoice;
 }
 
 export type BandField = 'trimDb' | 'delayMs' | 'ampPowerW' | 'ampMinLoadOhm';
@@ -154,6 +157,7 @@ export const DEFAULT_PROJECT: Project = {
   speaker: defaultSpeaker(),
   car: DEFAULT_CAR,
   xo: DEFAULT_XO,
+  invoice: DEFAULT_INVOICE,
 };
 
 const cn = (name: string): number => P.ALL_DRIVER_CLASSES.findIndex((d) => d.name === name);
@@ -287,6 +291,7 @@ export function sanitizeProject(input: unknown): Project {
     speaker: sanitizeLoudspeaker(i.speaker),
     car: sanitizeCar(i.car),
     xo: sanitizeXo(i.xo),
+    invoice: sanitizeInvoice(i.invoice),
   };
 }
 

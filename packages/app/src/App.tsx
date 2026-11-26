@@ -14,6 +14,8 @@ import { SpeakerView } from './SpeakerView';
 import { SystemView } from './SystemView';
 import { ProbeView } from './probe/ProbeView';
 import { DriversView } from './drivers/DriversView';
+import { InvoiceView, PriceListView } from './InvoiceView';
+import { type Catalog, loadCatalog, saveCatalog } from './pricing';
 import { type DriverDb, loadDb, saveDb } from './drivers/library';
 import { applyDriver, targetsFor } from './drivers/pick';
 import { type Design, sanitize } from './model';
@@ -48,10 +50,15 @@ export function App() {
   const [undo, setUndo] = useState<Project | null>(null);
   /** The last thing Save or Open project did, in plain words. */
   const [fileMsg, setFileMsg] = useState('');
-  /** The Driver Probe page replaces the design while it is open. */
-  const [probeOpen, setProbeOpen] = useState(false);
-  /** The Drivers page replaces the design while it is open. */
-  const [driversOpen, setDriversOpen] = useState(false);
+  /** A page that replaces the design while it is open: Drivers, Driver Probe, the price list or the invoice. */
+  const [page, setPage] = useState<'drivers' | 'probe' | 'prices' | 'invoice' | null>(null);
+  const toggle = (which: NonNullable<typeof page>): void => setPage((now) => (now === which ? null : which));
+  /** The price list, shared by every project (1.21). */
+  const [catalog, setCatalog] = useState<Catalog>(() => loadCatalog());
+  const changeCatalog = (next: Catalog): void => {
+    setCatalog(next);
+    if (!saveCatalog(next)) setFileMsg('The price list could not be remembered: browser storage is unavailable or full. Export it as a file instead.');
+  };
   /** The driver database, shared by the Drivers page and the Probe page. */
   const [db, setDb] = useState<DriverDb>(() => loadDb());
   const changeDb = (next: DriverDb): void => {
@@ -70,7 +77,7 @@ export function App() {
   const set = (patch: Partial<Project>): void => setProject((p) => sanitizeProject({ ...p, ...patch }));
   const loadSystem = (p: Project): void => {
     setUndo(project);
-    setProject(sanitizeProject({ ...p, name: project.name, shop: project.shop, units: project.units }));
+    setProject(sanitizeProject({ ...p, name: project.name, shop: project.shop, units: project.units, invoice: project.invoice }));
   };
   const loadBox = (design: Design): void => {
     setUndo(project);
@@ -144,11 +151,17 @@ export function App() {
           <button type="button" onClick={openProject}>
             Open project
           </button>
-          <button type="button" aria-pressed={driversOpen} onClick={() => { setDriversOpen(!driversOpen); setProbeOpen(false); }}>
+          <button type="button" aria-pressed={page === 'drivers'} onClick={() => toggle('drivers')}>
             Drivers
           </button>
-          <button type="button" aria-pressed={probeOpen} onClick={() => { setProbeOpen(!probeOpen); setDriversOpen(false); }}>
+          <button type="button" aria-pressed={page === 'probe'} onClick={() => toggle('probe')}>
             Driver Probe
+          </button>
+          <button type="button" aria-pressed={page === 'prices'} onClick={() => toggle('prices')}>
+            Price list
+          </button>
+          <button type="button" aria-pressed={page === 'invoice'} onClick={() => toggle('invoice')}>
+            Estimate / Invoice
           </button>
           {fileMsg && (
             <span className="hint" role="status">
@@ -158,11 +171,15 @@ export function App() {
         </div>
       </header>
 
-      {driversOpen ? (
+      {page === 'prices' ? (
+        <PriceListView catalog={catalog} onCatalog={changeCatalog} project={project} onClose={() => setPage(null)} />
+      ) : page === 'invoice' ? (
+        <InvoiceView project={project} onChange={setProject} catalog={catalog} onClose={() => setPage(null)} onPrices={() => setPage('prices')} />
+      ) : page === 'drivers' ? (
         <DriversView
           db={db}
           onDb={changeDb}
-          onClose={() => setDriversOpen(false)}
+          onClose={() => setPage(null)}
           targets={targetsFor(project).targets}
           firstTarget={targetsFor(project).first}
           onUse={(snap, targetId) => {
@@ -170,11 +187,11 @@ export function App() {
             if (!next) return setFileMsg('That driver could not be used there.');
             setProject(next);
             setFileMsg(`${snap.name} is now the driver for: ${targetsFor(project).targets.find((t) => t.id === targetId)?.label ?? 'the design'}.`);
-            setDriversOpen(false);
+            setPage(null);
           }}
         />
-      ) : probeOpen ? (
-        <ProbeView onClose={() => setProbeOpen(false)} db={db} onDb={changeDb} onOpenDrivers={() => { setProbeOpen(false); setDriversOpen(true); }} />
+      ) : page === 'probe' ? (
+        <ProbeView onClose={() => setPage(null)} db={db} onDb={changeDb} onOpenDrivers={() => setPage('drivers')} />
       ) : (
         <>
       {!build && !xover && <BriefPanel key={speaker ? 'speaker' : car ? 'car' : box ? 'box' : 'system'} mode={speaker ? 'speaker' : car ? 'car' : box ? 'box' : 'system'} onLoadSystem={loadSystem} onLoadBox={loadBox} onLoadSpeaker={loadSpeaker} onLoadCar={loadCar} canUndo={undo !== null} onUndo={() => { if (undo) { setProject(undo); setUndo(null); } }} />}

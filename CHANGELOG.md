@@ -2,6 +2,13 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.21.0 (2026-11-25)
+
+- **Price list** (header button): one list for every project, kept on this computer, exported and imported as a `.ssd-prices.json` file. Currency symbol and default sales tax; your business name, address, contact and a logo (image up to 500 KB); sheet goods per sheet by thickness and size (thinner stock bought by area priced per m2 from the sheet of its thickness); port tube per m, terminal cups, speaker wire per m, screws per 100, glue, damping, stuffing, gasket, wall damping sheet, car cable per m, fuse and holder, and crossover capacitors, inductors, resistors, op-amps and the board. The app ships no prices. A database driver is priced from its own Price on the Drivers page.
+- **Estimate / Invoice** (header button), saved with the project: lines from the Build page's bill of materials priced from the list, each editable (description, quantity, unit price, taxable, shown); custom lines and labour (hours x rate); the Crossover page's parts on request (a Crossover project invoices only those); subtotal, sales tax on taxable lines rounded once, fees after tax, total, all in whole cents. Estimate or Invoice, number, date, due date (30 days on by default), Bill to, notes and terms. Print or save as PDF prints the invoice alone with the logo and both blocks; Download CSV.
+- The bill of materials gains **Speaker wire (inside the cabinets)**: one twin run per driver, the box height plus its depth.
+- Project file version 5 (adds the invoice); version 4 and older files open with an empty estimate.
+
 ## 1.20.0 (2026-11-25)
 
 - **Port air speed:** every ported box shows the peak air speed in its port at the design power (shared spec v0.25, 381 vectors: the port's volume velocity in the vented box, the peak voltage sqrt(2 P Re) lowered so the cone stays within Xmax, from fb/sqrt(2) to 4 fb). The design power is what the band's amplifier puts across each driver; a home speaker uses the driver's rated power, a car sub the amplifier's power shared over the subs. 17 m/s or less is clean, up to 30 m/s a note (some chuffing), above 30 m/s a warning.

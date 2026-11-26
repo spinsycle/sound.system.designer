@@ -77,6 +77,9 @@ export const designMount = (d: Design): Mount => {
 };
 
 /** A design's driver name for the cut list and the bill of materials: the class, the library driver's own name, or Custom. */
+/** A database driver's own price (the price list's currency), spread into a bill-of-materials driver entry; none for a class. */
+export const driverPrice = (d: Design): { price?: number } => (d.driverClass === CUSTOM_CLASS && d.libDriver?.price !== undefined ? { price: d.libDriver.price } : {});
+
 export function driverLabel(d: Design): string {
   if (d.driverClass === CUSTOM_CLASS && d.libDriver) return d.libDriver.name;
   return d.driverClass === CUSTOM_CLASS ? 'Custom driver' : `${driverOf(d).name} driver`;

@@ -872,3 +872,154 @@ td.left.note-cell {
 .comparepanel {
   overflow-x: auto;
 }
+
+/* 1.21: the price list and the Estimate / Invoice */
+.pricetable td,
+.invoice-lines td {
+  vertical-align: middle;
+}
+.pricetable .dim,
+.invoice-lines .dim,
+.invoice-doc .dim {
+  color: var(--dim);
+}
+.business-fields,
+label.block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 100%;
+  margin: 8px 0;
+}
+.business-fields textarea,
+label.block textarea {
+  max-width: 100%;
+}
+.logo-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.logo-preview {
+  max-height: 64px;
+  max-width: 200px;
+  background: #fff;
+  padding: 4px;
+}
+.invoice-lines {
+  display: block;
+  overflow-x: auto;
+}
+.invoice-lines tr.hidden-line td {
+  opacity: 0.5;
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.invoice-doc {
+  background: #fff;
+  color: #111;
+  padding: 24px;
+  margin-top: 12px;
+  border-radius: 4px;
+  overflow-x: auto;
+}
+.invoice-doc table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 16px 0;
+}
+.invoice-doc th,
+.invoice-doc td {
+  color: #111;
+  border-bottom: 1px solid #ccc;
+  padding: 4px 6px;
+  text-align: left;
+}
+.invoice-doc th.num,
+.invoice-doc td.num {
+  text-align: right;
+}
+.invoice-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+}
+.invoice-logo {
+  max-height: 80px;
+  max-width: 240px;
+  display: block;
+  margin-bottom: 8px;
+}
+.invoice-title h1 {
+  margin: 0 0 8px;
+  color: #111;
+  font-size: 28px;
+}
+.invoice-title dl,
+.invoice-totals {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 16px;
+  margin: 0;
+}
+.invoice-totals {
+  margin-left: auto;
+  width: max-content;
+  max-width: 100%;
+}
+.invoice-title dt,
+.invoice-totals dt {
+  color: #555;
+}
+.invoice-title dd,
+.invoice-totals dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.invoice-totals .total {
+  font-weight: 700;
+  color: #111;
+  border-top: 1px solid #111;
+  padding-top: 4px;
+}
+.block-text {
+  white-space: pre-line;
+  margin: 8px 0;
+}
+.bill-to {
+  margin-top: 16px;
+}
+@media print {
+  .app:has(.invoice-doc) .about {
+    display: none !important;
+  }
+  .invoice-doc {
+    padding: 0;
+    margin: 0;
+  }
+}
+.business-fields label,
+label.block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.business-fields input[type='text'],
+.business-fields textarea,
+label.block textarea {
+  width: min(100%, 480px);
+  font: inherit;
+}
+.pricetable {
+  width: auto;
+  max-width: 100%;
+}
+.pricetable td:first-child {
+  text-align: left;
+}

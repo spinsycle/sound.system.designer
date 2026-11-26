@@ -21,7 +21,7 @@ describe('saving and opening', () => {
     const text = F.serializeProject(roots);
     const j = JSON.parse(text) as { kind: string; version: number; project: S.Project };
     expect(j.kind).toBe('sound-system-designer-project');
-    expect(j.version).toBe(4);
+    expect(j.version).toBe(5);
     expect(j.project.name).toBe('My Rig');
     expect(text.endsWith('\n')).toBe(true);
     expect(text).toContain('\n  "kind"');
@@ -91,10 +91,10 @@ describe('files that are refused', () => {
     expect(F.parseProjectFile(JSON.stringify(j)).ok).toBe(true);
   });
   it('a newer version says to update the app', () => {
-    const e = refused(wrap({ version: 5 }));
+    const e = refused(wrap({ version: 6 }));
     expect(e).toContain('newer version');
-    expect(e).toContain('file version 5');
-    expect(e).toContain('up to 4');
+    expect(e).toContain('file version 6');
+    expect(e).toContain('up to 5');
   });
   it('no project inside', () => {
     expect(refused(wrap({ project: undefined }))).toContain('no project');

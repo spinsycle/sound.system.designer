@@ -7,7 +7,8 @@ import { DEFAULT_TAPER, outerOf } from './build';
 import { type FrontRing, checkFront, ringOf, tweeterName, wooferName } from './carfront';
 import { type CarSub, computeCarElectric, computeCarSub, mountDepthCm } from './carsub';
 import { arrangementOf, slotLabel } from './loudspeaker';
-import { type Mount, MOTOR_CLEAR_M, designMount, driverLabel } from './mount';
+import { type Mount, MOTOR_CLEAR_M, designMount, driverLabel, driverPrice } from './mount';
+import type { PriceKey } from './pricing';
 import { type Design, builtHorn, portForSpeed, portLabel, portSpeedOf, bp6RearPortLengthM, bp8InnerPortLengthM, bp8RearPortLengthM, compute, driverOf, flareOf, portLengthOf, portOpeningM, prOf, tlGeometryOf, tlLineVolumeM3 } from './model';
 import { type Band, type Project, bandDriverPowerW, bandName, summary } from './system';
 import { type Units, formatLength } from './units';
@@ -117,7 +118,8 @@ export interface BandBuild {
   count: number;
   driver: string;
   /** Every kind of driver in one cabinet set, with how many each cabinet holds. */
-  drivers: { name: string; qty: number }[];
+  /** With a database driver's own price, when it has one. */
+  drivers: { name: string; qty: number; price?: number }[];
   cabinets: Cabinet[];
   horn: HornRows | null;
   /** Round port tube per cabinet, when the band has one. */
@@ -156,6 +158,13 @@ export interface BomLine {
   qty: number;
   unit: string;
   note: string;
+  /** How the price list prices it (1.21): a key, and how many of the key's units one unit of qty is (default 1). */
+  key?: PriceKey;
+  per?: number;
+  /** A sheet line's sheet: thickness, and the size for a whole sheet. */
+  sheet?: { thicknessMm: number; lengthMm?: number; widthMm?: number };
+  /** Its own price, each, in the price list's currency (a database driver's). */
+  unitPrice?: number;
 }
 
 export interface SheetPiece {
@@ -702,7 +711,7 @@ function bandBuild(b: Band, name: string, shop: Project['shop'], u: Units): Band
     const pw = proportionWarning(name, c.geometry);
     if (pw) warnings.push(pw);
   }
-  return { name, summary: summary(d), count: b.count / n, driver: dname, drivers: [{ name: dname, qty: n }, ...extraDrivers], cabinets, horn, port: ports[0] ?? null, ports, ...(innerPorts.length ? { innerPorts } : {}), warnings, ...(parts.length ? { parts } : {}), ...(stuffing > 0 ? { stuffingKg: stuffing } : {}) };
+  return { name, summary: summary(d), count: b.count / n, driver: dname, drivers: [{ name: dname, qty: n, ...driverPrice(d) }, ...extraDrivers], cabinets, horn, port: ports[0] ?? null, ports, ...(innerPorts.length ? { innerPorts } : {}), warnings, ...(parts.length ? { parts } : {}), ...(stuffing > 0 ? { stuffingKg: stuffing } : {}) };
 }
 
 /**
@@ -745,7 +754,7 @@ export function speakerBuild(p: Project): BandBuild {
     const d = s.design;
     const driver = driverOf(d);
     const dname = driverLabel(d);
-    drivers.push({ name: dname, qty: spec.count });
+    drivers.push({ name: dname, qty: spec.count, ...driverPrice(d) });
     const m = designMount(d);
     mounts.push(m);
     diameters.push(m.cutoutM);
@@ -970,16 +979,16 @@ export function gridHoles(drivers: Cutout[], allPorts: Cutout[], cols: number, w
 }
 
 /** The front speakers of a car install: the checks they add, their drivers and the adapter ring parts. */
-function carFrontExtras(fr: CarSub['front']): { ring: FrontRing | null; warnings: string[]; drivers: { name: string; qty: number }[]; parts: NonNullable<BandBuild['parts']> } {
+function carFrontExtras(fr: CarSub['front']): { ring: FrontRing | null; warnings: string[]; drivers: BandBuild['drivers']; parts: NonNullable<BandBuild['parts']> } {
   const ring = fr.enabled ? ringOf(fr) : null;
   const warnings: string[] = [];
-  const drivers: { name: string; qty: number }[] = [];
+  const drivers: BandBuild['drivers'] = [];
   const parts: NonNullable<BandBuild['parts']> = [];
   if (fr.enabled) {
     warnings.push(...checkFront(fr).warnings);
     const wName = wooferName(fr);
-    drivers.push({ name: `${wName} (front, one each side)`, qty: 2 });
-    if (fr.type === 'component') drivers.push({ name: `${tweeterName(fr)} tweeter (front, one each side)`, qty: 2 });
+    drivers.push({ name: `${wName} (front, one each side)`, qty: 2, ...(fr.wooferDriver?.price !== undefined ? { price: fr.wooferDriver.price } : {}) });
+    if (fr.type === 'component') drivers.push({ name: `${tweeterName(fr)} tweeter (front, one each side)`, qty: 2, ...(fr.tweeterDriver?.price !== undefined ? { price: fr.tweeterDriver.price } : {}) });
     if (ring) parts.push({ part: ring.title, l: ring.outer.wCm / 100, w: ring.outer.hCm / 100, qty: 2, note: `${fmtCm(ring.thicknessCm)} cm thick; cut ${ring.outer.kind === 'round' ? 'a round' : 'an oval'} ring: the size listed is the outside's bounding rectangle, the cut-out is ${ring.inner.kind === 'round' ? `${fmtCm(ring.inner.wCm)} cm round` : `${fmtCm(ring.inner.wCm)} x ${fmtCm(ring.inner.hCm)} cm oval`}` });
   }
   return { ring, warnings, drivers, parts };
@@ -1135,7 +1144,7 @@ export function carBuild(p: Project): BandBuild {
   const parts: NonNullable<BandBuild['parts']> = [...rectPortParts(ports, t), ...fx.parts];
   const cab: Cabinet = { title: wedge ? 'Wedge box' : 'Box', geometry: g, panels, cutouts, holes, ...(rearHoles ? { rearHoles } : {}), facing: down ? 'down' : 'front', magnetOut: lay.mount === 'out', clearanceM: down ? lay.clearanceCm / 100 : 0, wedge: cabWedge, outside, liningM2: lining };
   const sum = `${c.count > 1 ? `${c.count} x ` : ''}${driver.name}, ${fmtL(d.volumeL)} L ${d.type}${wedge ? ' wedge' : ''}`;
-  return { name, summary: sum, count: 1, driver: dname, drivers: [{ name: dname, qty: c.count }, ...(prDriver ? [prDriver] : []), ...frontDrivers], cabinets: [cab], horn: null, port: ports[0] ?? null, ports, warnings, fit: { fits, outside, space }, parts, rings: ring ? [ring] : [] };
+  return { name, summary: sum, count: 1, driver: dname, drivers: [{ name: dname, qty: c.count, ...driverPrice(d) }, ...(prDriver ? [prDriver] : []), ...frontDrivers], cabinets: [cab], horn: null, port: ports[0] ?? null, ports, warnings, fit: { fits, outside, space }, parts, rings: ring ? [ring] : [] };
 }
 
 const fmtCm = (v: number): string => (Math.round(v * 10) / 10).toString();
@@ -1389,10 +1398,16 @@ export function computeBuild(p: Project): BuildView {
 
   const jointM = raw.reduce((a, r) => a + 2 * (r.l + r.w), 0) / 2;
   const bom: BomLine[] = [];
-  if (packed.sheets > 0) bom.push({ item: `Sheet ${formatLength(p.shop.sheetLmm, p.units)} x ${formatLength(p.shop.sheetWmm, p.units)} ${p.units}, ${fl(p.shop.thicknessMm / 1000, p.units)}`, qty: packed.sheets, unit: 'sheets', note: `${(waste * 100).toFixed(0)} % waste with this layout` });
-  const byDriver = new Map<string, number>();
-  for (const bb of bands) for (const dr of bb.drivers) byDriver.set(dr.name, (byDriver.get(dr.name) ?? 0) + bb.count * dr.qty);
-  for (const [name, qty] of byDriver) bom.push({ item: name, qty, unit: 'pcs', note: '' });
+  if (packed.sheets > 0) bom.push({ item: `Sheet ${formatLength(p.shop.sheetLmm, p.units)} x ${formatLength(p.shop.sheetWmm, p.units)} ${p.units}, ${fl(p.shop.thicknessMm / 1000, p.units)}`, qty: packed.sheets, unit: 'sheets', note: `${(waste * 100).toFixed(0)} % waste with this layout`, key: 'sheet', sheet: { thicknessMm: p.shop.thicknessMm, lengthMm: p.shop.sheetLmm, widthMm: p.shop.sheetWmm } });
+  const byDriver = new Map<string, { qty: number; price?: number }>();
+  for (const bb of bands) {
+    for (const dr of bb.drivers) {
+      const have = byDriver.get(dr.name);
+      const price = have?.price ?? dr.price;
+      byDriver.set(dr.name, { qty: (have?.qty ?? 0) + bb.count * dr.qty, ...(price !== undefined ? { price } : {}) });
+    }
+  }
+  for (const [name, x] of byDriver) bom.push({ item: name, qty: x.qty, unit: 'pcs', note: '', ...(x.price !== undefined ? { unitPrice: x.price } : {}) });
   for (const bb of bands) {
     const tubes = new Map<string, { qty: number; port: (typeof bb.ports)[number] }>();
     for (const port of [...bb.ports, ...(bb.innerPorts ?? [])]) {
@@ -1400,40 +1415,43 @@ export function computeBuild(p: Project): BuildView {
       const key = `${port.diameterM}/${port.lengthM}`;
       tubes.set(key, { qty: (tubes.get(key)?.qty ?? 0) + bb.count, port });
     }
-    for (const { qty, port } of tubes.values()) bom.push({ item: `Round port tube, ${fl(port.diameterM, p.units)} inside, ${fl(port.lengthM, p.units)} long`, qty, unit: 'pcs', note: `${bb.name}; cut from longer stock` });
+    for (const { qty, port } of tubes.values()) bom.push({ item: `Round port tube, ${fl(port.diameterM, p.units)} inside, ${fl(port.lengthM, p.units)} long`, qty, unit: 'pcs', note: `${bb.name}; cut from longer stock`, key: 'portTubeM', per: port.lengthM });
   }
   const screws = Math.ceil(jointM / SCREW_SPACING - 1e-9);
   if (raw.length > 0) {
-    bom.push({ item: 'Wood screws', qty: screws, unit: 'pcs', note: `one per ${fl(SCREW_SPACING, p.units)} of joint (${fj(jointM, p.units)})` });
-    bom.push({ item: 'Wood glue', qty: Math.ceil(jointM / GLUE_PER_BOTTLE - 1e-9), unit: 'bottles', note: `one per ${fj(GLUE_PER_BOTTLE, p.units)} of joint` });
+    bom.push({ item: 'Wood screws', qty: screws, unit: 'pcs', note: `one per ${fl(SCREW_SPACING, p.units)} of joint (${fj(jointM, p.units)})`, key: 'screws100', per: 0.01 });
+    bom.push({ item: 'Wood glue', qty: Math.ceil(jointM / GLUE_PER_BOTTLE - 1e-9), unit: 'bottles', note: `one per ${fj(GLUE_PER_BOTTLE, p.units)} of joint`, key: 'glue' });
   }
   const cabs = bands.reduce((a, b) => a + b.count * Math.max(b.cabinets.length, 1), 0);
-  if (cabs > 0) bom.push({ item: 'Speaker terminal or connector', qty: bands.reduce((a, b) => a + b.count, 0), unit: 'pcs', note: p.kind === 'speaker' ? 'one per speaker' : p.kind === 'car' ? 'one per install' : 'one per driver cabinet' });
+  if (cabs > 0) bom.push({ item: 'Speaker terminal or connector', qty: bands.reduce((a, b) => a + b.count, 0), unit: 'pcs', note: p.kind === 'speaker' ? 'one per speaker' : p.kind === 'car' ? 'one per install' : 'one per driver cabinet', key: 'terminal' });
+  // the wire inside the boxes (1.21): one twin run per driver from the terminal on the back, up the height and along the depth
+  const wireM = bands.reduce((a, b) => a + b.count * b.cabinets.reduce((s, c) => s + c.cutouts.filter((x) => x.kind === 'driver').length * (c.geometry.hO + c.geometry.dO), 0), 0);
+  if (wireM > 0) bom.push({ item: 'Speaker wire (inside the cabinets)', qty: Math.ceil(wireM * 10 - 1e-9) / 10, unit: 'm', note: 'twin cable, one run per driver from the terminal: the box height plus its depth', key: 'wireM' });
   const lining = bands.reduce((a, b) => a + b.count * b.cabinets.reduce((s, c) => s + c.liningM2, 0), 0);
   if (p.kind === 'car') {
     // the 12 V parts, sized by the electrical check: a power cable and an equal ground, the fuse and its holder at the battery
     const e = computeCarElectric(p.car, computeCarSub(p.car).limits);
-    bom.push({ item: `Power cable, ${p.car.cableAwg} AWG`, qty: Math.round(p.car.cableM * 10) / 10, unit: 'm', note: 'battery to amplifier, through the fuse' });
-    bom.push({ item: `Ground cable, ${p.car.cableAwg} AWG`, qty: Math.round(p.car.cableM * 10) / 10, unit: 'm', note: 'the same gauge and length as the power cable (the model counts the return the same)' });
-    bom.push({ item: `Fuse and fuse holder, ${e.fuseA} A`, qty: 1, unit: 'pcs', note: 'within about 45 cm of the battery' });
+    bom.push({ item: `Power cable, ${p.car.cableAwg} AWG`, qty: Math.round(p.car.cableM * 10) / 10, unit: 'm', note: 'battery to amplifier, through the fuse', key: 'cableM' });
+    bom.push({ item: `Ground cable, ${p.car.cableAwg} AWG`, qty: Math.round(p.car.cableM * 10) / 10, unit: 'm', note: 'the same gauge and length as the power cable (the model counts the return the same)', key: 'cableM' });
+    bom.push({ item: `Fuse and fuse holder, ${e.fuseA} A`, qty: 1, unit: 'pcs', note: 'within about 45 cm of the battery', key: 'fuse' });
   }
-  if (lining > 0) bom.push({ item: 'Damping material (wall lining)', qty: Math.round(lining * 10) / 10, unit: 'm2', note: 'all walls except the baffle' });
+  if (lining > 0) bom.push({ item: 'Damping material (wall lining)', qty: Math.round(lining * 10) / 10, unit: 'm2', note: 'all walls except the baffle', key: 'dampingM2' });
   const stuffKg = bands.reduce((a, b) => a + b.count * (b.stuffingKg ?? 0), 0);
-  if (stuffKg > 0) bom.push({ item: 'Line stuffing (loose fibre)', qty: Math.round(stuffKg * 100) / 100, unit: 'kg', note: 'Cookbook Table 4.1 density; none in the last 20 % of the line' });
+  if (stuffKg > 0) bom.push({ item: 'Line stuffing (loose fibre)', qty: Math.round(stuffKg * 100) / 100, unit: 'kg', note: 'Cookbook Table 4.1 density; none in the last 20 % of the line', key: 'stuffingKg' });
   // Cookbook ch. 5 (p. 115): an airtight gasket under each driver flange, plus a silicone bead
   const holeRim = bands.reduce((a, b) => a + b.count * b.cabinets.reduce((s, c) => s + c.cutouts.filter((x) => x.kind === 'driver').reduce((q, x) => q + Math.PI * x.diameterM, 0), 0), 0);
-  if (holeRim > 0) bom.push({ item: 'Driver gasket (foam or rubber strip)', qty: Math.ceil(holeRim * 1.1 * 10 - 1e-9) / 10, unit: 'm', note: 'one turn under every driver flange; a 6 mm silicone bead on the flange also seals and damps' });
+  if (holeRim > 0) bom.push({ item: 'Driver gasket (foam or rubber strip)', qty: Math.ceil(holeRim * 1.1 * 10 - 1e-9) / 10, unit: 'm', note: 'one turn under every driver flange; a 6 mm silicone bead on the flange also seals and damps', key: 'gasketM' });
   // a double baffle: glue spread over the whole face and screws from the inside on a 15 cm grid; its own stock when not the walls'
   const outerFace = bands.reduce((a, b) => a + b.count * b.cabinets.reduce((s, c) => s + (c.outerM ? c.geometry.wO * c.geometry.hO : 0), 0), 0);
   if (outerFace > 0) {
-    bom.push({ item: 'Wood glue for the outer baffle', qty: Math.ceil(outerFace / OUTER_GLUE_M2_PER_BOTTLE - 1e-9), unit: 'bottles', note: `spread over the whole face (${(Math.round(outerFace * 100) / 100).toString()} m2), about ${OUTER_GLUE_M2_PER_BOTTLE} m2 a bottle; clamp or screw while it sets` });
-    bom.push({ item: 'Wood screws for the outer baffle', qty: Math.ceil(outerFace / (SCREW_SPACING * SCREW_SPACING) - 1e-9), unit: 'pcs', note: `driven from inside the box on a ${fl(SCREW_SPACING, p.units)} grid, short enough not to break through the face` });
+    bom.push({ item: 'Wood glue for the outer baffle', qty: Math.ceil(outerFace / OUTER_GLUE_M2_PER_BOTTLE - 1e-9), unit: 'bottles', note: `spread over the whole face (${(Math.round(outerFace * 100) / 100).toString()} m2), about ${OUTER_GLUE_M2_PER_BOTTLE} m2 a bottle; clamp or screw while it sets`, key: 'glue' });
+    bom.push({ item: 'Wood screws for the outer baffle', qty: Math.ceil(outerFace / (SCREW_SPACING * SCREW_SPACING) - 1e-9), unit: 'pcs', note: `driven from inside the box on a ${fl(SCREW_SPACING, p.units)} grid, short enough not to break through the face`, key: 'screws100', per: 0.01 });
   }
   const thin = new Map<number, number>();
   for (const b of bands) for (const pt of b.thinParts ?? []) thin.set(pt.thicknessM, (thin.get(pt.thicknessM) ?? 0) + pt.l * pt.w * pt.qty * b.count);
-  for (const [tM, area] of thin) bom.push({ item: `Sheet stock, ${fl(tM, p.units)}, for the outer baffles`, qty: Math.ceil(area * 1.15 * 10 - 1e-9) / 10, unit: 'm2', note: 'the face area plus 15 % for the saw; not on the sheet layout' });
+  for (const [tM, area] of thin) bom.push({ item: `Sheet stock, ${fl(tM, p.units)}, for the outer baffles`, qty: Math.ceil(area * 1.15 * 10 - 1e-9) / 10, unit: 'm2', note: 'the face area plus 15 % for the saw; not on the sheet layout', key: 'sheetArea', sheet: { thicknessMm: Math.round(tM * 10000) / 10 } });
   const wallArea = bands.reduce((a, b) => a + b.count * b.cabinets.reduce((s, c) => s + 2 * (c.geometry.wO * c.geometry.hO + c.geometry.wO * c.geometry.dO + c.geometry.hO * c.geometry.dO), 0), 0);
-  if (p.shop.thicknessMm < 15 && wallArea > 0) bom.push({ item: 'Wall damping sheet (roofing felt or bitumen)', qty: Math.ceil(wallArea * 0.6 * 10 - 1e-9) / 10, unit: 'm2', note: 'Cookbook p. 114: thin walls need heavy damping; 4 to 6 layers of felt over 50 to 75 % of the walls and the baffle, or a constrained layer' });
+  if (p.shop.thicknessMm < 15 && wallArea > 0) bom.push({ item: 'Wall damping sheet (roofing felt or bitumen)', qty: Math.ceil(wallArea * 0.6 * 10 - 1e-9) / 10, unit: 'm2', note: 'Cookbook p. 114: thin walls need heavy damping; 4 to 6 layers of felt over 50 to 75 % of the walls and the baffle, or a constrained layer', key: 'feltM2' });
 
   if (p.shop.thicknessMm < 12) warnings.push(`The ${p.shop.thicknessMm} mm wall is thinner than the Cookbook's lightest approach (1/2 in, 12 mm, marine plywood with heavy damping): large panels will ring. Use thicker sheet, brace each panel and damp the walls.`);
   const rooms = bands.filter((b) => b.cabinets.some((c) => !c.fold && !c.wedge && !c.taper));
