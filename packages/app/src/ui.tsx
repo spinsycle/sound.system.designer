@@ -3,15 +3,15 @@
 // Small shared controls (1.24): a labelled drop-down for any one-of-several setting, and a page section that folds away.
 // 1.28: Notes, long help text folded away until asked for.
 import { type ReactNode, createContext, useContext, useState } from 'react';
-import { type UnitSystem, localizeVolumes } from './units';
+import { type UnitSystem, localizeText } from './units';
 
 /** The app-wide Metric / Imperial preference (1.34), set in the header. */
 export const UnitsContext = createContext<UnitSystem>('metric');
 export const useUnitSystem = (): UnitSystem => useContext(UnitsContext);
-/** Rewrites litres in a readout, warning or summary for the current system. */
+/** Rewrites litres and lengths in a readout, warning or summary for the current system. */
 export const useLocalize = (): ((text: string) => string) => {
   const s = useUnitSystem();
-  return (text) => localizeVolumes(text, s);
+  return (text) => localizeText(text, s);
 };
 
 let nextId = 0;

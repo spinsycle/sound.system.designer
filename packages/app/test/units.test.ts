@@ -141,10 +141,34 @@ describe('unit system (1.34)', () => {
   it('volumes in text become cubic feet in imperial and stay as written in metric', () => {
     expect(U.fmtVolume(56.6, 'imperial')).toBe('2.00 ft³');
     expect(U.fmtVolume(56.6, 'metric')).toBe('56.6 L');
-    expect(U.localizeVolumes('15 in, 141.6 L ported', 'imperial')).toBe('15 in, 5.00 ft³ ported');
-    expect(U.localizeVolumes('Chambers: 28.3, 56.6, 283 L', 'imperial')).toBe('Chambers: 1.00, 2.00, 9.99 ft³');
-    expect(U.localizeVolumes('Vas 57 L, Re 3 ohm', 'imperial')).toBe('Vas 2.01 ft³, Re 3 ohm');
-    expect(U.localizeVolumes('2 L/R hands, 15 Hz', 'imperial')).toBe('2 L/R hands, 15 Hz');
-    expect(U.localizeVolumes('Vas 57 L, Re 3 ohm', 'metric')).toBe('Vas 57 L, Re 3 ohm');
+    expect(U.localizeText('15 in, 141.6 L ported', 'imperial')).toBe('15 in, 5.00 ft³ ported');
+    expect(U.localizeText('Chambers: 28.3, 56.6, 283 L', 'imperial')).toBe('Chambers: 1.00, 2.00, 9.99 ft³');
+    expect(U.localizeText('Vas 57 L, Re 3 ohm', 'imperial')).toBe('Vas 2.01 ft³, Re 3 ohm');
+    expect(U.localizeText('2 L/R hands, 15 Hz', 'imperial')).toBe('2 L/R hands, 15 Hz');
+    expect(U.localizeText('Vas 57 L, Re 3 ohm', 'metric')).toBe('Vas 57 L, Re 3 ohm');
+  });
+});
+
+describe('lengths and areas in text (1.34.1)', () => {
+  const t = (x: string) => U.localizeText(x, 'imperial');
+  it('mm and cm become inches, m feet, cm² and m² square inches and feet', () => {
+    expect(t('A 10 cm port cannot tune 57 L to 30 Hz')).toBe('A 3.94 in port cannot tune 2.01 ft³ to 30 Hz');
+    expect(t('Xmax 12.7 mm.')).toBe('Xmax 0.5 in.');
+    expect(t('the line is 2.4 m wide')).toBe('the line is 7.87 ft wide');
+    expect(t('Mouth area 1290 cm²')).toBe('Mouth area 200 in²');
+    expect(t('about 2 m2 of sheet')).toBe('about 21.5 ft² of sheet');
+  });
+  it('lists, ranges and sizes keep their words and share the unit', () => {
+    expect(t('within 4 to 25 cm')).toBe('within 1.57 to 9.84 in');
+    expect(t('a 40 x 60 cm baffle')).toBe('a 15.7 x 23.6 in baffle');
+    expect(t('Chambers: 28.3, 56.6, 283 L')).toBe('Chambers: 1.00, 2.00, 9.99 ft³');
+  });
+  it('leaves the 1 m level distance, air speeds, other units and metric alone', () => {
+    expect(t('Level at 2.83 V, 1 m')).toBe('Level at 2.83 V, 1 m');
+    expect(t('124 dB SPL at 1 m')).toBe('124 dB SPL at 1 m');
+    expect(t('17 m/s at 100 W')).toBe('17 m/s at 100 W');
+    expect(t('0.13 mm/N, 15 in')).toBe('0.13 mm/N, 15 in');
+    expect(t('3 ms delay, 2 mH')).toBe('3 ms delay, 2 mH');
+    expect(U.localizeText('A 10 cm port', 'metric')).toBe('A 10 cm port');
   });
 });

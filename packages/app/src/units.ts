@@ -93,15 +93,38 @@ export function fmtVolume(l: number, s: UnitSystem): string {
   return `${t} ${volUnit(s)}`;
 }
 
+/** Metric units written in text and their imperial stand-ins: [unit, how many of the metric unit one of it is, digits]. */
+const TEXT_UNITS: Readonly<Record<string, readonly [string, number]>> = {
+  L: ['ft³', L_PER_FT3],
+  mm: ['in', MM_PER_IN],
+  cm: ['in', 2.54],
+  m: ['ft', 0.3048],
+  'cm²': ['in²', 6.4516],
+  'm²': ['ft²', 0.09290304],
+  m2: ['ft²', 0.09290304],
+};
+const N = String.raw`\d+(?:\.\d+)?`;
+// a number, or a list or range of them sharing one unit ("40, 12, 30 L", "4 to 25 cm", "40 x 60 cm"), then the unit and a word end
+const TEXT_RE = new RegExp(String.raw`(${N})((?:(?:, | to | and | x )${N})*) (L|mm|cm²|cm|m²|m2|m)(?=$|[\s,.;:)])`, 'g');
+/** One metric number as its imperial stand-in: cubic feet as fmtVolume writes them, the rest to three significant digits. */
+const textNum = (metric: number, imp: string, per: number): string => (imp === 'ft³' ? fmtVolume(metric, 'imperial').replace(/ ft³$/, '') : String(Number((metric / per).toPrecision(3))));
+
 /**
- * Litres written in a readout, warning or summary ("57 L", "40, 12, 30 L") rewritten in cubic feet for the imperial system.
- * ponytail: rewrites the finished text rather than threading the unit through every model function; a new text that writes
- * litres any other way (as "litres", or with no space) stays in litres.
+ * Volumes, lengths and areas written in a readout, warning or summary ("57 L", "40, 12, 30 L", "a 10 cm port", "4 to 25 cm",
+ * "2.4 m wide", "95 cm²") rewritten in ft³, in, ft, in² and ft² for the imperial system. "1 m" is left as written: it is the
+ * distance levels are quoted at (dB SPL at 1 m). Air speeds (m/s) stay as they are.
+ * ponytail: rewrites the finished text rather than threading the unit through every model function; a new text that writes a
+ * unit any other way (as "litres", or with no space) stays metric.
  */
-export function localizeVolumes(text: string, s: UnitSystem): string {
+export function localizeText(text: string, s: UnitSystem): string {
   if (s !== 'imperial') return text;
-  const ft = (n: string): string => fmtVolume(Number(n), s).replace(/ ft³$/, '');
-  return text.replace(/(\d+(?:\.\d+)?)((?:, \d+(?:\.\d+)?)*) L(?=$|[\s,.;:)])/g, (_, first: string, rest: string) => `${[first, ...rest.split(', ').filter(Boolean)].map(ft).join(', ')} ft³`);
+  return text.replace(TEXT_RE, (all: string, first: string, rest: string, unit: string) => {
+    if (unit === 'm' && first === '1' && rest === '') return all;
+    const [imp, per] = TEXT_UNITS[unit]!;
+    // the separators between the numbers are kept as written
+    const parts = (first + rest).split(/(, | to | and | x )/);
+    return `${parts.map((p, i) => (i % 2 ? p : textNum(Number(p), imp, per))).join('')} ${imp}`;
+  });
 }
 
 /** Imperial stand-ins for the metric units number fields use: [unit, how many of the metric unit one of it is]. */

@@ -204,7 +204,7 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
                   <td>{formatLength(r.l, project.units)}</td>
                   <td>{formatLength(r.w, project.units)}</td>
                   <td>{r.qty}</td>
-                  <td className="left pad">{r.note}</td>
+                  <td className="left pad">{loc(r.note)}</td>
                 </tr>
               ))}
             </tbody>
@@ -345,11 +345,11 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
               {v.bom.map((b, i) => (
                 <tr key={i}>
                   <th scope="row" className="left">
-                    {b.item}
+                    {loc(b.item)}
                   </th>
                   <td>{b.qty}</td>
                   <td className="left pad">{b.unit}</td>
-                  <td className="left pad">{b.note}</td>
+                  <td className="left pad">{loc(b.note)}</td>
                 </tr>
               ))}
             </tbody>
