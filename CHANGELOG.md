@@ -2,6 +2,12 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.37.0 (2026-11-26)
+
+- **Crossover wizard** (header button): builds a crossover one step at a time on a copy of the design. What (from the Crossover page as it is, or a fresh default), Ways (active or passive, 2 to 4 ways, sub split, or start from the PA system, home speaker or car fronts), Drivers, Crossover points, Alignment (with Compare crossovers), Circuit (active circuit and values; passive Zobel, amplifier and Optimise the parts), Check (schematic, parts, bill of materials, polarity and timing, warnings).
+- Finish: Save to library, Put on the Crossover page, Save and use, or Apply to the PA system, home speaker or car fronts (when the ways match); every load is undoable.
+- Outside the wizard the Crossover page is unchanged.
+
 ## 1.36.0 (2026-11-26)
 
 - **Box wizard** (header button): builds a PA box, a home speaker or a car sub one step at a time. What (which kind; for a PA box which band of the current system; start from what is on that page or a fresh default), then for a PA box Driver, Box type (with Compare box types), Size and tuning (the Cookbook open), Shape and build (with the 3D view), Check; for a home speaker Cabinet, Drivers, Check; for a car sub Install, Subwoofer, Enclosure, Check. Each step shows only its part of the usual page; Back keeps your entries, done steps can be clicked.
