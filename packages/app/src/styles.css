@@ -155,7 +155,8 @@ button:hover {
   margin-bottom: 12px;
 }
 
-.segmented .on {
+.segmented .on,
+.actions button.on {
   color: var(--bg);
   background: var(--amber);
   border-color: var(--amber);

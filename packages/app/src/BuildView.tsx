@@ -12,7 +12,7 @@ import { saveText } from './desktop';
 import { baffleHeight, baffleSvg, foldSvg, panelSvg, ringSvg, sheetDxf, sheetSvg, slug } from './export';
 import { type FrontRing, RING_SCREW_CM, ringScrews } from './carfront';
 import { clashWarnings, clearances, layout3d } from './layout3d';
-import { Scene3D } from './Scene3D';
+import { Viewer3D } from './Viewer3D';
 import type { Band, Project } from './system';
 import { sanitizeProject } from './system';
 import { MATERIALS_IN, type Units, UNITS, formatDecimal, formatLength, fromMm, parseLength, swapShopDefaults, toMm } from './units';
@@ -139,9 +139,6 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
   const download = (name: string, text: string, mime: string): void => {
     void saveText(name, text, mime).then((r) => setSaved(r.ok ? `Saved ${r.where}` : r.cancelled ? '' : r.error));
   };
-  const [explode, setExplode] = useState(0);
-  const [transparent, setTransparent] = useState(false);
-  const [speakers, setSpeakers] = useState(true);
   const layout = useMemo(() => layout3d(v, project), [v, project]);
   const clashes = useMemo(() => clearances(layout), [layout]);
   const warnings = useMemo(() => [...v.warnings, ...clashWarnings(clashes, layout, v.bands.map((b) => b.name), project.units)], [v, clashes, layout, project.units]);
@@ -289,18 +286,7 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
 
         <section className="no-print">
           <h2>3D preview</h2>
-          <div className="actions">
-            <label htmlFor="explode">Explode</label>
-            <input id="explode" type="range" min={0} max={1} step={0.05} value={explode} onChange={(e) => setExplode(Number(e.target.value))} />
-            <button type="button" aria-pressed={transparent} className={transparent ? 'on' : ''} onClick={() => setTransparent(!transparent)}>
-              See through
-            </button>
-            <button type="button" aria-pressed={speakers} className={speakers ? 'on' : ''} onClick={() => setSpeakers(!speakers)}>
-              Show speakers
-            </button>
-          </div>
-          <Scene3D layout={layout} explode={explode} transparent={transparent} speakers={speakers} clashes={clashes} />
-          <p className="hint">Drag to orbit, scroll or pinch to zoom. One cabinet per band is drawn; braces (drawn as window frames) and dividers show when see-through or exploded; every driver and port hole is cut through its baffle. With Show speakers off the driver hole is amber and the port blue; with it on the drivers are drawn installed, motor inside or outside as set on the box page, to the outside diameter, cut-out and depth from the driver database (silver frame) or to an estimate from the cone (grey frame). A driver that hits a wall, brace, divider, port or another driver, and what it hits, are drawn red and listed in the warnings.</p>
+          <Viewer3D project={project} build={v} />
         </section>
 
         <section>

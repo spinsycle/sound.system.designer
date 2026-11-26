@@ -19,9 +19,22 @@ export interface Hole3 {
   h?: number;
 }
 
+/** Which outside wall of its cabinet a part is (as seen from the front), so the 3D view can hide it. Braces, dividers and horns have none. */
+export type Wall = 'front' | 'baffle2' | 'back' | 'top' | 'bottom' | 'left' | 'right';
+export const WALLS: readonly { id: Wall; label: string }[] = [
+  { id: 'front', label: 'Front' },
+  { id: 'baffle2', label: 'Outer baffle' },
+  { id: 'back', label: 'Back' },
+  { id: 'top', label: 'Top' },
+  { id: 'bottom', label: 'Bottom' },
+  { id: 'left', label: 'Left' },
+  { id: 'right', label: 'Right' },
+];
+
 export interface Box3 {
   band: number;
   kind: 'panel' | 'brace' | 'divider';
+  part?: Wall;
   /** Width, height, depth. */
   size: [number, number, number];
   center: [number, number, number];
@@ -38,6 +51,8 @@ export interface Box3 {
 export interface Disc3 {
   band: number;
   kind: 'driver' | 'port';
+  /** The wall the hole is cut in. */
+  part?: Wall;
   /** Rotation about the x axis, radians, for a hole on a sloping baffle. */
   tilt?: number;
   center: [number, number, number];
@@ -83,6 +98,7 @@ export interface Prism3 {
   origin?: [number, number, number];
   /** A brace is drawn brown and only when the box is see-through or exploded; a horn (the flare's air inside its box) shows only then too; absent is a wall. */
   kind?: 'panel' | 'brace' | 'horn';
+  part?: Wall;
 }
 
 export interface Layout3 {
@@ -116,18 +132,18 @@ function wedgeBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
   const { wO, hO, dBottomI: db, dTopI: dt } = w;
   const delta = db - dt;
   const origin: [number, number, number] = [cx, hO / 2, -db / 2];
-  const box = (size: Box3['size'], x: number, y: number, z: number): void => {
-    out.boxes.push({ band, kind: 'panel', size, center: [cx + x, y, z], origin });
+  const box = (part: Wall, size: Box3['size'], x: number, y: number, z: number): void => {
+    out.boxes.push({ band, kind: 'panel', part, size, center: [cx + x, y, z], origin });
   };
-  box([wO, hO, t], 0, hO / 2, -db - t / 2); // back
-  box([wO, t, db], 0, t / 2, -db / 2); // bottom
-  box([wO, t, dt], 0, hO - t / 2, -db + dt / 2); // top
-  const side = (x0: number): void => {
+  box('back', [wO, hO, t], 0, hO / 2, -db - t / 2);
+  box('bottom', [wO, t, db], 0, t / 2, -db / 2);
+  box('top', [wO, t, dt], 0, hO - t / 2, -db + dt / 2);
+  const side = (part: Wall, x0: number): void => {
     const quad = (x: number): [number, number, number][] => [[x, 0, -db], [x, 0, 0], [x, hO, -delta], [x, hO, -db]];
-    out.prisms.push({ band, points: [...quad(x0), ...quad(x0 + t)], origin });
+    out.prisms.push({ band, part, points: [...quad(x0), ...quad(x0 + t)], origin });
   };
-  side(cx - wO / 2);
-  side(cx + wO / 2 - t);
+  side('left', cx - wO / 2);
+  side('right', cx + wO / 2 - t);
   // the baffle: its outer face runs from the bottom front edge to the top front edge; the plate is t thick, towards the back
   const len = Math.hypot(hO, delta);
   const nz = -hO / len;
@@ -137,7 +153,7 @@ function wedgeBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
   const xr = cx + wO / 2;
   const A = [face(xl, 0, 0), face(xr, 0, 0), face(xr, hO, -delta), face(xl, hO, -delta)];
   const B = A.map(([x, y, z]) => face(x, y + t * ny, z + t * nz));
-  const baffle: Prism3 = { band, points: [...A, ...B], holes: [], origin };
+  const baffle: Prism3 = { band, part: 'front', points: [...A, ...B], holes: [], origin };
   out.prisms.push(baffle);
   // holes lie on the slope: cy runs down the baffle from its top edge
   const tilt = -Math.atan2(delta, hO);
@@ -145,7 +161,7 @@ function wedgeBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
     baffle.holes!.push(holeOf(h, h.cx, len - h.cy));
     const y = hO - (h.cy * hO) / len;
     const z = -delta + (h.cy * delta) / len;
-    out.discs.push({ band, kind: h.kind, center: [cx + h.cx - wO / 2, y - LIFT * ny, z + LIFT * (hO / len)], radius: h.r, tilt, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.w, h: h.h } : {}) });
+    out.discs.push({ band, kind: h.kind, part: 'front', center: [cx + h.cx - wO / 2, y - LIFT * ny, z + LIFT * (hO / len)], radius: h.r, tilt, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.w, h: h.h } : {}) });
     if (h.kind === 'driver') {
       // the outward normal of the sloping baffle is (0, -ny, -nz); a motor out puts the flange on the inner face, t behind it
       const n: [number, number, number] = [0, -ny, -nz];
@@ -168,32 +184,32 @@ function columnBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layou
   const xl = cx - g.wO / 2;
   const xr = cx + g.wO / 2;
   const origin: [number, number, number] = [cx, g.hO / 2, -g.dO / 2];
-  const box = (size: Box3['size'], y: number, z: number): Box3 => {
-    const b: Box3 = { band, kind: 'panel', size, center: [cx, y, z], origin };
+  const box = (part: Wall, size: Box3['size'], y: number, z: number): Box3 => {
+    const b: Box3 = { band, kind: 'panel', part, size, center: [cx, y, z], origin };
     out.boxes.push(b);
     return b;
   };
-  const front = box([g.wO, g.hO, t], g.hO / 2, -t / 2); // front baffle, full height
-  box([g.wO, t, col.depthTopI + t], g.hO - t / 2, -t - (col.depthTopI + t) / 2); // closed top
+  const front = box('front', [g.wO, g.hO, t], g.hO / 2, -t / 2); // front baffle, full height
+  box('top', [g.wO, t, col.depthTopI + t], g.hO - t / 2, -t - (col.depthTopI + t) / 2); // closed top
   for (const s of col.sections) {
     const y1 = L - s.x1;
     const y2 = L - s.x2;
     // a side: the trapezoid between the flat front (z = -t) and the back at each end of the section
-    const side = (x0: number): void => {
+    const side = (part: Wall, x0: number): void => {
       const quad = (x: number): [number, number, number][] => [[x, y1, -t], [x, y1, -t - s.d1], [x, y2, -t - s.d2], [x, y2, -t]];
-      out.prisms.push({ band, points: [...quad(x0), ...quad(x0 + t)], origin });
+      out.prisms.push({ band, part, points: [...quad(x0), ...quad(x0 + t)], origin });
     };
-    side(xl);
-    side(xr - t);
+    side('left', xl);
+    side('right', xr - t);
     // the back: a sloping sheet t thick (along z) between the sides
     const x0 = xl + t;
     const x1 = xr - t;
     const back = (y: number, d: number): [number, number, number][] => [[x0, y, -t - d], [x1, y, -t - d], [x1, y, -t - d - t], [x0, y, -t - d - t]];
-    out.prisms.push({ band, points: [...back(y1, s.d1), ...back(y2, s.d2)], origin });
+    out.prisms.push({ band, part: 'back', points: [...back(y1, s.d1), ...back(y2, s.d2)], origin });
   }
   for (const h of holePositions(c)) {
     (front.holes ??= []).push(holeOf(h, h.cx - g.wO / 2, g.hO / 2 - h.cy));
-    out.discs.push({ band, kind: h.kind, center: [cx + h.cx - g.wO / 2, g.hO - h.cy, LIFT], radius: h.r });
+    out.discs.push({ band, kind: h.kind, part: 'front', center: [cx + h.cx - g.wO / 2, g.hO - h.cy, LIFT], radius: h.r });
     if (h.kind === 'driver') out.drivers.push({ band, flange: [cx + h.cx - g.wO / 2, g.hO - h.cy, 0], dir: [0, 0, -1], radius: h.r, ...mountOf3(h) });
   }
   return -g.dO;
@@ -210,9 +226,9 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
   const B = g.narrowO / 2;
   const origin: [number, number, number] = [cx, g.hO / 2, -g.dO / 2];
   type V3 = [number, number, number];
-  const prism = (a: V3[], b: V3[]): void => void out.prisms.push({ band, points: [...a, ...b], origin });
-  const box = (size: Box3['size'], x: number, y: number, z: number): Box3 => {
-    const b: Box3 = { band, kind: 'panel', size, center: [cx + x, y, z], origin };
+  const prism = (part: Wall, a: V3[], b: V3[]): void => void out.prisms.push({ band, part, points: [...a, ...b], origin });
+  const box = (part: Wall | undefined, size: Box3['size'], x: number, y: number, z: number): Box3 => {
+    const b: Box3 = { band, kind: 'panel', ...(part ? { part } : {}), size, center: [cx + x, y, z], origin };
     out.boxes.push(b);
     return b;
   };
@@ -223,14 +239,14 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
   if (g.axis === 'plan') {
     // half width at depth z (z from 0 at the front to -dO at the back)
     const hw = (z: number): number => F + ((B - F) * -z) / g.dO;
-    front = box([g.wideO, g.hO, t], 0, g.hO / 2, -t / 2);
-    if (c.outerM) box([g.wideO, g.hO, c.outerM], 0, g.hO / 2, c.outerM / 2).holes = outerHoles3(c, g.wideO, g.hO);
-    backPlate = box([g.narrowO, g.hO, t], 0, g.hO / 2, -g.dO + t / 2);
+    front = box('front', [g.wideO, g.hO, t], 0, g.hO / 2, -t / 2);
+    if (c.outerM) box('baffle2', [g.wideO, g.hO, c.outerM], 0, g.hO / 2, c.outerM / 2).holes = outerHoles3(c, g.wideO, g.hO);
+    backPlate = box('back', [g.narrowO, g.hO, t], 0, g.hO / 2, -g.dO + t / 2);
     const z0 = -t;
     const z1 = -(g.dO - t);
     const flat = (y: number): V3[] => [[cx - hw(z0), y, z0], [cx + hw(z0), y, z0], [cx + hw(z1), y, z1], [cx - hw(z1), y, z1]];
-    prism(flat(0), flat(t)); // bottom
-    prism(flat(g.hO - t), flat(g.hO)); // top
+    prism('bottom', flat(0), flat(t));
+    prism('top', flat(g.hO - t), flat(g.hO));
     // the side walls: the outer edge runs from the front corner to the back corner; the plate is t thick, inwards
     const len = Math.hypot(F - B, g.dO);
     const nx = g.dO / len; // outward normal (x, z) of the right wall, up to sign
@@ -243,7 +259,7 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
         [xo(-g.dO) - sign * t * nx, y, -g.dO - t * nz],
         [xo(0) - sign * t * nx, y, -t * nz],
       ];
-      prism(quad(0), quad(g.hO));
+      prism(sign === 1 ? 'right' : 'left', quad(0), quad(g.hO));
     };
     wall(1);
     wall(-1);
@@ -252,13 +268,13 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
     const hw = (y: number): number => F + ((B - F) * y) / g.hO;
     const face = (z: number): V3[] => [[cx - F, 0, z], [cx + F, 0, z], [cx + B, g.hO, z], [cx - B, g.hO, z]];
     // the front is a trapezoid plate; its driver and port holes are cut through it by the scene (u across from the bottom left corner, v up)
-    towerFront = { band, points: [...face(0), ...face(-t)], holes: [], origin };
+    towerFront = { band, part: 'front', points: [...face(0), ...face(-t)], holes: [], origin };
     out.prisms.push(towerFront);
-    if (c.outerM) out.prisms.push({ band, points: [...face(c.outerM), ...face(0)], holes: outerHoles3(c, g.wideO, g.hO, true), origin });
-    towerBack = { band, points: [...face(-g.dO + t), ...face(-g.dO)], holes: [], origin }; // back, a trapezoid plate like the front
+    if (c.outerM) out.prisms.push({ band, part: 'baffle2', points: [...face(c.outerM), ...face(0)], holes: outerHoles3(c, g.wideO, g.hO, true), origin });
+    towerBack = { band, part: 'back', points: [...face(-g.dO + t), ...face(-g.dO)], holes: [], origin }; // back, a trapezoid plate like the front
     out.prisms.push(towerBack);
-    box([g.wideO, t, g.dO - 2 * t], 0, t / 2, -g.dO / 2); // bottom
-    box([g.narrowO, t, g.dO - 2 * t], 0, g.hO - t / 2, -g.dO / 2); // top
+    box('bottom', [g.wideO, t, g.dO - 2 * t], 0, t / 2, -g.dO / 2);
+    box('top', [g.narrowO, t, g.dO - 2 * t], 0, g.hO - t / 2, -g.dO / 2);
     const len = Math.hypot(F - B, g.hO);
     const nx = g.hO / len; // outward normal (x, y) of the right wall, up to sign
     const ny = (F - B) / len;
@@ -269,7 +285,7 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
         [cx + sign * hw(g.hO) - sign * t * nx, g.hO - t * ny, z],
         [cx + sign * hw(0) - sign * t * nx, -t * ny, z],
       ];
-      prism(quad(-t), quad(-(g.dO - t)));
+      prism(sign === 1 ? 'right' : 'left', quad(-t), quad(-(g.dO - t)));
     };
     wall(1);
     wall(-1);
@@ -280,7 +296,7 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
     const zc = -t - d;
     if (g.axis === 'plan') {
       const w = g.braceWidths[k]!;
-      const b = box([w, g.hI, t], 0, g.hO / 2, zc);
+      const b = box(undefined, [w, g.hI, t], 0, g.hO / 2, zc);
       b.kind = 'brace';
       if (w > 2 * BRACE_BAR && g.hI > 2 * BRACE_BAR) b.holes = [{ u: 0, v: 0, radius: 0, shape: 'rect', w: w - 2 * BRACE_BAR, h: g.hI - 2 * BRACE_BAR }];
     } else {
@@ -306,7 +322,7 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
   for (const h of holePositions(c, true)) {
     if (backPlate) (backPlate.holes ??= []).push(holeOf(h, rearW / 2 - h.cx, g.hO / 2 - h.cy));
     if (towerBack) towerBack.holes!.push(holeOf(h, rearW - h.cx, g.hO - h.cy));
-    out.discs.push({ band, kind: h.kind, center: [cx + rearW / 2 - h.cx, g.hO - h.cy, -g.dO - LIFT], radius: h.r, rotY: Math.PI, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.w, h: h.h } : {}) });
+    out.discs.push({ band, kind: h.kind, part: 'back', center: [cx + rearW / 2 - h.cx, g.hO - h.cy, -g.dO - LIFT], radius: h.r, rotY: Math.PI, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.w, h: h.h } : {}) });
   }
   const motorOut = c.magnetOut === true;
   for (const h of holePositions(c)) {
@@ -314,7 +330,7 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
     const y = g.hO - h.cy;
     if (front) (front.holes ??= []).push(holeOf(h, h.cx - g.wideO / 2, g.hO / 2 - h.cy));
     if (towerFront) towerFront.holes!.push(holeOf(h, h.cx, g.hO - h.cy));
-    out.discs.push({ band, kind: h.kind, center: [x, y, LIFT], radius: h.r, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.w, h: h.h } : {}) });
+    out.discs.push({ band, kind: h.kind, part: 'front', center: [x, y, LIFT], radius: h.r, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.w, h: h.h } : {}) });
     if (h.kind === 'driver') out.drivers.push({ band, flange: [x, y, (h.magnetOut ?? motorOut) ? -t : 0], dir: (h.magnetOut ?? motorOut) ? [0, 0, 1] : [0, 0, -1], radius: h.r, ...mountOf3(h) });
   }
   return -g.dO;
@@ -331,14 +347,15 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
     out.boxes.push(b);
     return b;
   };
-  const frontPlate = add('panel', [g.wO, g.hO, t], 0, 0, g.dO / 2 - t / 2); // front baffle
+  const wall = (part: Wall, size: Box3['size'], dx: number, dy: number, dz: number): Box3 => Object.assign(add('panel', size, dx, dy, dz), { part });
+  const frontPlate = wall('front', [g.wO, g.hO, t], 0, 0, g.dO / 2 - t / 2);
   // a double baffle's outer layer, glued in front with holes the frames sit in (1.20)
-  if (c.outerM) add('panel', [g.wO, g.hO, c.outerM], 0, 0, g.dO / 2 + c.outerM / 2).holes = outerHoles3(c, g.wO, g.hO);
-  const backPlate = add('panel', [g.wO, g.hO, t], 0, 0, -g.dO / 2 + t / 2); // back
-  add('panel', [g.wO, t, g.dO - 2 * t], 0, g.hO / 2 - t / 2, 0); // top
-  const bottomPlate = add('panel', [g.wO, t, g.dO - 2 * t], 0, -g.hO / 2 + t / 2, 0); // bottom
-  add('panel', [t, g.hO - 2 * t, g.dO - 2 * t], g.wO / 2 - t / 2, 0, 0); // sides
-  add('panel', [t, g.hO - 2 * t, g.dO - 2 * t], -g.wO / 2 + t / 2, 0, 0);
+  if (c.outerM) wall('baffle2', [g.wO, g.hO, c.outerM], 0, 0, g.dO / 2 + c.outerM / 2).holes = outerHoles3(c, g.wO, g.hO);
+  const backPlate = wall('back', [g.wO, g.hO, t], 0, 0, -g.dO / 2 + t / 2);
+  wall('top', [g.wO, t, g.dO - 2 * t], 0, g.hO / 2 - t / 2, 0);
+  const bottomPlate = wall('bottom', [g.wO, t, g.dO - 2 * t], 0, -g.hO / 2 + t / 2, 0);
+  wall('right', [t, g.hO - 2 * t, g.dO - 2 * t], g.wO / 2 - t / 2, 0, 0);
+  wall('left', [t, g.hO - 2 * t, g.dO - 2 * t], -g.wO / 2 + t / 2, 0, 0);
   // a window brace is a frame: bars BRACE_BAR wide round an opening (solid when the bars would meet)
   const frame: Hole3[] = g.wI > 2 * BRACE_BAR && g.hI > 2 * BRACE_BAR ? [{ u: 0, v: 0, radius: 0, shape: 'rect', w: g.wI - 2 * BRACE_BAR, h: g.hI - 2 * BRACE_BAR }] : [];
   for (let k = 1; k <= g.braces; k++) {
@@ -404,7 +421,7 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
     bottomPlate.holeAxis = 'y';
     for (const h of holePositions(c)) {
       (bottomPlate.holes ??= []).push(holeOf(h, h.cx - g.wO / 2, g.dO / 2 - h.cy));
-      out.discs.push({ band, kind: h.kind, center: [cx + h.cx - g.wO / 2, lift - LIFT, z0 - h.cy], radius: h.r, tilt: Math.PI / 2, ...rect(h) });
+      out.discs.push({ band, kind: h.kind, part: 'bottom', center: [cx + h.cx - g.wO / 2, lift - LIFT, z0 - h.cy], radius: h.r, tilt: Math.PI / 2, ...rect(h) });
       if (h.kind === 'driver') {
         const mo = h.magnetOut ?? motorOut;
         out.drivers.push({ band, flange: [cx + h.cx - g.wO / 2, lift + (mo ? t : 0), z0 - h.cy], dir: mo ? [0, -1, 0] : [0, 1, 0], radius: h.r, ...mountOf3(h) });
@@ -413,7 +430,7 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
   } else {
     for (const h of holePositions(c)) {
       (frontPlate.holes ??= []).push(holeOf(h, h.cx - g.wO / 2, g.hO / 2 - h.cy));
-      out.discs.push({ band, kind: h.kind, center: [cx + h.cx - g.wO / 2, g.hO - h.cy, z0 + LIFT], radius: h.r, ...rect(h) });
+      out.discs.push({ band, kind: h.kind, part: 'front', center: [cx + h.cx - g.wO / 2, g.hO - h.cy, z0 + LIFT], radius: h.r, ...rect(h) });
       if (h.kind === 'driver') {
         const mo = h.magnetOut ?? motorOut;
         out.drivers.push({ band, flange: [cx + h.cx - g.wO / 2, g.hO - h.cy, z0 - (mo ? t : 0)], dir: mo ? [0, 0, 1] : [0, 0, -1], radius: h.r, ...mountOf3(h) });
@@ -426,17 +443,48 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
     const y = c.facing === 'down' ? lift + g.hO - h.cy : g.hO - h.cy;
     const zb = z0 - g.dO;
     (backPlate.holes ??= []).push(holeOf(h, g.wO / 2 - h.cx, g.hO / 2 - h.cy));
-    out.discs.push({ band, kind: h.kind, center: [x, y, zb - LIFT], radius: h.r, rotY: Math.PI });
+    out.discs.push({ band, kind: h.kind, part: 'back', center: [x, y, zb - LIFT], radius: h.r, rotY: Math.PI });
     if (h.kind === 'driver') out.drivers.push({ band, flange: [x, y, zb + (motorOut ? t : 0)], dir: motorOut ? [0, 0, -1] : [0, 0, 1], radius: h.r, ...mountOf3(h) });
   }
   return cz;
 }
 
+/** What the 3D view shows: the whole system, or one cabinet (`band`, and `cab` its index in the band's cabinets). */
+export interface View3 {
+  id: string;
+  label: string;
+  band?: number;
+  cab?: number;
+}
+
+/**
+ * The views to pick from: the whole system, then each different cabinet once. Identical cabinets of a band collapse into one
+ * view, labelled with how many of it the system has (times the band's count).
+ */
+export function views3d(v: BuildView): View3[] {
+  const out: View3[] = [{ id: 'system', label: 'Whole system' }];
+  v.bands.forEach((b, band) => {
+    const groups = new Map<string, { cab: number; n: number }>();
+    b.cabinets.forEach((c, cab) => {
+      const key = JSON.stringify({ ...c, title: '' });
+      const g = groups.get(key);
+      if (g) g.n++;
+      else groups.set(key, { cab, n: 1 });
+    });
+    for (const { cab, n } of groups.values()) {
+      const total = n * Math.max(b.count, 1);
+      const name = groups.size > 1 ? `${b.name}: ${b.cabinets[cab]!.title}` : b.name;
+      out.push({ id: `${band}:${cab}`, label: total > 1 ? `${name} (x${total})` : name, band, cab });
+    }
+  });
+  return out;
+}
+
 /**
  * One cabinet per cabinet of each band, side by side, bottoms on y = 0. A horn's sections follow its chambers along +z
- * from the front of the first chamber, `width` wide, centred on the chamber.
+ * from the front of the first chamber, `width` wide, centred on the chamber. With a single-cabinet `view`, only that cabinet.
  */
-export function layout3d(v: BuildView, p: Project): Layout3 {
+export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
   const t = p.shop.thicknessMm / 1000;
   const out: Layout3 = { boxes: [], discs: [], tubes: [], drivers: [], prisms: [], extent: [0, 0, 0] };
   let x = 0;
@@ -444,7 +492,9 @@ export function layout3d(v: BuildView, p: Project): Layout3 {
   let minZ = 0;
   let maxZ = 0;
   v.bands.forEach((b, band) => {
+    if (view?.band !== undefined && view.band !== band) return;
     b.cabinets.forEach((c, i) => {
+      if (view?.cab !== undefined && view.cab !== i) return;
       const g = c.geometry;
       const cx = x + g.wO / 2;
       if (c.column) {
