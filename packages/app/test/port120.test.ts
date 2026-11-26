@@ -349,7 +349,7 @@ describe('horns inside their box', () => {
     const c = v.bands[0]!.cabinets[0]!;
     const hb = c.hornBox!;
     const horn = lay.prisms.filter((q) => q.kind === 'horn');
-    expect(horn).toHaveLength(hb.sections.length);
+    expect(horn).toHaveLength(4 * hb.sections.length); // top, bottom and two sides per section (1.29)
     const zs = horn.flatMap((q) => q.points.map((pt) => pt[2]));
     expect(Math.max(...zs)).toBeCloseTo(-T, 12); // the mouth at the inside face of the front
     expect(Math.min(...zs)).toBeCloseTo(-T - hb.lengthM, 12); // the throat

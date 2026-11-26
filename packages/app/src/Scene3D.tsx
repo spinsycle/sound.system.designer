@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import type { BraceRef, Clash, Hole3, Layout3, PortRef, Wall } from './layout3d';
-import { bodyRadius } from './layout3d';
+import { bodyRadius, ductPanels } from './layout3d';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const BAND_COLOURS = [0x6fb6c9, 0x9ccf7a, 0xd9a6e0, 0xf08a6c];
 const colour = (band: number): number => BAND_COLOURS[band % BAND_COLOURS.length]!;
@@ -122,7 +123,6 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
     const c = new THREE.Vector3(...b.center);
     c.add(c.clone().sub(o).multiplyScalar(explode));
     if (b.part && hidden.has(b.part)) return;
-    if (b.kind === 'divider' && !transparent && explode === 0 && hidden.size === 0) return; // inside a closed solid box: nothing to see
     let geo: THREE.BufferGeometry;
     if (b.holes?.length && b.holeAxis === 'y') {
       // the baffle is the bottom panel: draw the plate in x-y with v running along -z, then lay it flat
@@ -134,10 +134,8 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
   });
   for (const [qi, q] of layout.prisms.entries()) {
     if (q.part && hidden.has(q.part)) continue;
-    // a horn's flare is inside a solid box: nothing to see until it is see-through, exploded or opened
-    if (q.kind === 'horn' && !transparent && explode === 0 && hidden.size === 0) continue;
     const colourOf = hit('prisms', qi) ? CLASH : isPicked(q.band, 'brace', q.brace) ? PICKED : q.kind === 'brace' ? 0xc9a36b : q.kind === 'horn' ? 0xe8e4da : colour(q.band);
-    const opacityOf = q.kind === 'brace' ? 0.9 : q.kind === 'horn' ? 0.55 : opacity;
+    const opacityOf = q.kind === 'brace' || q.kind === 'horn' ? 0.9 : opacity;
     // eight corners: the throat quad then the mouth quad, each in order bottom-left, bottom-right, top-right, top-left
     const p = q.points.flat();
     const idx = [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0];
@@ -176,8 +174,8 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
     const up = t.axis === 'y';
     let geo: THREE.BufferGeometry;
     if (t.rect) {
-      // a slot port: an open box along its length (z, or y when the baffle faces down)
-      geo = up ? new THREE.BoxGeometry(t.rect.w, t.length, t.rect.h) : new THREE.BoxGeometry(t.rect.w, t.rect.h, t.length);
+      // a rectangular or slot port: its panels as an open duct along its length (z, or y when the baffle faces down), as cut (1.29)
+      geo = mergeGeometries(ductPanels(t).map((p) => new THREE.BoxGeometry(...p.size).translate(...p.off)));
     } else {
       geo = new THREE.CylinderGeometry(t.radius, t.radius, t.length, 24, 1, true);
       if (!up) geo.rotateX(Math.PI / 2); // along z

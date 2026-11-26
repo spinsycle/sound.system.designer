@@ -103,8 +103,12 @@ export interface Tube3 {
   center: [number, number, number];
   radius: number;
   length: number;
-  /** A rectangular port: width and height (m). */
-  rect?: { w: number; h: number };
+  /**
+   * A rectangular port, built as an open duct of sheet panels `t` thick round its w x h opening (m), as the cut list cuts it: top and bottom
+   * w + 2t wide, sides h tall. A slot built against a wall (`against`, 1.29) has that wall as its fourth side: on the bottom, a cover
+   * w + 2t wide and two ends h tall; against a side (the left), a cover h + 2t tall and two ends w wide.
+   */
+  rect?: { w: number; h: number; t: number; against?: 'bottom' | 'side' };
   /** 'y': the port runs up from `center` (a baffle that faces down); default 'z', back into the box. */
   axis?: 'y' | 'z';
   /** A port in the back wall: it runs forward into the box from `center` (1.27). */
@@ -158,13 +162,49 @@ function portRef(c: Cabinet, pt: { onWall?: boolean; vertical?: boolean }, j: nu
  * The back wall's port tubes (1.27): from its outer face at z = zBack forward into the box. A port on the back is seen from behind, so
  * across is mirrored: `xOf` turns the hole's position across the wall into the scene's x; `yOf` its position down the wall into y.
  */
-function rearTubes(c: Cabinet, ports: readonly { diameterM: number; lengthM: number; shape?: 'round' | 'rect'; onWall?: boolean; vertical?: boolean }[], band: number, xOf: (cx: number) => number, yOf: (cy: number) => number, zBack: number, depthI: number, out: Layout3): void {
+type PortSpec = { diameterM: number; lengthM: number; shape?: 'round' | 'rect'; onWall?: boolean; vertical?: boolean };
+/** A port's duct for its Tube3: a rectangular port's opening and panel thickness, and the wall a front slot is built against. */
+const rectOf = (pt: PortSpec, port: HolePos, t: number, rear = false): Pick<Tube3, 'rect'> =>
+  pt.shape === 'rect' ? { rect: { w: port.w, h: port.h, t, ...(pt.onWall && !rear ? { against: pt.vertical ? ('side' as const) : ('bottom' as const) } : {}) } } : {};
+
+/**
+ * The panels of a rectangular port's duct (1.29), as the cut list cuts them: sizes and offsets from the middle of the tube, in the scene's
+ * axes. Across the opening a runs along x and b up it (y, or z for a tube standing in y); a slot leaves out the side its wall stands in for.
+ */
+export function ductPanels(tb: Tube3): { size: [number, number, number]; off: [number, number, number] }[] {
+  const { w, h, t, against } = tb.rect!;
+  type Piece = [number, number, number, number]; // a, b, size across a, size across b
+  const pieces: Piece[] =
+    against === 'side'
+      ? [[w / 2 + t / 2, 0, t, h + 2 * t], [0, h / 2 + t / 2, w, t], [0, -h / 2 - t / 2, w, t]]
+      : [[0, h / 2 + t / 2, w + 2 * t, t], ...(against === 'bottom' ? [] : [[0, -h / 2 - t / 2, w + 2 * t, t] as Piece]), [w / 2 + t / 2, 0, t, h], [-w / 2 - t / 2, 0, t, h]];
+  return pieces.map(([a, b, da, db]) => (tb.axis === 'y' ? { size: [da, tb.length, db], off: [a, 0, b] } : { size: [da, db, tb.length], off: [a, b, 0] }));
+}
+
+/**
+ * A straight horn section's four panels (1.29), as the cut list cuts them: top and bottom `width` wide between the sides, the sides outside
+ * them h + 2t tall, each end open. `z1` is the throat end (height h1), `z2` the mouth end (h2), centred on (cx, cy).
+ */
+export function hornSectionPrisms(band: number, s: P.HornSection, cx: number, cy: number, z1: number, z2: number, t: number, origin: [number, number, number]): Prism3[] {
+  const xl = cx - s.width / 2;
+  const xr = cx + s.width / 2;
+  type Q = (z: number, h: number) => [number, number, number][];
+  const quad = (x0: number, x1: number, y0: (h: number) => number, y1: (h: number) => number): Q => (z, h) => [[x0, y0(h), z], [x1, y0(h), z], [x1, y1(h), z], [x0, y1(h), z]];
+  const plate = (q: Q): Prism3 => ({ band, points: [...q(z1, s.h1), ...q(z2, s.h2)], origin, kind: 'horn' });
+  return [
+    plate(quad(xl, xr, (h) => cy + h / 2, (h) => cy + h / 2 + t)), // top
+    plate(quad(xl, xr, (h) => cy - h / 2 - t, (h) => cy - h / 2)), // bottom
+    plate(quad(xr, xr + t, (h) => cy - h / 2 - t, (h) => cy + h / 2 + t)), // right side
+    plate(quad(xl - t, xl, (h) => cy - h / 2 - t, (h) => cy + h / 2 + t)), // left side
+  ];
+}
+
+function rearTubes(c: Cabinet, ports: readonly PortSpec[], band: number, xOf: (cx: number) => number, yOf: (cy: number) => number, zBack: number, depthI: number, t: number, out: Layout3): void {
   const holes = holePositions(c, true).filter((h) => h.kind === 'port');
   ports.slice(frontPortCount(c)).forEach((pt, j) => {
     const port = holes[j];
     if (!port) return;
-    const rect = pt.shape === 'rect' ? { rect: { w: port.w, h: port.h } } : {};
-    out.tubes.push({ band, port: portRef(c, { ...pt, onWall: false }, j, true, true), center: [xOf(port.cx), yOf(port.cy), zBack], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, depthI), forward: true, ...rect });
+    out.tubes.push({ band, port: portRef(c, { ...pt, onWall: false }, j, true, true), center: [xOf(port.cx), yOf(port.cy), zBack], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, depthI), forward: true, ...rectOf(pt, port, t, true) });
   });
 }
 
@@ -457,10 +497,10 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
   // driver board with the driver on its front face firing into the throat, the rear chamber behind it
   const hb = c.hornBox;
   if (hb) {
-    const quad = (z: number, h: number): [number, number, number][] => [[cx - hb.widthM / 2, cy - h / 2, z], [cx + hb.widthM / 2, cy - h / 2, z], [cx + hb.widthM / 2, cy + h / 2, z], [cx - hb.widthM / 2, cy + h / 2, z]];
+    // the flare as built: each section's top, bottom and sides, open at the throat and the mouth, the air path empty (1.29)
     let z = z0 - t;
     for (const s of [...hb.sections].reverse()) {
-      out.prisms.push({ band, points: [...quad(z - s.sideLen, s.h1), ...quad(z, s.h2)], origin, kind: 'horn' });
+      out.prisms.push(...hornSectionPrisms(band, { ...s, width: hb.widthM }, cx, cy, z - s.sideLen, z, t, origin));
       z -= s.sideLen;
     }
     const boardFront = z0 - t - hb.lengthM - hb.gapM;
@@ -569,12 +609,11 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
           b.ports.forEach((pt, j) => {
             const port = holes[j];
             if (!port) return;
-            const rect = pt.shape === 'rect' ? { rect: { w: port.w, h: port.h } } : {};
-            out.tubes.push({ band, port: portRef(c, pt, j, true), center: [cx + port.cx - c.taper!.wideO / 2, c.taper!.hO - port.cy, 0], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, c.taper!.dI), ...rect });
+            out.tubes.push({ band, port: portRef(c, pt, j, true), center: [cx + port.cx - c.taper!.wideO / 2, c.taper!.hO - port.cy, 0], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, c.taper!.dI), ...rectOf(pt, port, t) });
           });
           const tp = c.taper;
           const rearW = tp.axis === 'plan' ? tp.narrowO : tp.wideO;
-          rearTubes(c, b.ports, band, (h) => cx + rearW / 2 - h, (h) => tp.hO - h, -tp.dO, tp.dI, out);
+          rearTubes(c, b.ports, band, (h) => cx + rearW / 2 - h, (h) => tp.hO - h, -tp.dO, tp.dI, t, out);
         }
         x += c.taper.wideO;
         maxY = Math.max(maxY, c.taper.hO);
@@ -591,7 +630,7 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
             const port = slope[j];
             if (!port) return;
             const delta = c.wedge!.dBottomI - c.wedge!.dTopI;
-            out.tubes.push({ band, port: portRef(c, pt, j, false), center: [cx + port.cx - g.wO / 2, c.wedge!.hO - (port.cy * c.wedge!.hO) / len, -delta + (port.cy * delta) / len], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, c.wedge!.dTopI) });
+            out.tubes.push({ band, port: portRef(c, pt, j, false), center: [cx + port.cx - g.wO / 2, c.wedge!.hO - (port.cy * c.wedge!.hO) / len, -delta + (port.cy * delta) / len], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, c.wedge!.dTopI), ...rectOf(pt, port, t) });
           });
         }
         x += g.wO;
@@ -615,12 +654,12 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
         b.ports.forEach((pt, j) => {
           const port = holes[j];
           if (!port) return;
-          const rect = pt.shape === 'rect' ? { rect: { w: port.w, h: port.h } } : {};
+          const rect = rectOf(pt, port, t);
           const length = Math.min(pt.lengthM, down ? g.hI : g.dI);
           if (down) out.tubes.push({ band, port: portRef(c, pt, j, false), center: [cx + port.cx - g.wO / 2, lift, -port.cy], radius: pt.diameterM / 2, length, axis: 'y', ...rect });
           else out.tubes.push({ band, port: portRef(c, pt, j, true), center: [cx + port.cx - g.wO / 2, g.hO - port.cy, 0], radius: pt.diameterM / 2, length, ...rect });
         });
-        rearTubes(c, b.ports, band, (h) => cx + g.wO / 2 - h, (h) => (down ? lift : 0) + g.hO - h, -g.dO, g.dI, out);
+        rearTubes(c, b.ports, band, (h) => cx + g.wO / 2 - h, (h) => (down ? lift : 0) + g.hO - h, -g.dO, g.dI, t, out);
       }
       x += g.wO;
       maxY = Math.max(maxY, g.hO + (c.facing === 'down' ? (c.clearanceM ?? 0) : 0));
@@ -698,13 +737,13 @@ export function inPrism(pr: Prism3, p: V): boolean {
   return !inHoles(pr.holes, dot(q, eu), dot(q, ev));
 }
 
-/** A point inside a port tube (counted solid: a motor in a port blocks it as surely as one in a wall). */
+/** A point inside a port tube (counted solid: a motor in a port blocks it as surely as one in a wall); a rectangular duct out to its panels' outer faces. */
 export function inTube(t: Tube3, p: V): boolean {
   const q = sub(p, t.center);
   const along = t.axis === 'y' ? q[1] : t.forward ? q[2] : -q[2];
   if (along < -EPS || along > t.length + EPS) return false;
   const [a, b] = t.axis === 'y' ? [q[0], q[2]] : [q[0], q[1]];
-  return t.rect ? Math.abs(a) <= t.rect.w / 2 + EPS && Math.abs(b) <= t.rect.h / 2 + EPS : Math.hypot(a, b) <= t.radius + EPS;
+  return t.rect ? Math.abs(a) <= t.rect.w / 2 + t.rect.t + EPS && Math.abs(b) <= t.rect.h / 2 + t.rect.t + EPS : Math.hypot(a, b) <= t.radius + EPS;
 }
 
 /** A point inside another driver's body. */

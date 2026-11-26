@@ -110,9 +110,10 @@ describe('solids', () => {
     expect(D.inTube(tube, [0, 0.06, -0.2])).toBe(false);
     expect(D.inTube(tube, [0, 0, 0.05])).toBe(false);
     expect(D.inTube(tube, [0, 0, -0.35])).toBe(false);
-    const up: D.Tube3 = { ...tube, axis: 'y', rect: { w: 0.2, h: 0.04 } };
+    const up: D.Tube3 = { ...tube, axis: 'y', rect: { w: 0.2, h: 0.04, t: 0.018 } };
     expect(D.inTube(up, [0.09, 0.2, 0.01])).toBe(true);
-    expect(D.inTube(up, [0.09, 0.2, 0.03])).toBe(false);
+    expect(D.inTube(up, [0.09, 0.2, 0.03])).toBe(true); // in the duct's panel (1.29)
+    expect(D.inTube(up, [0.09, 0.2, 0.04])).toBe(false);
     expect(D.inTube(up, [0, -0.01, 0])).toBe(false);
   });
   it('a prism: inside its faces, and air in its hole', () => {

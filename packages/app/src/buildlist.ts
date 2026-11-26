@@ -424,7 +424,7 @@ function cabinet(title: string, vNetM3: number, dispM3: number, b: Band, tM: num
 }
 
 /**
- * The box of a straight horn (1.20): as wide as the horn (or the driver's frame), as high as its mouth (or the frame), and deep enough
+ * The box of a straight horn (1.20): as wide and as high inside as the horn with its own panels (1.29), or the driver's frame, and deep enough
  * for the flare, the throat chamber as a gap the full inside size, the driver board, and the rear chamber behind it. The rear chamber is
  * at least as deep as the driver reaches behind the board (plus the motor's clearance); deeper than its air needs, it says so.
  */
@@ -434,8 +434,9 @@ function straightHornCabinet(d: Design, sections: P.HornSection[], driverHole: C
   const mouthH = sections.length ? sections[sections.length - 1]!.h2 : 0;
   const m = driverHole.mount;
   const frame = Math.max(m ? m.outsideM : 0, driverHole.diameterM + 2 * HOLE_MARGIN);
-  const wI = Math.max(w, frame);
-  const hI = Math.max(mouthH, frame);
+  // the horn's own panels (top, bottom and the sides outside them) sit inside the box, so the inside is the horn plus a panel each side (1.29)
+  const wI = Math.max(w + 2 * t, frame);
+  const hI = Math.max(mouthH + 2 * t, frame);
   const gapM = d.horn.throatChamberL >= 0.05 ? d.horn.throatChamberL / 1000 / (wI * hI) : 0;
   // the rear chamber is a sealed can behind the driver board, just bigger than the cut-out (and the motor), as deep as its air needs
   // and at least as deep as the driver reaches; the box's back closes it, the space around it is dead
