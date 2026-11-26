@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import * as L from '../src/buildlist';
 import * as C from '../src/carsub';
 import * as D from '../src/layout3d';
+import * as LS from '../src/loudspeaker';
 import * as M from '../src/model';
 import { designMount } from '../src/mount';
 import * as S from '../src/system';
@@ -129,3 +130,46 @@ describe('the 3D view draws the second driver', () => {
     expect(D.clearances(D.layout3d(v, p, D.views3d(v).find((x) => x.band === 0 && x.cab === 0)))).toEqual([]);
   });
 });
+
+describe('a home speaker draws its pairs (1.33.1)', () => {
+  const speaker = (mount: M.IsoMount, arrangement = 'wtw') => {
+    const sp0 = LS.sanitizeLoudspeaker({ arrangement });
+    const sp = LS.sanitizeLoudspeaker({ ...sp0, baffleWidthCm: 40, baffleHeightCm: 110, slots: sp0.slots.map((x, k) => (k === 0 ? { ...x, design: { ...x.design, type: 'sealed', iso: iso(mount) } } : x)) });
+    const p = S.sanitizeProject({ ...S.DEFAULT_PROJECT, kind: 'speaker', speaker: sp });
+    return D.layout3d(L.computeBuild(p), p);
+  };
+  const plain = (() => {
+    const p = S.sanitizeProject({ ...S.DEFAULT_PROJECT, kind: 'speaker', speaker: LS.sanitizeLoudspeaker({ arrangement: 'wtw', baffleWidthCm: 40, baffleHeightCm: 110 }) });
+    return D.layout3d(L.computeBuild(p), p);
+  })();
+  it('each woofer of the slot gets its twin, the tweeter none', () => {
+    const l = speaker('clamshell');
+    const n = plain.drivers.length;
+    expect(l.drivers).toHaveLength(n + 2);
+    // the twins sit on the woofers' flanges facing back the other way; the tweeter (the middle of WTW) has no twin
+    const woofers = plain.drivers.filter((_, i) => i !== 1);
+    l.drivers.slice(n).forEach((tw, k) => {
+      expect(tw.flange).toEqual(woofers[k]!.flange);
+      expect(tw.dir[2]).toBeCloseTo(-woofers[k]!.dir[2], 12);
+    });
+  });
+  it('a tunnel pair is drawn in its tunnel, magnet to magnet behind the motor', () => {
+    expect(speaker('tunnel').drivers).toHaveLength(plain.drivers.length + 2);
+    expect(speaker('tunnel').boxes.filter((b) => b.kind === 'divider').length - plain.boxes.filter((b) => b.kind === 'divider').length).toBe(10);
+    const m = speaker('magnets');
+    const tw = m.drivers[plain.drivers.length]!;
+    const w0 = plain.drivers[0]!;
+    expect((tw.flange[2] - w0.flange[2]) / w0.dir[2]).toBeCloseTo(2 * w0.mount!.depthM, 12);
+  });
+  it('the other slot keeps one driver: a 2-way with Isobaric only on the tweeter slot draws one twin', () => {
+    const sp0 = LS.sanitizeLoudspeaker({ arrangement: 'two-way' });
+    const sp = LS.sanitizeLoudspeaker({ ...sp0, slots: sp0.slots.map((x, k) => (k === 1 ? { ...x, design: { ...x.design, iso: iso('clamshell') } } : x)) });
+    const p = S.sanitizeProject({ ...S.DEFAULT_PROJECT, kind: 'speaker', speaker: sp });
+    const l = D.layout3d(L.computeBuild(p), p);
+    const base = D.layout3d(L.computeBuild(S.sanitizeProject({ ...S.DEFAULT_PROJECT, kind: 'speaker', speaker: sp0 })), S.sanitizeProject({ ...S.DEFAULT_PROJECT, kind: 'speaker', speaker: sp0 }));
+    expect(l.drivers).toHaveLength(base.drivers.length + 1);
+    // two-way layout is [1, 0]: the tweeter slot is the top driver, so its twin shares the first driver's flange
+    expect(l.drivers[base.drivers.length]!.flange).toEqual(base.drivers[0]!.flange);
+  });
+});
+

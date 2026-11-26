@@ -5,6 +5,7 @@
 import type { BuildView, Cabinet, HolePos } from './buildlist';
 import { type Mount, MOTOR_CLEAR_M, designMount } from './mount';
 import { isIso } from './model';
+import { arrangementOf } from './loudspeaker';
 import { type Units, formatLength } from './units';
 import { ISO_TUNNEL_GAP, frontPortCount, holePositions, outerHoles, wedgePortRoom } from './buildlist';
 import * as P from '@soundsystemdesigner/physics';
@@ -736,12 +737,14 @@ function extraBraces3d(c: Cabinet, t: number, add: (kind: Box3['kind'], size: Bo
 /**
  * Isobaric pairs in 3D (1.32): each driver of a PA band or car sub with Isobaric on gets its twin. Clamshell: on the same flange, facing
  * it, its motor out. Magnet to magnet: motor against motor, facing the other way. Tunnel: one board behind, facing the same way, inside a
- * square tunnel as the cut list cuts it (drawn when the driver fires along an axis; a wedge's tilted driver gets the twin only).
- * ponytail: the home speaker page's pairs are simulated and counted but not drawn; add them when a speaker slot needs it.
+ * square tunnel as the cut list cuts it (drawn when the driver fires along an axis; a wedge's tilted driver gets the twin only). A home
+ * speaker's drivers are its arrangement's slots in baffle order, top to bottom, so each one takes its own slot's design.
  */
 function isoTwins(p: Project, out: Layout3, t: number): void {
+  const speakerSlots = p.kind === 'speaker' ? arrangementOf(p.speaker.arrangement).layout.map((k) => p.speaker.slots[k]?.design) : [];
+  let si = 0;
   for (const dr of out.drivers.slice()) {
-    const des = p.kind === 'car' ? (dr.band === 0 ? p.car.design : undefined) : p.kind === 'system' ? p.bands[dr.band]?.design : undefined;
+    const des = p.kind === 'car' ? (dr.band === 0 ? p.car.design : undefined) : p.kind === 'system' ? p.bands[dr.band]?.design : dr.mount ? speakerSlots[si++] : undefined;
     if (!dr.mount || !des || !isIso(des) || Math.abs(dr.radius - designMount(des).cutoutM / 2) > 1e-9) continue;
     const m = dr.mount;
     const at = (s: number): [number, number, number] => [dr.flange[0] + dr.dir[0] * s, dr.flange[1] + dr.dir[1] * s, dr.flange[2] + dr.dir[2] * s];

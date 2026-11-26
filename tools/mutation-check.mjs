@@ -2379,6 +2379,9 @@ const mutations = [
   [app('brief.ts'), "items.push({ kind, count, ...(size !== null ? { size: size / k } : {}) });", "items.push({ kind, count, ...(size !== null ? { size } : {}) });"],
   [app('brief.ts'), "if (items.some((b) => b.kind === kind)) return void errors.push(", "if (false) return void errors.push("],
   [app('brief.ts'), "properties: { brace: { type: 'string', enum: BRACES.map((x) => x.id) }, extraBraces: extraBracesSchema(),", "properties: { brace: { type: 'string', enum: BRACES.map((x) => x.id) },"],
+  // 1.33.1: isobaric pairs drawn on the home speaker page
+  [ly, "arrangementOf(p.speaker.arrangement).layout.map((k) => p.speaker.slots[k]?.design)", "p.speaker.slots.map((x) => x.design)"],
+  [ly, ": dr.mount ? speakerSlots[si++] : undefined;", ": undefined;"],
 ];
 
 // `check` is the gate without the production build, which no mutation here can affect
