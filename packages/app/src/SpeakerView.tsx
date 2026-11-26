@@ -5,6 +5,7 @@
 import * as P from '@soundsystemdesigner/physics';
 import { useMemo, useState } from 'react';
 import { DriverPicker } from './drivers/DriverPicker';
+import { slotKinds } from './drivers/pick';
 import { type DriverDb, emptyDb } from './drivers/library';
 import { Field, FillControl } from './BoxDesigner';
 import { DoubleBaffleControls, ExtraBraceControls, IsoControls, LayoutControls, PortControls } from './LayoutControls';
@@ -34,7 +35,7 @@ import {
 import { BOX_RANGES, CUSTOM_CLASS, CUSTOM_RANGES, type Design, PR_RANGES, type PassiveDesign, passiveDefaults } from './model';
 import { type Project, sanitizeProject } from './system';
 import { ViewerDock } from './Viewer3D';
-import { Section, Notes } from './ui';
+import { Section, Notes, useLocalize } from './ui';
 
 /** The box kinds a speaker slot is built as. */
 const SLOT_BOXES = [
@@ -44,6 +45,7 @@ const SLOT_BOXES = [
 ] as const;
 
 export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Project; onChange: (p: Project) => void; db?: DriverDb }) {
+  const loc = useLocalize();
   const [hover, setHover] = useState<number | null>(null);
   const [template, setTemplate] = useState(1);
   const sp = project.speaker;
@@ -217,7 +219,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
                   <th scope="row" className="left">
                     {s.name}
                   </th>
-                  <td>{s.summary}</td>
+                  <td>{loc(s.summary)}</td>
                 </tr>
               ))}
             </tbody>
@@ -225,7 +227,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
           {c.warnings.length > 0 && (
             <ul className="warnings">
               {c.warnings.map((w) => (
-                <li key={w}>{w}</li>
+                <li key={w}>{loc(w)}</li>
               ))}
             </ul>
           )}
@@ -248,8 +250,8 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
                   <span className="swatch" aria-hidden="true" />
                   {c.slots[k]!.name}
                 </h2>
-                <p className="hint">{c.slots[k]!.summary}</p>
-                <DriverPicker id={`sp-class-${k}`} design={d} db={db} onChange={(patch) => setDesign(k, patch)} />
+                <p className="hint">{loc(c.slots[k]!.summary)}</p>
+                <DriverPicker id={`sp-class-${k}`} design={d} db={db} onChange={(patch) => setDesign(k, patch)} kinds={slotKinds(spec.role)} />
                 {isCustom &&
                   (Object.keys(CUSTOM_RANGES) as (keyof P.CustomDriverFields)[]).map((f) => (
                     <Field key={f} id={`sp-custom-${k}-${f}`} range={CUSTOM_RANGES[f]} value={d.custom[f]} onChange={(v) => setDesign(k, { custom: { ...d.custom, [f]: v } })} />

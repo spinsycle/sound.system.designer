@@ -2,7 +2,7 @@
 // sheet prints it (inches, cubic feet, pounds), through the form, the CSV import and the library export, and on into a design.
 import { describe, expect, it } from 'vitest';
 import { buildEntry, parseEntry, snapshotOf, snapshotSpec } from '../src/drivers/entry';
-import { FIELDS, blankForm, formFromEntry, inputFromForm, readField } from '../src/drivers/fields';
+import { FIELDS, blankForm, convertTyped, formFromEntry, inputFromForm, readField, unitOf } from '../src/drivers/fields';
 import { DB_CSV_TEMPLATE, parseDriverCsvEntries } from '../src/drivers/csv';
 import { exportDb, importDb } from '../src/drivers/library';
 import { parseLength } from '../src/units';
@@ -87,7 +87,7 @@ describe('reading typed values', () => {
   it('volumes take litres or cubic feet; weights kg or pounds; other fields plain numbers only', () => {
     expect(readField(f('vasM3'), '7.6')).toBeCloseTo(0.0076, 12);
     expect(readField(f('vasM3'), '7.6 L')).toBeCloseTo(0.0076, 12);
-    expect(readField(f('vasM3'), '1 cu ft')).toBeCloseTo(0.0283168466, 12);
+    expect(readField(f('vasM3'), '1 cu ft')).toBeCloseTo(0.028316846592, 12);
     expect(readField(f('weightKg'), '2 lbs')).toBeCloseTo(0.90718474, 12);
     expect(readField(f('weightKg'), '3.7 kg')).toBe(3.7);
     expect(readField(f('fs'), '40 Hz')).toBeNull();
@@ -155,3 +155,39 @@ describe('mounting', () => {
     expect(snapshotSpec(snap).sd).toBe(snap.sd);
   });
 });
+
+describe('form unit buttons (1.34)', () => {
+  const f = (k: string) => FIELDS.find((x) => x.key === k)!;
+  it('plain numbers are read in the field unit of the chosen system', () => {
+    expect(readField(f('sd'), '20', 'imperial')).toBeCloseTo(20 * 6.4516e-4, 12);
+    expect(readField(f('vasM3'), '2', 'imperial')).toBeCloseTo(2 * 0.028316846592, 12);
+    expect(readField(f('mms'), '3', 'imperial')).toBeCloseTo(3 * 0.028349523125, 12);
+    expect(readField(f('xmax'), '0.5', 'imperial')).toBeCloseTo(0.5 * IN, 12);
+    expect(readField(f('weightKg'), '10', 'imperial')).toBeCloseTo(4.5359237, 9);
+    expect(readField(f('fs'), '40', 'imperial')).toBe(40);
+    expect(readField(f('sd'), '20 in2', 'metric')).toBeCloseTo(20 * 6.4516e-4, 12);
+    expect(readField(f('sd'), '129 cm²', 'imperial')).toBeCloseTo(0.0129, 12);
+    expect(unitOf(f('sd'), 'imperial')).toBe('in²');
+    expect(unitOf(f('re'), 'imperial')).toBe('ohm');
+  });
+  it('imperial typing gives the same driver as the metric equivalents', () => {
+    const metric = inputFromForm({ ...blankForm(), fs: '30', re: '3.4', qts: '0.4', qes: '0.45', vasM3: '56.63', sd: '129.03', xmax: '12.7', mms: '113.4' }).input;
+    const imp = inputFromForm({ ...blankForm(), fs: '30', re: '3.4', qts: '0.4', qes: '0.45', vasM3: '2', sd: '20', xmax: '0.5', mms: '4' }, undefined, { fs: 'metric' }, 'imperial').input;
+    for (const k of ['vasM3', 'sd', 'xmax', 'mms'] as const) expect(imp[k]!).toBeCloseTo(metric[k]!, 4);
+    // one field switched back to metric inside an imperial form
+    expect(inputFromForm({ ...blankForm(), fs: '30', re: '3.4', qts: '0.4', qes: '0.45', sd: '129.03' }, undefined, { sd: 'metric' }, 'imperial').input.sd).toBeCloseTo(0.012903, 9);
+  });
+  it('switching a field converts what is typed and leaves non-numbers alone', () => {
+    expect(convertTyped(f('vasM3'), '56.6337', 'metric', 'imperial')).toBe('2');
+    expect(convertTyped(f('sd'), '20', 'imperial', 'metric')).toBe('129.032');
+    expect(convertTyped(f('sd'), '', 'imperial', 'metric')).toBe('');
+    expect(convertTyped(f('sd'), 'abc', 'imperial', 'metric')).toBe('abc');
+    expect(formFromEntry(snapshotFree(), 'imperial').xmax).toBe('0.5');
+  });
+});
+
+function snapshotFree() {
+  const r = buildEntry({ fs: 30, re: 3.4, qts: 0.4, qes: 0.45, xmax: 0.0127 } as never, 'x', '2026-11-26');
+  if (!r.ok) throw new Error(r.errors.join());
+  return r.entry;
+}

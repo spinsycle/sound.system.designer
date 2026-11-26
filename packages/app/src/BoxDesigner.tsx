@@ -7,6 +7,7 @@ import { Chart, ProfileChart, niceScale } from './Chart';
 import { ComparePanel } from './ComparePanel';
 import { DriverFinder } from './DriverFinder';
 import { DriverPicker } from './drivers/DriverPicker';
+import type { DriverKind } from './drivers/entry';
 import { type DriverDb, emptyDb } from './drivers/library';
 import { foldSvg } from './export';
 import { IsoControls, LayoutControls, PortControls } from './LayoutControls';
@@ -48,16 +49,21 @@ import {
   tqwtSettingsFor,
   singleDriverOf,
 } from './model';
-import { Choice, Section, Notes } from './ui';
+import { Choice, Section, Notes, useLocalize, useUnitSystem } from './ui';
+import { displayUnit } from './units';
 
 export const show =(v: number): string => String(Number(v.toPrecision(4)));
 
-/** A number box that accepts any typing and commits a clamped value on blur or Enter, with an optional slider. */
+/**
+ * A number box that accepts any typing and commits a clamped value on blur or Enter, with an optional slider. In the imperial
+ * system (1.34) a metric unit (L, cm, mm, cm², m, g, kg) is shown and typed in its imperial stand-in; the value kept stays metric.
+ */
 export function Field(p: { range: Range; value: number; onChange: (v: number) => void; slider?: boolean; id?: string; parse?: (text: string) => number | null }) {
   const [text, setText] = useState<string | null>(null);
   const { range: r } = p;
+  const { unit, factor } = displayUnit(r.unit, useUnitSystem());
   const commit = (): void => {
-    const v = p.parse ? (p.parse(text ?? '') ?? Number.NaN) : Number(text);
+    const v = (p.parse ? (p.parse(text ?? '') ?? Number.NaN) : Number(text)) * factor;
     if (text !== null && text.trim() !== '' && Number.isFinite(v)) p.onChange(P.clamp(v, r.min, r.max));
     setText(null);
   };
@@ -72,13 +78,13 @@ export function Field(p: { range: Range; value: number; onChange: (v: number) =>
         id={id}
         type="text"
         inputMode="decimal"
-        value={text ?? show(p.value)}
+        value={text ?? show(p.value / factor)}
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-        title={`${r.min} to ${r.max} ${r.unit}`}
+        title={`${show(r.min / factor)} to ${show(r.max / factor)} ${unit}`}
       />
-      <span className="unit">{r.unit}</span>
+      <span className="unit">{unit}</span>
       {p.slider && (
         <input type="range" aria-label={`${r.label} slider`} min={0} max={1} step={0.001} value={toPos(p.value)} onChange={(e) => p.onChange(Number(fromPos(Number(e.target.value)).toPrecision(3)))} />
       )}
@@ -106,7 +112,9 @@ export function FillControl({ design, onChange, idp = 'fill' }: { design: Design
 }
 
 /** `viewer` sits at the top of the plots column, `cabinet` (the band's shape and bracing) after the box settings. */
-export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox, wallM, db = emptyDb(), portPowerW, viewer, cabinet }: { design: Design; onChange: (d: Design) => void; count?: number; perBox?: number; onPerBox?: (n: number) => void; wallM?: number; db?: DriverDb; portPowerW?: number; viewer?: ReactNode; cabinet?: ReactNode }) {
+export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox, wallM, db = emptyDb(), portPowerW, viewer, cabinet, kinds }: { kinds?: readonly DriverKind[]; design: Design; onChange: (d: Design) => void; count?: number; perBox?: number; onPerBox?: (n: number) => void; wallM?: number; db?: DriverDb; portPowerW?: number; viewer?: ReactNode; cabinet?: ReactNode }) {
+  const loc = useLocalize();
+  const us = useUnitSystem();
   const [hover, setHover] = useState<number | null>(null);
   const c = useMemo(() => compute(design, wallM, portPowerW), [design, wallM, portPowerW]);
 
@@ -210,7 +218,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
       <main>
         <div className="controls">
           <Section title="Driver">
-            <DriverPicker id="driver-class" label="Driver" design={design} db={db} onChange={set} />
+            <DriverPicker id="driver-class" label="Driver" design={design} db={db} onChange={set} kinds={kinds} />
             {isCustom ? (
               <div className="grid2">
                 {customKeys.map((k) => (
@@ -224,7 +232,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                     <div key={k}>
                       <dt>{CUSTOM_RANGES[k].label}</dt>
                       <dd>
-                        {show(sheet[k])} {CUSTOM_RANGES[k].unit}
+                        {show(sheet[k] / displayUnit(CUSTOM_RANGES[k].unit, us).factor)} {displayUnit(CUSTOM_RANGES[k].unit, us).unit}
                       </dd>
                     </div>
                   ))}
@@ -595,14 +603,14 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
               {[...c.readouts, ...c.extras].map((r) => (
                 <div key={r.label}>
                   <dt>{r.label}</dt>
-                  <dd>{r.value}</dd>
+                  <dd>{loc(r.value)}</dd>
                 </div>
               ))}
             </dl>
             {c.warnings.length > 0 && (
               <ul className="warnings">
                 {c.warnings.map((w) => (
-                  <li key={w}>{w}</li>
+                  <li key={w}>{loc(w)}</li>
                 ))}
               </ul>
             )}

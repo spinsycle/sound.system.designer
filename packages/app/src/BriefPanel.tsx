@@ -3,7 +3,8 @@
 // The Brief panel: describe what you want in words, a local Ollama model proposes three variants, the calculators judge
 // them, and you load the one you like. Nothing leaves this machine.
 import { useEffect, useRef, useState } from 'react';
-import { Notes } from './ui';
+import { Notes, useUnitSystem } from './ui';
+import { volFromL, volUnit } from './units';
 import { type BoxMetrics, type BriefMode, FLAVOURS, type Metrics, boxMetricsOf, metricsOf } from './brief';
 import type { Design } from './model';
 import { appFetch } from './desktop';
@@ -46,6 +47,7 @@ const WHAT: Record<BriefMode, { ask: string; example: string; noun: string }> = 
 const f1 = (v: number): string => (Number.isFinite(v) ? v.toFixed(1) : 'none');
 
 export function BriefPanel(props: { mode: BriefMode; onLoadSystem: (p: Project) => void; onLoadBox: (d: Design) => void; onLoadSpeaker: (s: Loudspeaker) => void; onLoadCar: (c: CarSub) => void; onLoadXo?: (xo: XoState) => void; canUndo: boolean; onUndo: () => void; library?: readonly LibDriver[]; xo?: XoState }) {
+  const us = useUnitSystem();
   const { mode } = props;
   const [cfg, setCfg] = useState<Config>(loadConfig);
   const [models, setModels] = useState<string[]>([]);
@@ -226,7 +228,7 @@ export function BriefPanel(props: { mode: BriefMode; onLoadSystem: (p: Project) 
                     </th>
                     <th scope="col">Sensitivity, dB</th>
                     <th scope="col">-3 dB, Hz</th>
-                    <th scope="col">Air, L</th>
+                    <th scope="col">Air, {volUnit(us)}</th>
                   </>
                 ) : mode === 'crossover' ? (
                   <>
@@ -249,7 +251,7 @@ export function BriefPanel(props: { mode: BriefMode; onLoadSystem: (p: Project) 
                     <th scope="col" className="left pad">
                       Readouts
                     </th>
-                    <th scope="col">Volume, L</th>
+                    <th scope="col">Volume, {volUnit(us)}</th>
                   </>
                 )}
                 {mode !== 'crossover' && <th scope="col">Sheets</th>}
@@ -284,7 +286,7 @@ export function BriefPanel(props: { mode: BriefMode; onLoadSystem: (p: Project) 
                       <td className="left pad">{r.speaker.m.arrangement}</td>
                       <td>{f1(r.speaker.m.sensitivityDb)}</td>
                       <td>{Number.isFinite(r.speaker.m.f3Hz) ? r.speaker.m.f3Hz.toFixed(0) : 'none'}</td>
-                      <td>{f1(r.speaker.m.volumeL)}</td>
+                      <td>{f1(volFromL(r.speaker.m.volumeL, us))}</td>
                       <td>{r.speaker.m.sheets}</td>
                       <td>{r.speaker.m.warnings}</td>
                       <td>
@@ -326,7 +328,7 @@ export function BriefPanel(props: { mode: BriefMode; onLoadSystem: (p: Project) 
                   {r.state === 'ok' && r.box && (
                     <>
                       <td className="left pad">{r.box.m.readouts.join('; ')}</td>
-                      <td>{f1(r.box.m.volumeL)}</td>
+                      <td>{f1(volFromL(r.box.m.volumeL, us))}</td>
                       <td>{r.box.m.sheets}</td>
                       <td>{r.box.m.warnings}</td>
                       <td>

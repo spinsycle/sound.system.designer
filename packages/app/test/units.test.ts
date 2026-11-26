@@ -125,3 +125,26 @@ describe('defaults swap with the unit', () => {
     expect(U.UNITS.map((x) => x.id)).toEqual(['mm', 'in']);
   });
 });
+
+describe('unit system (1.34)', () => {
+  it('known conversions', () => {
+    expect(U.volFromL(28.316846592, 'imperial')).toBeCloseTo(1, 9);
+    expect(U.volToL(U.volFromL(57, 'imperial'), 'imperial')).toBeCloseTo(57, 9);
+    expect(U.volFromL(57, 'metric')).toBe(57);
+    expect(U.displayUnit('cm²', 'imperial')).toEqual({ unit: 'in²', factor: 6.4516 });
+    expect(U.displayUnit('L', 'imperial').factor).toBeCloseTo(28.3168, 4);
+    expect(U.displayUnit('cm', 'imperial')).toEqual({ unit: 'in', factor: 2.54 });
+    expect(U.displayUnit('L', 'metric')).toEqual({ unit: 'L', factor: 1 });
+    expect(U.displayUnit('Hz', 'imperial')).toEqual({ unit: 'Hz', factor: 1 });
+    expect(U.lengthUnitOf('imperial')).toBe('in');
+  });
+  it('volumes in text become cubic feet in imperial and stay as written in metric', () => {
+    expect(U.fmtVolume(56.6, 'imperial')).toBe('2.00 ft³');
+    expect(U.fmtVolume(56.6, 'metric')).toBe('56.6 L');
+    expect(U.localizeVolumes('15 in, 141.6 L ported', 'imperial')).toBe('15 in, 5.00 ft³ ported');
+    expect(U.localizeVolumes('Chambers: 28.3, 56.6, 283 L', 'imperial')).toBe('Chambers: 1.00, 2.00, 9.99 ft³');
+    expect(U.localizeVolumes('Vas 57 L, Re 3 ohm', 'imperial')).toBe('Vas 2.01 ft³, Re 3 ohm');
+    expect(U.localizeVolumes('2 L/R hands, 15 Hz', 'imperial')).toBe('2 L/R hands, 15 Hz');
+    expect(U.localizeVolumes('Vas 57 L, Re 3 ohm', 'metric')).toBe('Vas 57 L, Re 3 ohm');
+  });
+});

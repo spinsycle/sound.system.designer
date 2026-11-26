@@ -6,7 +6,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { type BuildView, computeBuild, portGapWarnings } from './buildlist';
 import { type Wall, WALLS, clashWarnings, clearances, layout3d, views3d } from './layout3d';
 import { type Picked, Scene3D } from './Scene3D';
-import { Section, Notes } from './ui';
+import { Section, Notes, useLocalize } from './ui';
 import type { Project } from './system';
 import { Field } from './BoxDesigner';
 import { moveBrace, parseOffset, placeBrace, withBraceAt, withPortAt } from './braceedit';
@@ -17,6 +17,7 @@ import { fromMm, toMm } from './units';
  * `onChange`, braces (1.25) and front ports (1.26) can be picked and moved.
  */
 export function Viewer3D({ project, build: given, focusBand, onChange }: { project: Project; build?: BuildView; focusBand?: number; onChange?: (p: Project) => void }) {
+  const loc = useLocalize();
   const build = useMemo(() => given ?? computeBuild(project), [given, project]);
   const views = useMemo(() => views3d(build), [build]);
   const [viewId, setViewId] = useState(() => (focusBand === undefined ? 'system' : (views.find((x) => x.band === focusBand)?.id ?? 'system')));
@@ -155,7 +156,7 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
       {onChange && moveWarnings.length > 0 && (
         <ul className="warnings keep">
           {moveWarnings.map((w) => (
-            <li key={w}>{w}</li>
+            <li key={w}>{loc(w)}</li>
           ))}
         </ul>
       )}

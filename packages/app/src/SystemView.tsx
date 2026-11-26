@@ -6,13 +6,14 @@ import { Field } from './BoxDesigner';
 import { Chart } from './Chart';
 import { ShapeControls } from './ShapeControls';
 import { AMP_LOADS, BAND_RANGES, type Band, COUNT_RANGE, DISTANCE_RANGE, LOWEST_RANGE, MAX_BANDS, type Project, TEMPLATES, XOVER_RANGE, applyTemplate, bandName, computeSystem, levelTrims, sanitizeProject } from './system';
-import { Choice, Notes, Section } from './ui';
+import { Choice, Notes, Section, useLocalize } from './ui';
 
 const divisors = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1).filter((s) => n % s === 0);
 const wiringLabel = (n: number, s: number): string => (n === 1 ? 'One driver' : s === 1 ? 'All in parallel' : s === n ? 'All in series' : `${s} in series, ${n / s} strings in parallel`);
 const CAUSES = { amp: 'the amp', heat: 'driver power', excursion: 'cone excursion' } as const;
 
 export function SystemView({ project, onChange }: { project: Project; onChange: (p: Project) => void }) {
+  const loc = useLocalize();
   const [hover, setHover] = useState<number | null>(null);
   const [template, setTemplate] = useState(0);
   const c = useMemo(() => computeSystem(project), [project]);
@@ -162,7 +163,7 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
           {c.warnings.length > 0 && (
             <ul className="warnings">
               {c.warnings.map((w) => (
-                <li key={w}>{w}</li>
+                <li key={w}>{loc(w)}</li>
               ))}
             </ul>
           )}
@@ -185,7 +186,7 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
                   <span className="swatch" aria-hidden="true" />
                   {b.name}
                 </h2>
-                <p className="hint">{b.summary}</p>
+                <p className="hint">{loc(b.summary)}</p>
                 <Field id={`trim-${k}`} slider range={BAND_RANGES.trimDb} value={band.trimDb} onChange={(v) => setBand(k, { trimDb: v })} />
                 <Field id={`delay-${k}`} slider range={BAND_RANGES.delayMs} value={band.delayMs} onChange={(v) => setBand(k, { delayMs: v })} />
                 <div className="checks">

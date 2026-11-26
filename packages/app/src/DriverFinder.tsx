@@ -4,11 +4,12 @@
 // score. It runs when you press Find (a few dozen designs is quick, but it is not redone on every keystroke) and says when the box has
 // changed since. Use puts a driver into the box; Show draws its response over the current one.
 import { useMemo, useState } from 'react';
-import { Notes } from './ui';
+import { Notes, useUnitSystem } from './ui';
+import { volFromL, volUnit } from './units';
 import { Chart } from './Chart';
 import { type RankRow, rankDrivers } from './compare';
 import { fmtHz } from './ComparePanel';
-import { DRIVER_KINDS, type DriverKind } from './drivers/entry';
+import { DRIVER_KINDS, type DriverKind, KIND_LABEL } from './drivers/entry';
 import { type DriverDb, allDrivers } from './drivers/library';
 import { type Design, compute } from './model';
 
@@ -16,6 +17,7 @@ const f0 = (v: number): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed
 const MAX_ROWS = 15;
 
 export function DriverFinder(p: { design: Design; db: DriverDb; wallM?: number; onUse: (d: Design) => void }) {
+  const us = useUnitSystem();
   const [favOnly, setFavOnly] = useState(false);
   const [kind, setKind] = useState<DriverKind | 'any'>('any');
   const current = useMemo(() => compute(p.design, p.wallM), [p.design, p.wallM]);
@@ -55,7 +57,7 @@ export function DriverFinder(p: { design: Design; db: DriverDb; wallM?: number; 
             <option value="any">Any</option>
             {DRIVER_KINDS.map((k) => (
               <option key={k} value={k}>
-                {k}
+                {KIND_LABEL[k]}
               </option>
             ))}
           </select>
@@ -85,7 +87,7 @@ export function DriverFinder(p: { design: Design; db: DriverDb; wallM?: number; 
                     <th scope="col" className="left">Kind</th>
                     <th scope="col">fs Hz</th>
                     <th scope="col">Qts</th>
-                    <th scope="col">Vas L</th>
+                    <th scope="col">Vas {volUnit(us)}</th>
                     <th scope="col">-3 dB</th>
                     <th scope="col">Ripple dB</th>
                     <th scope="col">of Xmax</th>
@@ -101,10 +103,10 @@ export function DriverFinder(p: { design: Design; db: DriverDb; wallM?: number; 
                         <input type="checkbox" aria-label={`Show ${r.entry.name}`} checked={found.shown.includes(r.entry.id)} onChange={() => toggle(r.entry.id)} />
                       </td>
                       <th scope="row" className="left">{r.entry.name}</th>
-                      <td className="left">{r.entry.kind}</td>
+                      <td className="left">{KIND_LABEL[r.entry.kind]}</td>
                       <td>{f0(r.entry.fs)}</td>
                       <td>{r.entry.qts.toFixed(2)}</td>
-                      <td>{r.entry.vasM3 === undefined ? '-' : f0(r.entry.vasM3 * 1000)}</td>
+                      <td>{r.entry.vasM3 === undefined ? '-' : us === 'imperial' ? volFromL(r.entry.vasM3 * 1000, us).toFixed(2) : f0(r.entry.vasM3 * 1000)}</td>
                       <td>{fmtHz(r.metrics)}</td>
                       <td>{r.metrics.rippleDb.toFixed(1)}</td>
                       <td>{Math.round(r.metrics.excursionRatio * 100)} %</td>

@@ -19,13 +19,15 @@ import { type Catalog, loadCatalog, saveCatalog } from './pricing';
 import { type DriverDb, loadDb, saveDb } from './drivers/library';
 import { snapshotOf } from './drivers/entry';
 import { type LibDriver, MAX_LIBRARY } from './brief';
-import { applyDriver, targetsFor } from './drivers/pick';
+import { applyDriver, bandKinds, targetsFor } from './drivers/pick';
 import { type Design, sanitize } from './model';
 import { migrateDesignV1, migrateProjectV1 } from './migrate';
 import type { Loudspeaker } from './loudspeaker';
 import type { CarSub } from './carsub';
 import { DEFAULT_PROJECT, type Project, bandDriverPowerW, bandName, sanitizeProject } from './system';
 import { ViewerDock } from './Viewer3D';
+import { UnitsContext } from './ui';
+import { UNIT_SYSTEMS, type UnitSystem, lengthUnitOf, loadUnitSystem, saveUnitSystem, swapShopDefaults } from './units';
 import { BandBuildControls } from './BandBuild';
 
 const PROJECT_KEY = 'soundsystemdesigner.project.v2';
@@ -50,6 +52,17 @@ function load(): Project {
 
 export function App() {
   const [project, setProject] = useState<Project>(load);
+  /** Metric or imperial for the whole app (1.34); the project's length unit (Build page, exports) follows it. */
+  const [unitSys, setUnitSys] = useState<UnitSystem>(() => loadUnitSystem(project.units));
+  const pickUnits = (s: UnitSystem): void => {
+    setUnitSys(s);
+    saveUnitSystem(s);
+  };
+  // a project opened, loaded from a template or migrated keeps the app's units, never its own
+  useEffect(() => {
+    const u = lengthUnitOf(unitSys);
+    if (project.units !== u) setProject((p) => sanitizeProject({ ...p, units: u, shop: swapShopDefaults(p.shop, u) }));
+  }, [unitSys, project.units]);
   /** The project before the last brief variant was loaded. */
   const [undo, setUndo] = useState<Project | null>(null);
   /** The last thing Save or Open project did, in plain words. */
@@ -125,6 +138,7 @@ export function App() {
   const build = !xover && project.view === 'build';
 
   return (
+    <UnitsContext.Provider value={unitSys}>
     <div className="app">
       <header>
         <h1>Sound System Designer</h1>
@@ -157,6 +171,13 @@ export function App() {
           </button>
         </nav>
         )}
+        <div className="segmented" role="radiogroup" aria-label="Units">
+          {UNIT_SYSTEMS.map((s) => (
+            <button key={s.id} type="button" role="radio" aria-checked={unitSys === s.id} className={unitSys === s.id ? 'on' : ''} onClick={() => pickUnits(s.id)}>
+              {s.label}
+            </button>
+          ))}
+        </div>
         <div className="actions">
           <button type="button" onClick={saveProject}>
             Save project
@@ -214,7 +235,7 @@ export function App() {
       ) : build ? (
         <BuildView project={project} onChange={setProject} />
       ) : box ? (
-        <BoxDesigner db={db} wallM={project.shop.thicknessMm / 1000} portPowerW={bandDriverPowerW(project.bands[project.selected]!)} design={project.bands[project.selected]!.design} count={project.bands[project.selected]!.count} perBox={project.bands[project.selected]!.perBox} onPerBox={(perBox) => set({ bands: project.bands.map((b, k) => (k === project.selected ? { ...b, perBox } : b)) })} onChange={(design) => set({ bands: project.bands.map((b, k) => (k === project.selected ? { ...b, design } : b)) })} viewer={<ViewerDock project={project} focusBand={project.selected} onChange={setProject} />} cabinet={<BandBuildControls project={project} k={project.selected} onChange={setProject} />} />
+        <BoxDesigner db={db} kinds={bandKinds(project.nBands, project.selected)} wallM={project.shop.thicknessMm / 1000} portPowerW={bandDriverPowerW(project.bands[project.selected]!)} design={project.bands[project.selected]!.design} count={project.bands[project.selected]!.count} perBox={project.bands[project.selected]!.perBox} onPerBox={(perBox) => set({ bands: project.bands.map((b, k) => (k === project.selected ? { ...b, perBox } : b)) })} onChange={(design) => set({ bands: project.bands.map((b, k) => (k === project.selected ? { ...b, design } : b)) })} viewer={<ViewerDock project={project} focusBand={project.selected} onChange={setProject} />} cabinet={<BandBuildControls project={project} k={project.selected} onChange={setProject} />} />
       ) : speaker ? (
         <SpeakerView db={db} project={project} onChange={setProject} />
       ) : car ? (
@@ -237,5 +258,6 @@ export function App() {
         </details>
       </footer>
     </div>
+    </UnitsContext.Provider>
   );
 }

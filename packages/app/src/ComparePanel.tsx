@@ -6,13 +6,15 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { Chart, niceScale } from './Chart';
 import { type CompareMetrics, type CompareMode, COMPARE_KINDS, candidateFor, metricsOf } from './compare';
 import { BOX_KINDS, type BoxKind, type Design, compute } from './model';
-import { Choice, Notes } from './ui';
+import { Choice, Notes, useUnitSystem } from './ui';
+import { volFromL, volUnit } from './units';
 
 const label = (k: BoxKind): string => BOX_KINDS.find((b) => b.id === k)!.label;
 const f0 = (v: number): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(1));
 export const fmtHz = (m: CompareMetrics): string => (m.f3Hz === null ? 'below the plot' : m.hiHz === null ? `${f0(m.f3Hz)} Hz` : `${f0(m.f3Hz)} to ${f0(m.hiHz)} Hz`);
 
 export function ComparePanel(props: { design: Design; wallM?: number; onUse: (d: Design) => void }) {
+  const us = useUnitSystem();
   // several boxes are worked out on every change: they follow a dragged slider a step behind the plots (1.31)
   const p = { ...props, design: useDeferredValue(props.design) };
   const [mode, setMode] = useState<CompareMode>('alignment');
@@ -72,7 +74,7 @@ export function ComparePanel(props: { design: Design; wallM?: number; onUse: (d:
             <thead>
               <tr>
                 <th scope="col" className="left">Box</th>
-                <th scope="col">Air L</th>
+                <th scope="col">Air {volUnit(us)}</th>
                 <th scope="col">Tuning Hz</th>
                 <th scope="col">-3 dB</th>
                 <th scope="col">Ripple dB</th>
@@ -87,7 +89,7 @@ export function ComparePanel(props: { design: Design; wallM?: number; onUse: (d:
               {rows.map((r, i) => (
                 <tr key={r.key} className={i === 0 ? 'this' : `cmp-row cmp-${i}`}>
                   <th scope="row" className="left">{r.name}</th>
-                  <td>{f0(r.m.volumeL)}</td>
+                  <td>{us === 'imperial' ? volFromL(r.m.volumeL, us).toFixed(2) : f0(r.m.volumeL)}</td>
                   <td>{r.design.type === 'sealed' ? '-' : f0(r.design.tuneHz)}</td>
                   <td>{fmtHz(r.m)}</td>
                   <td>{r.m.rippleDb.toFixed(1)}</td>

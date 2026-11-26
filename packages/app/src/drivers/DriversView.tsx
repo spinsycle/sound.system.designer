@@ -3,13 +3,14 @@
 // The Drivers page: the searchable, filterable list of every driver (generic and your own), a form for all the Thiele-Small
 // numbers, favourites (shown green), and import and export. The page holds no driver data of its own: it edits the database it is
 // handed and reports each change through onDb.
-import { useMemo, useState } from 'react';
-import { Notes } from '../ui';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Notes, useUnitSystem } from '../ui';
 import { openText, saveText } from '../desktop';
 import { parseRecord } from '../probe/record';
 import { DB_CSV_TEMPLATE, parseDriverCsvEntries } from './csv';
-import { DRIVER_KINDS, DRIVER_SOURCES, type DriverEntry, type DriverSnapshot, buildEntry, entryFromRecord, isGeneric, isUsable, missingFields, snapshotOf } from './entry';
-import { FIELDS, GROUPS, type FormState, type Group, blankForm, formFromEntry, inputFromForm, shown } from './fields';
+import { DRIVER_KINDS, DRIVER_SOURCES, KIND_LABEL, type DriverEntry, type DriverSnapshot, buildEntry, entryFromRecord, isGeneric, isUsable, missingFields, snapshotOf } from './entry';
+import { FIELDS, GROUPS, type FieldDef, type FieldUnits, type FormState, type Group, blankForm, convertTyped, formFromEntry, inputFromForm, shown, unitOf } from './fields';
+import { type UnitSystem, volFromL, volToL, volUnit } from '../units';
 import { type DriverFilter, NO_FILTER, type Range, type SortKey, coneIn, filterDrivers, manufacturers, sortDrivers } from './filter';
 import { type Target } from './pick';
 import { type DriverDb, allDrivers, exportDb, importDb, mergeImported, newId, removeEntry, toggleFavourite, upsertEntry } from './library';
@@ -26,6 +27,22 @@ interface Editing {
   /** A copy of a generic or another driver: saved as a new entry. */
   copy: boolean;
   form: FormState;
+  /** The form's unit system (1.34), and the fields switched away from it. */
+  sys: UnitSystem;
+  units: FieldUnits;
+}
+
+/** A pair of unit buttons; `on` is the system shown as pressed. */
+function UnitButtons(p: { metric: string; imperial: string; on: UnitSystem; onPick: (s: UnitSystem) => void; label: string }) {
+  return (
+    <span className="unitbtns" role="group" aria-label={p.label}>
+      {(['metric', 'imperial'] as const).map((s) => (
+        <button key={s} type="button" className={p.on === s ? 'on' : ''} aria-pressed={p.on === s} onClick={() => p.onPick(s)}>
+          {s === 'metric' ? p.metric : p.imperial}
+        </button>
+      ))}
+    </span>
+  );
 }
 
 function RangeInputs(p: { label: string; value: Range; onChange: (r: Range) => void }) {
@@ -43,6 +60,7 @@ function RangeInputs(p: { label: string; value: Range; onChange: (r: Range) => v
 }
 
 export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; targets: Target[]; firstTarget?: string; onUse: (s: DriverSnapshot, targetId: string) => void; onClose: () => void }) {
+  const us = useUnitSystem();
   const [filter, setFilter] = useState<DriverFilter>(NO_FILTER);
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'favourite', dir: 'asc' });
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -65,14 +83,32 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
   // the form is checked as it is typed: what is wrong, and what will be worked out
   const built = useMemo(() => {
     if (!editing) return null;
-    const { input, errors } = inputFromForm(editing.form, editing.copy ? undefined : editing.base);
+    const { input, errors } = inputFromForm(editing.form, editing.copy ? undefined : editing.base, editing.units, editing.sys);
     if (errors.length) return { ok: false as const, errors };
     return buildEntry(input, editing.copy || !editing.base ? newId() : editing.base.id, today());
   }, [editing]);
 
-  const startNew = (): void => setEditing({ copy: false, form: blankForm() });
-  const startEdit = (e: DriverEntry): void => setEditing({ base: e, copy: false, form: formFromEntry(e) });
-  const startCopy = (e: DriverEntry): void => setEditing({ base: e, copy: true, form: { ...formFromEntry(e), name: `${e.name} copy` } });
+  // the form sits above the list; editing a row far down scrolls back up to it
+  const formRef = useRef<HTMLFormElement>(null);
+  const [opened, setOpened] = useState(0);
+  useEffect(() => { if (opened) formRef.current?.scrollIntoView({ block: 'start' }); }, [opened]);
+  const open = (ed: Editing): void => { setEditing(ed); setOpened(opened + 1); };
+  const startNew = (): void => open({ copy: false, form: blankForm(), sys: us, units: {} });
+  const startEdit = (e: DriverEntry): void => open({ base: e, copy: false, form: formFromEntry(e, us), sys: us, units: {} });
+  const startCopy = (e: DriverEntry): void => open({ base: e, copy: true, form: { ...formFromEntry(e, us), name: `${e.name} copy` }, sys: us, units: {} });
+  const sysOf = (ed: Editing, f: FieldDef): UnitSystem => ed.units[f.key] ?? ed.sys;
+  /** The whole form to one system: every typed number is rewritten in it and per-field switches are cleared. */
+  const formSys = (to: UnitSystem): void => {
+    if (!editing) return;
+    const form = { ...editing.form };
+    for (const f of FIELDS) if (f.imp) form[f.key] = convertTyped(f, form[f.key], sysOf(editing, f), to);
+    setEditing({ ...editing, form, sys: to, units: {} });
+  };
+  /** One field to one system, its typed number rewritten. */
+  const fieldSys = (f: FieldDef, to: UnitSystem): void => {
+    if (!editing) return;
+    setEditing({ ...editing, form: { ...editing.form, [f.key]: convertTyped(f, editing.form[f.key], sysOf(editing, f), to) }, units: { ...editing.units, [f.key]: to } });
+  };
   const field = (k: keyof FormState, v: string): void => void (editing && setEditing({ ...editing, form: { ...editing.form, [k]: v } }));
   const save = (): void => {
     if (!editing || !built?.ok) return;
@@ -156,7 +192,7 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
             <option value="all">All</option>
             {DRIVER_KINDS.map((k) => (
               <option key={k} value={k}>
-                {k}
+                {KIND_LABEL[k]}
               </option>
             ))}
           </select>
@@ -185,7 +221,7 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
         </label>
         <RangeInputs key={`fs-${reset}`} label="fs (Hz)" value={filter.fs} onChange={(fs) => set({ fs })} />
         <RangeInputs key={`qts-${reset}`} label="Qts" value={filter.qts} onChange={(qts) => set({ qts })} />
-        <RangeInputs key={`vasL-${reset}`} label="Vas (L)" value={filter.vasL} onChange={(vasL) => set({ vasL })} />
+        <RangeInputs key={`vasL-${reset}-${us}`} label={`Vas (${volUnit(us)})`} value={{ min: filter.vasL.min === undefined ? undefined : Number(volFromL(filter.vasL.min, us).toPrecision(4)), max: filter.vasL.max === undefined ? undefined : Number(volFromL(filter.vasL.max, us).toPrecision(4)) }} onChange={(v) => set({ vasL: { min: v.min === undefined ? undefined : volToL(v.min, us), max: v.max === undefined ? undefined : volToL(v.max, us) } })} />
         <RangeInputs key={`c-${reset}`} label="Cone diameter (in)" value={filter.coneIn} onChange={(c) => set({ coneIn: c })} />
         <button type="button" onClick={() => { setFilter(NO_FILTER); setReset(reset + 1); }} disabled={filter === NO_FILTER}>
           Clear filters
@@ -232,6 +268,94 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
         </p>
       )}
 
+      {editing && (
+        <form ref={formRef} className="driverform" aria-label={editing.base && !editing.copy ? 'Edit driver' : 'New driver'} onSubmit={(ev) => { ev.preventDefault(); save(); }}>
+          <h3>{editing.base && !editing.copy ? `Edit ${editing.base.name}` : editing.copy ? 'New driver (a copy)' : 'New driver'}</h3>
+          <div className="actions">
+            {([['manufacturer', 'Manufacturer'], ['series', 'Series'], ['model', 'Model'], ['partNumber', 'Part number']] as const).map(([k, label]) => (
+              <label key={k}>
+                {label}{' '}
+                <input type="text" className="left" size={16} placeholder={k === 'partNumber' ? '' : 'Generic'} value={editing.form[k]} onChange={(ev) => field(k, ev.target.value)} />
+              </label>
+            ))}
+            <label>
+              Name (optional){' '}
+              <input type="text" className="left" size={18} placeholder="from the three above" value={editing.form.name} onChange={(ev) => field('name', ev.target.value)} />
+            </label>
+            <label>
+              Kind{' '}
+              <select value={editing.form.kind} onChange={(ev) => field('kind', ev.target.value)}>
+                <option value="">worked out from the numbers</option>
+                {DRIVER_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {KIND_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <Notes>
+            <p>Needed: fs, Re and two of Qts, Qes, Qms (the third is worked out). Vas, Sd, Xmax and Pe are needed before the driver can be used in a design. Anything else you leave empty is worked out when it can be.</p>
+          </Notes>
+          <div className="actions">
+            <span>Datasheet units</span>
+            <UnitButtons label="Units for the whole form" metric="Metric" imperial="Imperial" on={editing.sys} onPick={formSys} />
+          </div>
+          <p className="hint">Pick the units the datasheet uses; a field whose sheet uses the other system has its own buttons. A unit typed after a number still wins (5-1/2&quot;, 0.27 ft3, 20 in2, 8.1 lb).</p>
+          {(Object.keys(GROUPS) as Group[]).map((grp) => (
+          <fieldset key={grp} className="fieldgroup">
+          <legend>{GROUPS[grp]}</legend>
+          <div className="actions fieldgrid">
+            {FIELDS.filter((f) => f.group === grp).map((f) => {
+              const derived = built?.ok ? built.entry.derived.includes(f.key) && built.entry[f.key] !== undefined : false;
+              return (
+                <label key={f.key}>
+                  {f.label}
+                  {f.imp ? ' ' : f.unit ? ` (${f.unit})` : ''}
+                  {f.imp && <UnitButtons label={`${f.label} unit`} metric={f.unit} imperial={f.imp.unit} on={sysOf(editing, f)} onPick={(s) => fieldSys(f, s)} />}{' '}
+                  <input
+                    type="text"
+                    size={9}
+                    inputMode="decimal"
+                    value={editing.form[f.key]}
+                    placeholder={derived ? shown(f, built?.ok ? (built.entry[f.key] as number) : 0, sysOf(editing, f)) : ''}
+                    aria-describedby={derived ? `d-${f.key}` : undefined}
+                    onChange={(ev) => field(f.key, ev.target.value)}
+                  />
+                  {derived && (
+                    <span id={`d-${f.key}`} className="hint">
+                      {' '}worked out
+                    </span>
+                  )}
+                </label>
+              );
+            })}
+          </div>
+          </fieldset>
+          ))}
+          <label className="notes">
+            Notes{' '}
+            <input type="text" className="left" size={60} value={editing.form.notes} onChange={(ev) => field('notes', ev.target.value)} />
+          </label>
+          {built && !built.ok && (
+            <ul role="alert" className="error">
+              {built.errors.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          )}
+          {built?.ok && !isUsable(built.entry) && <p className="hint">Saved as incomplete: still to enter {missingFields(built.entry).join(', ')}.</p>}
+          <div className="actions">
+            <button type="submit" disabled={!built?.ok}>
+              Save driver
+            </button>
+            <button type="button" onClick={() => setEditing(null)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
       <table className="driverlist">
         <thead>
           <tr>
@@ -242,9 +366,9 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
             {th('kind', 'Kind')}
             {th('fs', 'fs Hz')}
             {th('qts', 'Qts')}
-            {th('vas', 'Vas L')}
-            {th('sd', 'Sd cm²')}
-            {th('xmax', 'Xmax mm')}
+            {th('vas', `Vas ${unitOf(FIELDS[5]!, us)}`)}
+            {th('sd', `Sd ${unitOf(FIELDS[6]!, us)}`)}
+            {th('xmax', `Xmax ${unitOf(FIELDS[7]!, us)}`)}
             {th('pe', 'Pe W')}
             <th scope="col" className="left">Status</th>
             <th scope="col" className="left">
@@ -272,12 +396,12 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
                 <th scope="row" className="left">{e.name}</th>
                 <td className="left">{e.manufacturer}</td>
                 <td className="left">{[e.series, e.model].filter((s) => s !== 'Generic').join(' / ') || 'Generic'}</td>
-                <td className="left">{e.kind}</td>
+                <td className="left">{KIND_LABEL[e.kind]}</td>
                 <td>{shown(FIELDS[0]!, e.fs)}</td>
                 <td>{e.qts.toFixed(2)}</td>
-                <td>{e.vasM3 === undefined ? '-' : shown(FIELDS[5]!, e.vasM3)}</td>
-                <td>{e.sd === undefined ? '-' : shown(FIELDS[6]!, e.sd)}</td>
-                <td>{e.xmax === undefined ? '-' : shown(FIELDS[7]!, e.xmax)}</td>
+                <td>{e.vasM3 === undefined ? '-' : shown(FIELDS[5]!, e.vasM3, us)}</td>
+                <td>{e.sd === undefined ? '-' : shown(FIELDS[6]!, e.sd, us)}</td>
+                <td>{e.xmax === undefined ? '-' : shown(FIELDS[7]!, e.xmax, us)}</td>
                 <td>{e.pe ?? '-'}</td>
                 <td className="left">
                   {isGeneric(e) ? 'generic' : isUsable(e) ? 'ready' : `needs ${missingFields(e).join(', ')}`}
@@ -322,89 +446,6 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
           })}
         </tbody>
       </table>
-
-      {editing && (
-        <form className="driverform" aria-label={editing.base && !editing.copy ? 'Edit driver' : 'New driver'} onSubmit={(ev) => { ev.preventDefault(); save(); }}>
-          <h3>{editing.base && !editing.copy ? `Edit ${editing.base.name}` : editing.copy ? 'New driver (a copy)' : 'New driver'}</h3>
-          <div className="actions">
-            {([['manufacturer', 'Manufacturer'], ['series', 'Series'], ['model', 'Model'], ['partNumber', 'Part number']] as const).map(([k, label]) => (
-              <label key={k}>
-                {label}{' '}
-                <input type="text" className="left" size={16} placeholder={k === 'partNumber' ? '' : 'Generic'} value={editing.form[k]} onChange={(ev) => field(k, ev.target.value)} />
-              </label>
-            ))}
-            <label>
-              Name (optional){' '}
-              <input type="text" className="left" size={18} placeholder="from the three above" value={editing.form.name} onChange={(ev) => field('name', ev.target.value)} />
-            </label>
-            <label>
-              Kind{' '}
-              <select value={editing.form.kind} onChange={(ev) => field('kind', ev.target.value)}>
-                <option value="">worked out from the numbers</option>
-                {DRIVER_KINDS.map((k) => (
-                  <option key={k} value={k}>
-                    {k}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <Notes>
-            <p>Needed: fs, Re and two of Qts, Qes, Qms (the third is worked out). Vas, Sd, Xmax and Pe are needed before the driver can be used in a design. Anything else you leave empty is worked out when it can be.</p>
-          </Notes>
-          <p className="hint">Lengths take millimetres or inches as the datasheet writes them (5-1/2&quot;, 4.125 in); Vas takes litres or cubic feet (0.27 ft3); weight takes kg or lb.</p>
-          {(Object.keys(GROUPS) as Group[]).map((grp) => (
-          <fieldset key={grp} className="fieldgroup">
-          <legend>{GROUPS[grp]}</legend>
-          <div className="actions fieldgrid">
-            {FIELDS.filter((f) => f.group === grp).map((f) => {
-              const derived = built?.ok ? built.entry.derived.includes(f.key) && built.entry[f.key] !== undefined : false;
-              return (
-                <label key={f.key}>
-                  {f.label}
-                  {f.unit ? ` (${f.unit})` : ''}{' '}
-                  <input
-                    type="text"
-                    size={9}
-                    inputMode="decimal"
-                    value={editing.form[f.key]}
-                    placeholder={derived ? shown(f, built?.ok ? (built.entry[f.key] as number) : 0) : ''}
-                    aria-describedby={derived ? `d-${f.key}` : undefined}
-                    onChange={(ev) => field(f.key, ev.target.value)}
-                  />
-                  {derived && (
-                    <span id={`d-${f.key}`} className="hint">
-                      {' '}worked out
-                    </span>
-                  )}
-                </label>
-              );
-            })}
-          </div>
-          </fieldset>
-          ))}
-          <label className="notes">
-            Notes{' '}
-            <input type="text" className="left" size={60} value={editing.form.notes} onChange={(ev) => field('notes', ev.target.value)} />
-          </label>
-          {built && !built.ok && (
-            <ul role="alert" className="error">
-              {built.errors.map((t) => (
-                <li key={t}>{t}</li>
-              ))}
-            </ul>
-          )}
-          {built?.ok && !isUsable(built.entry) && <p className="hint">Saved as incomplete: still to enter {missingFields(built.entry).join(', ')}.</p>}
-          <div className="actions">
-            <button type="submit" disabled={!built?.ok}>
-              Save driver
-            </button>
-            <button type="button" onClick={() => setEditing(null)}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
     </section>
   );
 }

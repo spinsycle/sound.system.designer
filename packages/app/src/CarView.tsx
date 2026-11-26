@@ -5,6 +5,7 @@
 import * as P from '@soundsystemdesigner/physics';
 import { useMemo, useState } from 'react';
 import { DriverPicker } from './drivers/DriverPicker';
+import { CAR_SUB_KINDS } from './drivers/pick';
 import { type DriverDb, emptyDb } from './drivers/library';
 import { Field, FillControl } from './BoxDesigner';
 import { DoubleBaffleControls, ExtraBraceControls, IsoControls, LayoutControls, PortControls } from './LayoutControls';
@@ -51,7 +52,7 @@ import type { DriverKind } from './drivers/entry';
 import { BOX_KINDS, BOX_RANGES, BP6_RANGES, BP8_LAYOUTS, BP8_RANGES, CUSTOM_CLASS, CUSTOM_RANGES, type Design, EXTRA_RANGES, PR_RANGES, type PassiveDesign, passiveDefaults } from './model';
 import { type Project, sanitizeProject } from './system';
 import { ViewerDock } from './Viewer3D';
-import { Choice, Section, Notes } from './ui';
+import { Choice, Section, Notes, useLocalize } from './ui';
 
 const CAUSES = { amp: 'the amp', heat: 'driver power', excursion: 'cone excursion' } as const;
 const divisors = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1).filter((s) => n % s === 0);
@@ -71,6 +72,7 @@ const CAR_CLASS_GROUPS = [
 ];
 
 export function CarView({ project, onChange, db = emptyDb() }: { project: Project; onChange: (p: Project) => void; db?: DriverDb }) {
+  const loc = useLocalize();
   const [hover, setHover] = useState<number | null>(null);
   const [template, setTemplate] = useState(0);
   const c = project.car;
@@ -194,7 +196,7 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
 
         <Section title="Subwoofer">
           <p className="hint">{`${c.count > 1 ? `${c.count} x ` : ''}${driverName}`}</p>
-          <DriverPicker id="car-class" design={d} db={db} onChange={setDesign} groups={CAR_CLASS_GROUPS} />
+          <DriverPicker id="car-class" design={d} db={db} onChange={setDesign} groups={CAR_CLASS_GROUPS} kinds={CAR_SUB_KINDS} />
           {isCustom &&
             (Object.keys(CUSTOM_RANGES) as (keyof P.CustomDriverFields)[]).map((f) => (
               <Field key={f} id={`car-custom-${f}`} range={CUSTOM_RANGES[f]} value={d.custom[f]} onChange={(x) => setDesign({ custom: { ...d.custom, [f]: x } })} />
@@ -402,7 +404,7 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
           {(v.warnings.length > 0 || build.warnings.length > 0 || el.warnings.length > 0 || sys.warnings.length > 0) && (
             <ul className="warnings">
               {[...new Set([...v.warnings, ...el.warnings, ...sys.warnings, ...build.warnings])].map((w) => (
-                <li key={w}>{w}</li>
+                <li key={w}>{loc(w)}</li>
               ))}
             </ul>
           )}

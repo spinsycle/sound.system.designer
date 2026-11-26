@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as P from '@soundsystemdesigner/physics';
 import { type DriverEntry, buildEntry, snapshotOf } from '../src/drivers/entry';
 import { type DriverDb, emptyDb, toggleFavourite, upsertEntry } from '../src/drivers/library';
-import { applyDriver, libraryMissing, libraryUpdate, patchFor, pickLists, targetsFor, valueOf } from '../src/drivers/pick';
+import { applyDriver, bandKinds, classKinds, classesOfKinds, libraryMissing, libraryUpdate, patchFor, pickLists, slotKinds, targetsFor, valueOf } from '../src/drivers/pick';
 import { arrangementOf } from '../src/loudspeaker';
 import * as M from '../src/model';
 import * as S from '../src/system';
@@ -155,5 +155,41 @@ describe('applyDriver', () => {
     expect(applyDriver(proj('speaker'), `slot:${slots - 1}`, snap)).not.toBeNull();
     expect(applyDriver(proj('crossover'), 'band:0', snap)).toBeNull();
     expect(applyDriver(proj('system'), 'nonsense', snap)).toBeNull();
+  });
+});
+
+describe('role filter', () => {
+  const all = P.ALL_DRIVER_CLASSES.map((_, i) => i);
+  const names = (kinds: Parameters<typeof classesOfKinds>[1]): string[] => classesOfKinds(all, kinds).map((i) => P.ALL_DRIVER_CLASSES[i]!.name);
+  it('every generic class has a kind', () => {
+    for (const i of all) expect(classKinds(i).length).toBeGreaterThan(0);
+  });
+  it('a sub band lists subs only, a top band tweeters and compression drivers only', () => {
+    const sub = names(bandKinds(3, 0));
+    expect(sub).toContain('18 in');
+    expect(sub).toContain('15 in');
+    expect(sub).not.toContain('1 in HF');
+    expect(sub).not.toContain('2 in full-range');
+    expect(sub).not.toContain('8 in');
+    const high = names(bandKinds(3, 2));
+    expect(high).toEqual(expect.arrayContaining(['1 in HF', '1 in dome', '2 in HF']));
+    expect(high).not.toContain('18 in');
+    expect(high).not.toContain('8 in');
+    expect(high).not.toContain('2 in full-range');
+    expect(names(slotKinds('tweeter'))).toEqual(high);
+  });
+  it('a single box takes any driver; the 4-way low-mid takes woofers, which include the 15 in', () => {
+    expect(classesOfKinds(all, bandKinds(1, 0))).toEqual(all);
+    expect(names(bandKinds(4, 1))).toContain('15 in');
+    expect(names(bandKinds(4, 1))).not.toContain('18 in');
+  });
+  it('library drivers follow their kind; generics follow their class when a class list is given', () => {
+    const woof = mk({ kind: 'woofer' }, 'kw');
+    const db = toggleFavourite(upsertEntry(upsertEntry(emptyDb(), woof), T1), 'generic-3'); // generic-3 is the 18 in
+    const subs = new Set(classesOfKinds(all, bandKinds(3, 0)));
+    const r = pickLists(db, bandKinds(3, 0), subs);
+    expect(r.mine).toEqual([]);
+    expect(r.favourites.map((e) => e.id)).toEqual(['generic-3']);
+    expect(pickLists(db, bandKinds(3, 2), new Set(classesOfKinds(all, bandKinds(3, 2)))).favourites).toEqual([]);
   });
 });

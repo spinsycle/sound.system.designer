@@ -846,6 +846,20 @@ td.left.note-cell {
   flex-direction: column;
   gap: 2px;
 }
+.driverform {
+  margin-bottom: 12px;
+}
+.driverform .fieldgrid {
+  align-items: flex-end;
+}
+.unitbtns {
+  display: inline-flex;
+  gap: 2px;
+}
+.unitbtns button {
+  padding: 1px 8px;
+  font-size: 0.85em;
+}
 .driverform ul.error {
   margin: 6px 0;
   padding-left: 18px;

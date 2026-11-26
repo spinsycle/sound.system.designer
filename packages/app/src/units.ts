@@ -66,6 +66,79 @@ export function parseLength(text: string, u: Units): number | null {
   return Number.isFinite(v) ? toMm(v, unit) : null;
 }
 
+/**
+ * The app-wide unit system (1.34): metric (mm, litres, cm², g, kg) or imperial (in, ft³, in², oz, lb). An app preference, not part
+ * of a project; the Build page's length unit follows it. Stored values stay SI (or litres where the model keeps litres).
+ */
+export type UnitSystem = 'metric' | 'imperial';
+export const UNIT_SYSTEMS: readonly { id: UnitSystem; label: string }[] = [
+  { id: 'metric', label: 'Metric' },
+  { id: 'imperial', label: 'Imperial' },
+];
+export const lengthUnitOf = (s: UnitSystem): Units => (s === 'imperial' ? 'in' : 'mm');
+export const L_PER_FT3 = 28.316846592;
+export const M3_PER_FT3 = L_PER_FT3 / 1000;
+export const M2_PER_IN2 = 6.4516e-4;
+export const KG_PER_LB = 0.45359237;
+export const KG_PER_OZ = 0.028349523125;
+/** A volume in litres as the number shown: litres or cubic feet. */
+export const volFromL = (l: number, s: UnitSystem): number => (s === 'imperial' ? l / L_PER_FT3 : l);
+export const volToL = (v: number, s: UnitSystem): number => (s === 'imperial' ? v * L_PER_FT3 : v);
+export const volUnit = (s: UnitSystem): string => (s === 'imperial' ? 'ft³' : 'L');
+/** A volume in litres as text with its unit: 3 significant places, cubic feet to 0.01 below 10. */
+export function fmtVolume(l: number, s: UnitSystem): string {
+  const v = volFromL(l, s);
+  const a = Math.abs(v);
+  const t = a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : s === 'imperial' ? v.toFixed(2) : v.toFixed(1);
+  return `${t} ${volUnit(s)}`;
+}
+
+/**
+ * Litres written in a readout, warning or summary ("57 L", "40, 12, 30 L") rewritten in cubic feet for the imperial system.
+ * ponytail: rewrites the finished text rather than threading the unit through every model function; a new text that writes
+ * litres any other way (as "litres", or with no space) stays in litres.
+ */
+export function localizeVolumes(text: string, s: UnitSystem): string {
+  if (s !== 'imperial') return text;
+  const ft = (n: string): string => fmtVolume(Number(n), s).replace(/ ft³$/, '');
+  return text.replace(/(\d+(?:\.\d+)?)((?:, \d+(?:\.\d+)?)*) L(?=$|[\s,.;:)])/g, (_, first: string, rest: string) => `${[first, ...rest.split(', ').filter(Boolean)].map(ft).join(', ')} ft³`);
+}
+
+/** Imperial stand-ins for the metric units number fields use: [unit, how many of the metric unit one of it is]. */
+const IMPERIAL_OF: Readonly<Record<string, readonly [string, number]>> = {
+  L: ['ft³', L_PER_FT3],
+  cm: ['in', 2.54],
+  mm: ['in', MM_PER_IN],
+  'cm²': ['in²', 6.4516],
+  m: ['ft', 0.3048],
+  g: ['oz', KG_PER_OZ * 1000],
+  kg: ['lb', KG_PER_LB],
+};
+/** The unit a field shows in this system, and `factor`: the stored value = the shown value x factor. Other units are left as they are. */
+export function displayUnit(unit: string, s: UnitSystem): { unit: string; factor: number } {
+  const imp = s === 'imperial' ? IMPERIAL_OF[unit] : undefined;
+  return imp ? { unit: imp[0], factor: imp[1] } : { unit, factor: 1 };
+}
+
+const UNITS_KEY ='soundsystemdesigner.units';
+/** The stored preference, else the length unit of the last project (inches meant imperial), else metric. */
+export function loadUnitSystem(projectUnits?: Units): UnitSystem {
+  try {
+    const v = localStorage.getItem(UNITS_KEY);
+    if (v === 'metric' || v === 'imperial') return v;
+  } catch {
+    // storage unavailable: fall through
+  }
+  return projectUnits === 'in' ? 'imperial' : 'metric';
+}
+export function saveUnitSystem(s: UnitSystem): void {
+  try {
+    localStorage.setItem(UNITS_KEY, s);
+  } catch {
+    // not remembered in a private window; the toggle still works for this session
+  }
+}
+
 /** The wall and sheet defaults of each system: 18 mm and 1220 x 2440 mm, or 3/4 in and 4 x 8 ft. */
 export const DEFAULT_SHOP_MM: Shop = { thicknessMm: 18, sheetLmm: 2440, sheetWmm: 1220, kerfMm: 3 };
 export const DEFAULT_SHOP_IN: Shop = { thicknessMm: 19.05, sheetLmm: 2438.4, sheetWmm: 1219.2, kerfMm: 3.175 };

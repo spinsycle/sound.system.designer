@@ -14,8 +14,8 @@ import { clashWarnings, clearances, layout3d } from './layout3d';
 import { Viewer3D } from './Viewer3D';
 import type { Project } from './system';
 import { sanitizeProject } from './system';
-import { MATERIALS_IN, type Units, UNITS, formatDecimal, formatLength, fromMm, parseLength, swapShopDefaults, toMm } from './units';
-import { Choice, Notes } from './ui';
+import { MATERIALS_IN, type Units, formatDecimal, formatLength, fromMm, parseLength, toMm } from './units';
+import { Choice, Notes, useLocalize } from './ui';
 
 /** A length in metres, as text in the chosen unit. */
 const mm = (m: number, u: Units): string => formatLength(m * 1000, u);
@@ -129,6 +129,7 @@ function Sheet({ v, sheet, p }: { v: Build; sheet: number; p: Project }) {
 }
 
 export function BuildView({ project, onChange }: { project: Project; onChange: (p: Project) => void }) {
+  const loc = useLocalize();
   const v = useMemo(() => computeBuild(project), [project]);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState('');
@@ -154,7 +155,6 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
       <div className="controls build-controls">
         <section>
           <h2>Walls and sheets</h2>
-          <Choice id="units" label="Units" value={project.units} options={UNITS} onPick={(units) => set({ units, shop: swapShopDefaults(project.shop, units) })} />
           <Choice id="material" label="Wall material" value={project.shop.thicknessMm} options={(project.units === 'in' ? MATERIALS_IN : MATERIALS).map((m) => ({ id: m.thicknessMm, label: m.label }))} onPick={(thicknessMm) => setShop({ thicknessMm })} other="Other thickness" />
           <LengthField id="shop-t" range={SHOP_RANGES.thicknessMm} valueMm={project.shop.thicknessMm} units={project.units} onChangeMm={(x) => setShop({ thicknessMm: x })} />
           <LengthField id="shop-l" range={SHOP_RANGES.sheetLmm} valueMm={project.shop.sheetLmm} units={project.units} onChangeMm={(x) => setShop({ sheetLmm: x })} />
@@ -357,7 +357,7 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
           {warnings.length > 0 && (
             <ul className="warnings">
               {warnings.map((w) => (
-                <li key={w}>{w}</li>
+                <li key={w}>{loc(w)}</li>
               ))}
             </ul>
           )}

@@ -12,6 +12,8 @@ export const GENERIC = 'Generic';
 
 export const DRIVER_KINDS = ['woofer', 'subwoofer', 'midrange', 'tweeter', 'fullrange', 'coaxial', 'compression'] as const;
 export type DriverKind = (typeof DRIVER_KINDS)[number];
+/** How a kind is shown; the stored value stays the short one. */
+export const KIND_LABEL: Readonly<Record<DriverKind, string>> = { woofer: 'woofer / mid-bass', subwoofer: 'subwoofer', midrange: 'midrange', tweeter: 'tweeter', fullrange: 'full-range', coaxial: 'coaxial', compression: 'compression' };
 export const DRIVER_SOURCES = ['generic', 'hand', 'probe', 'csv', 'datasheet'] as const;
 export type DriverSource = (typeof DRIVER_SOURCES)[number];
 

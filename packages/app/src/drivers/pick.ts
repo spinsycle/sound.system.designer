@@ -4,20 +4,47 @@
 // changes, and where to apply a driver chosen on the Drivers page (a PA band, a home-speaker slot or the car subwoofer).
 import { ALL_DRIVER_CLASSES } from '@soundsystemdesigner/physics';
 import { CUSTOM_CLASS, type Design, sanitize } from '../model';
-import { arrangementOf, slotLabel } from '../loudspeaker';
+import { type Role, arrangementOf, slotLabel } from '../loudspeaker';
 import { type Project, bandName, sanitizeProject } from '../system';
-import { type DriverEntry, type DriverKind, type DriverSnapshot, isGeneric, isUsable, snapshotOf } from './entry';
+import { DRIVER_KINDS, type DriverEntry, type DriverKind, type DriverSnapshot, guessKind, isGeneric, isUsable, snapshotOf } from './entry';
 import { type DriverDb, allDrivers, findDriver } from './library';
 
 /** Usable drivers worth listing by name: favourites (any source) and the user's own, never twice in one list. */
 export function pickLists(db: DriverDb, kinds?: readonly DriverKind[], classes?: ReadonlySet<number>): { favourites: DriverEntry[]; mine: DriverEntry[] } {
-  const all = allDrivers(db).filter((e) => isUsable(e) && (!kinds || kinds.includes(e.kind)));
+  // with a class list, a generic driver is judged by its class (already filtered by classKinds), not by its guessed kind
+  const all = allDrivers(db).filter((e) => isUsable(e) && (!kinds || (classes && isGeneric(e)) || kinds.includes(e.kind)));
   // a generic driver is its class: offered only when that class is one the caller lists
   const offered = (e: DriverEntry): boolean => !isGeneric(e) || !classes || classes.has(classIndex(e));
   return { favourites: all.filter((e) => e.favourite && offered(e)), mine: all.filter((e) => !isGeneric(e)) };
 }
 
 const classIndex = (e: DriverEntry): number => (isGeneric(e) ? Number(e.id.slice('generic-'.length)) : -1);
+
+/** Generic classes that suit a second kind as well as the one their name and numbers give (a 15 in PA driver works as a sub or a mid-bass). */
+const EXTRA_CLASS_KINDS: Readonly<Record<string, readonly DriverKind[]>> = { '15 in': ['woofer'] };
+/** The kinds a generic class counts as, for the pickers' role filter. */
+export const classKinds = (i: number): DriverKind[] => {
+  const c = ALL_DRIVER_CLASSES[i]!;
+  return [guessKind(c, c.name), ...(EXTRA_CLASS_KINDS[c.name] ?? [])];
+};
+
+const ALL_KINDS: readonly DriverKind[] = DRIVER_KINDS;
+const SUB: readonly DriverKind[] = ['subwoofer'];
+const HIGH: readonly DriverKind[] = ['tweeter', 'compression'];
+const HOME_LOW: readonly DriverKind[] = ['woofer', 'midrange', 'fullrange', 'coaxial'];
+/** Which driver kinds a PA band's picker offers, from the band's place in the system (a single box takes any driver). */
+export function bandKinds(nBands: number, k: number): readonly DriverKind[] {
+  if (nBands <= 1) return ALL_KINDS;
+  if (k === nBands - 1) return HIGH;
+  if (k === 0) return nBands === 2 ? ['subwoofer', 'woofer'] : SUB; // a 2-way's low box is a sub or a mid-bass top
+  return nBands === 4 && k === 1 ? ['woofer'] : ['midrange', 'woofer'];
+}
+/** Which driver kinds a home-speaker slot's picker offers. */
+export const slotKinds = (role: Role): readonly DriverKind[] => (role === 'tweeter' ? HIGH : HOME_LOW);
+/** The car subwoofer's picker. */
+export const CAR_SUB_KINDS = SUB;
+/** Class indices among `classes` that are one of `kinds`. */
+export const classesOfKinds = (classes: readonly number[], kinds: readonly DriverKind[]): number[] => classes.filter((i) => classKinds(i).some((k) => kinds.includes(k)));
 
 /** The option string a design is on: class:N, lib:ID or custom. */
 export function valueOf(d: Design): string {
