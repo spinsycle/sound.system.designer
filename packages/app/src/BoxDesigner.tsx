@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Spinsycle
 // SPDX-License-Identifier: AGPL-3.0-only
 import * as P from '@soundsystemdesigner/physics';
+import { shows } from './boxwizard';
 // One box or horn: driver, enclosure, plots. Edits a Design it is given; the app shell owns and stores it.
 import { type ReactNode, useMemo, useState } from 'react';
 import { Chart, ProfileChart, niceScale } from './Chart';
@@ -112,9 +113,11 @@ export function FillControl({ design, onChange, idp = 'fill' }: { design: Design
 }
 
 /** `viewer` sits at the top of the plots column, `cabinet` (the band's shape and bracing) after the box settings. */
-export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox, wallM, db = emptyDb(), portPowerW, viewer, cabinet, kinds }: { kinds?: readonly DriverKind[]; design: Design; onChange: (d: Design) => void; count?: number; perBox?: number; onPerBox?: (n: number) => void; wallM?: number; db?: DriverDb; portPowerW?: number; viewer?: ReactNode; cabinet?: ReactNode }) {
+export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox, wallM, db = emptyDb(), portPowerW, viewer, cabinet, kinds, wiz }: { wiz?: string; kinds?: readonly DriverKind[]; design: Design; onChange: (d: Design) => void; count?: number; perBox?: number; onPerBox?: (n: number) => void; wallM?: number; db?: DriverDb; portPowerW?: number; viewer?: ReactNode; cabinet?: ReactNode }) {
   const loc = useLocalize();
   const us = useUnitSystem();
+  /** In the Box wizard, only this step's parts show (1.36). */
+  const v = (part: string): boolean => shows('box', wiz, part);
   const [hover, setHover] = useState<number | null>(null);
   const c = useMemo(() => compute(design, wallM, portPowerW), [design, wallM, portPowerW]);
 
@@ -217,6 +220,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
     <>
       <main>
         <div className="controls">
+          {v('driver') && (
           <Section title="Driver">
             <DriverPicker id="driver-class" label="Driver" design={design} db={db} onChange={set} kinds={kinds} />
             {isCustom ? (
@@ -261,9 +265,13 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
               </div>
             </dl>
           </Section>
+          )}
 
+          {(v('boxtype') || v('boxfields')) && (
           <Section title="Box">
-            <Choice id="box-type" label="Box type" value={design.type} options={BOX_KINDS} onPick={pickType} />
+            {v('boxtype') && <Choice id="box-type" label="Box type" value={design.type} options={BOX_KINDS} onPick={pickType} />}
+            {v('boxfields') && (
+            <>
             {boxFields.map((k) => (
               <Field key={k} slider range={k === 'volumeL' ? { ...BOX_RANGES[k], label: volumeLabel } : k === 'tuneHz' && tuneLabel ? { ...BOX_RANGES[k], label: tuneLabel } : k === 'frontVolumeL' && design.type === 'bandpass8' ? { ...BOX_RANGES[k], label: 'Outer front volume' } : BOX_RANGES[k]} value={design[k]} onChange={(v) => set({ [k]: v })} />
             ))}
@@ -300,10 +308,13 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                 ))}
               </select>
             </div>
+            </>
+            )}
           </Section>
+          )}
 
-          {(design.type === 'sealed' || design.type === 'ported' || design.type === 'passive' || design.type === 'bandpass') && (
-            <Section title="Design from the Cookbook" open={false}>
+          {v('cookbook') && (design.type === 'sealed' || design.type === 'ported' || design.type === 'passive' || design.type === 'bandpass') && (
+            <Section title="Design from the Cookbook" open={wiz === 'tune'}>
               {design.type === 'sealed' && (
                 <>
                   <div className="field">
@@ -369,7 +380,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
             </Section>
           )}
 
-          {design.type === 'bandpass8' && (
+          {v('designers') && design.type === 'bandpass8' && (
             <Section title="Design an 8th-order band-pass" open={false}>
               <div className="grid2">
                 <Field id="bp8-lo" range={BP6_RANGES.loHz} value={design.bp6.loHz} onChange={(v) => setBp6({ loHz: v })} />
@@ -384,7 +395,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
             </Section>
           )}
 
-          {design.type === 'bandpass6' && (
+          {v('designers') && design.type === 'bandpass6' && (
             <Section title="Design a 6th-order band-pass" open={false}>
               <div className="grid2">
                 <Field id="bp6-lo" range={BP6_RANGES.loHz} value={design.bp6.loHz} onChange={(v) => setBp6({ loHz: v })} />
@@ -399,7 +410,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
             </Section>
           )}
 
-          {design.type === 'passive' && prInfo && (
+          {v('pr') && design.type === 'passive' && prInfo && (
             <Section title="Passive radiator">
               <p className="hint">Leave a field at 0 and the radiator copies the driver's cone, the book's standard case. The mass to add tunes the box to the tuning above.</p>
               {(['sdpCm2', 'vapL', 'massG', 'xmaxMm'] as (keyof PassiveDesign)[]).map((k) => (
@@ -408,7 +419,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
             </Section>
           )}
 
-          {design.type === 'tqwt' && (
+          {v('tl') && design.type === 'tqwt' && (
             <Section title="Tapered quarter-wave tube">
               <div className="field">
                 <label htmlFor="tl-stuff">Stuffing</label>
@@ -432,7 +443,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
             </Section>
           )}
 
-          {design.type === 'tline' && (
+          {v('tl') && design.type === 'tline' && (
             <Section title="Transmission line">
               <div className="field">
                 <label htmlFor="tl-kind">Line type</label>
@@ -473,7 +484,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
             </Section>
           )}
 
-          {!isHorn && (
+          {v('layout') && !isHorn && (
             <Section title="Driver layout">
               {onPerBox && (design.type === 'sealed' || design.type === 'ported') && (
                 <div className="field">
@@ -495,7 +506,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
             </Section>
           )}
 
-          {isHorn && (
+          {v('horn') && isHorn && (
             <Section title="Horn">
               <Choice id="horn-start" label="Starting point" value={-1} options={HORN_PRESETS.map((x, i) => ({ id: i, label: x.label }))} onPick={(i) => set(HORN_PRESETS[i]!.patch)} other="Pick one to load it" />
               <Choice id="horn-loading" label="Loading" value={design.horn.loading} options={[{ id: 'front', label: 'Front-loaded' }, { id: 'rear', label: 'Rear-loaded (scoop)' }]} onPick={(loading) => setHorn({ loading })} />
@@ -557,10 +568,10 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
             </Section>
           )}
 
-          {cabinet}
+          {v('cabinet') && cabinet}
 
 
-          {c.horn && (
+          {v('panels') && c.horn && (
             <Section title="Panels">
               <div className="field stacked">
                 <label htmlFor="panels">Straight panel lengths along the centreline, cm</label>
@@ -591,13 +602,14 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
         </div>
 
         <div className="charts">
-          {viewer}
-          {c.horn && <ProfileChart lengthM={c.horn.lengthM} ideal={c.horn.ideal} built={c.horn.built} />}
-          <Chart {...common} title="Response" unit="dB" values={c.curves.responseDb} overlays={c.overlays.responseDb} yMin={-36} yMax={respTop} yStep={respTop > 24 ? 12 : 6} />
-          <Chart {...common} title={`Cone excursion at ${show(design.powerW)} W`} unit="mm peak" values={c.curves.excursionMm} overlays={c.overlays.excursionMm} yMin={0} yMax={exc.max} yStep={exc.step} hLine={{ y: xmaxMm, label: 'Xmax' }} />
-          <Chart {...common} title="Impedance" unit="Ω" values={c.curves.impedanceOhm} overlays={c.overlays.impedanceOhm} yMin={0} yMax={imp.max} yStep={imp.step} />
-          <Chart {...common} title="Impedance phase" unit="°" values={c.curves.phaseDeg} overlays={c.overlays.phaseDeg} yMin={-90} yMax={90} yStep={30} />
-          <Chart {...common} title="Group delay" unit="ms" values={c.curves.groupDelayMs} overlays={c.overlays.groupDelayMs} yMin={0} yMax={gd.max} yStep={gd.step} />
+          {v('viewer') && viewer}
+          {v('profile') && c.horn && <ProfileChart lengthM={c.horn.lengthM} ideal={c.horn.ideal} built={c.horn.built} />}
+          {v('response') && <Chart {...common} title="Response" unit="dB" values={c.curves.responseDb} overlays={c.overlays.responseDb} yMin={-36} yMax={respTop} yStep={respTop > 24 ? 12 : 6} />}
+          {v('excursion') && <Chart {...common} title={`Cone excursion at ${show(design.powerW)} W`} unit="mm peak" values={c.curves.excursionMm} overlays={c.overlays.excursionMm} yMin={0} yMax={exc.max} yStep={exc.step} hLine={{ y: xmaxMm, label: 'Xmax' }} />}
+          {v('impedance') && <Chart {...common} title="Impedance" unit="Ω" values={c.curves.impedanceOhm} overlays={c.overlays.impedanceOhm} yMin={0} yMax={imp.max} yStep={imp.step} />}
+          {v('phase') && <Chart {...common} title="Impedance phase" unit="°" values={c.curves.phaseDeg} overlays={c.overlays.phaseDeg} yMin={-90} yMax={90} yStep={30} />}
+          {v('groupdelay') && <Chart {...common} title="Group delay" unit="ms" values={c.curves.groupDelayMs} overlays={c.overlays.groupDelayMs} yMin={0} yMax={gd.max} yStep={gd.step} />}
+          {v('result') && (
           <Section title="Result" className="span-all">
             <dl className="sheet cols">
               {[...c.readouts, ...c.extras].map((r) => (
@@ -624,10 +636,11 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
               </Notes>
             )}
           </Section>
+          )}
           {design.type !== 'horn' && (
             <>
-              <ComparePanel design={design} wallM={wallM} onUse={onChange} />
-              <DriverFinder design={design} db={db} wallM={wallM} onUse={onChange} />
+              {v('compare') && <ComparePanel design={design} wallM={wallM} onUse={onChange} />}
+              {v('finder') && <DriverFinder design={design} db={db} wallM={wallM} onUse={onChange} />}
             </>
           )}
         </div>

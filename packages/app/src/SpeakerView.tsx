@@ -4,6 +4,7 @@
 // each driver slot, and the summed response with the baffle step.
 import * as P from '@soundsystemdesigner/physics';
 import { useMemo, useState } from 'react';
+import { shows } from './boxwizard';
 import { DriverPicker } from './drivers/DriverPicker';
 import { slotKinds } from './drivers/pick';
 import { type DriverDb, emptyDb } from './drivers/library';
@@ -44,8 +45,9 @@ const SLOT_BOXES = [
   { id: 'passive', label: 'Passive radiator' },
 ] as const;
 
-export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Project; onChange: (p: Project) => void; db?: DriverDb }) {
+export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { project: Project; onChange: (p: Project) => void; db?: DriverDb; wiz?: string }) {
   const loc = useLocalize();
+  const v = (part: string): boolean => shows('speaker', wiz, part);
   const [hover, setHover] = useState<number | null>(null);
   const [template, setTemplate] = useState(1);
   const sp = project.speaker;
@@ -65,6 +67,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
   return (
     <main>
       <div className="controls">
+        {v('speaker') && (
         <Section title="Speaker">
           <div className="field stacked">
             <label htmlFor="sp-template">Starting point</label>
@@ -179,12 +182,14 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
             Cut list and drawings
           </button>
         </Section>
+        )}
 
       </div>
 
       <div className="charts one">
         <div className="pair">
-        <ViewerDock project={project} focusBand={0} onChange={onChange} />
+        {v('viewer') && <ViewerDock project={project} focusBand={0} onChange={onChange} />}
+        {v('level') && (
         <Chart
           title="Speaker level"
           unit="dB SPL"
@@ -198,7 +203,9 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
           hover={hover}
           onHover={setHover}
         />
+        )}
         </div>
+        {v('readouts') && (
         <Section title="Readouts">
           <table>
             <tbody>
@@ -239,6 +246,8 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
           </ul>
           </Notes>
         </Section>
+        )}
+        {v('slots') && (
         <div className="bandcards">
           {arr.slots.map((spec, k) => {
             const s = sp.slots[k]!;
@@ -297,6 +306,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
             );
           })}
         </div>
+        )}
       </div>
     </main>
   );

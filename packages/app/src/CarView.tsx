@@ -4,6 +4,7 @@
 // and the in-car response with the limits.
 import * as P from '@soundsystemdesigner/physics';
 import { useMemo, useState } from 'react';
+import { shows } from './boxwizard';
 import { DriverPicker } from './drivers/DriverPicker';
 import { CAR_SUB_KINDS } from './drivers/pick';
 import { type DriverDb, emptyDb } from './drivers/library';
@@ -71,8 +72,9 @@ const CAR_CLASS_GROUPS = [
   { label: 'Other classes', classes: P.ALL_DRIVER_CLASSES.map((_, i) => i).filter((i) => i < FIRST_CAR_CLASS || i >= P.FIRST_SMALL_CLASS) },
 ];
 
-export function CarView({ project, onChange, db = emptyDb() }: { project: Project; onChange: (p: Project) => void; db?: DriverDb }) {
+export function CarView({ project, onChange, db = emptyDb(), wiz }: { project: Project; onChange: (p: Project) => void; db?: DriverDb; wiz?: string }) {
   const loc = useLocalize();
+  const vis = (part: string): boolean => shows('car', wiz, part);
   const [hover, setHover] = useState<number | null>(null);
   const [template, setTemplate] = useState(0);
   const c = project.car;
@@ -115,6 +117,7 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
   return (
     <main>
       <div className="controls">
+        {vis('install') && (
         <Section title="Install">
           <div className="field stacked">
             <label htmlFor="car-template">Starting point</label>
@@ -193,7 +196,9 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
           </div>
           <Field id="car-subsonic" slider range={CAR_RANGES.subsonicHz} value={c.subsonicHz} onChange={(x) => set({ subsonicHz: x })} />
         </Section>
+        )}
 
+        {vis('sub') && (
         <Section title="Subwoofer">
           <p className="hint">{`${c.count > 1 ? `${c.count} x ` : ''}${driverName}`}</p>
           <DriverPicker id="car-class" design={d} db={db} onChange={setDesign} groups={CAR_CLASS_GROUPS} kinds={CAR_SUB_KINDS} />
@@ -235,7 +240,9 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
           <LayoutControls layout={d.layout} count={isBandpass ? 1 : c.count} onChange={(layout) => setDesign({ layout })} idp="car" />
           <IsoControls design={d} onChange={setDesign} idp="car" />
         </Section>
+        )}
 
+        {vis('enclosure') && (
         <Section title="Enclosure">
           <Choice id="car-shape" label="Shape" value={c.shape} options={[{ id: 'box', label: 'Rectangular box' }, { id: 'wedge', label: 'Wedge' }]} onPick={(shape) => set({ shape })} />
           {c.shape === 'wedge' && <Field id="car-taper" slider range={CAR_RANGES.taper} value={c.taper} onChange={(x) => set({ taper: x })} />}
@@ -288,13 +295,14 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
             Cut list and drawings
           </button>
         </Section>
+        )}
 
       </div>
 
       <div className="charts one">
         <div className="pair">
-        <ViewerDock project={project} focusBand={0} onChange={onChange} />
-        {fr.enabled ? (
+        {vis('viewer') && <ViewerDock project={project} focusBand={0} onChange={onChange} />}
+        {vis('level') && (fr.enabled ? (
           <Chart
             title="In-car level, sub and fronts"
             unit="dB SPL"
@@ -326,8 +334,9 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
           hover={hover}
           onHover={setHover}
         />
-        )}
+        ))}
         </div>
+        {vis('loud') && (
         <Section title="How loud it goes">
           <table>
             <tbody>
@@ -416,7 +425,9 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
           </ul>
           </Notes>
         </Section>
+        )}
         <div className="bandcards">
+          {vis('supply') && (
           <Section title="12 V supply">
             <Choice id="car-amp-class" label="Amplifier class" value={c.ampClass} options={[{ id: 'd', label: 'Class D' }, { id: 'ab', label: 'Class AB' }]} onPick={(ampClass) => set({ ampClass })} />
             <p className="hint">Efficiency {AMP_EFFICIENCY[c.ampClass]} (a rule of thumb: class D about 0.85, class AB about 0.6).</p>
@@ -446,7 +457,9 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
             <Field id="car-other" range={CAR_RANGES.otherLoadsA} value={c.otherLoadsA} onChange={(x) => set({ otherLoadsA: x })} />
             <p className="hint">The cable is the power run from the battery; the ground return is taken as the same gauge and length.</p>
           </Section>
+          )}
 
+          {vis('front') && (
           <Section title="Front speakers">
             <div className="checks">
               <label>
@@ -499,6 +512,7 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
               </>
             )}
           </Section>
+          )}
         </div>
       </div>
     </main>

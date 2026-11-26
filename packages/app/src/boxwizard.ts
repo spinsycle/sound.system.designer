@@ -1,0 +1,111 @@
+// Copyright (C) 2026 Spinsycle
+// SPDX-License-Identifier: AGPL-3.0-only
+// The Box wizard's steps (1.36): which parts of the box, home speaker or car page each step shows, what may stop Next, and how a
+// draft is started and finished. The pages themselves draw the parts; a page given no step shows everything, as before.
+import { type Project, DEFAULT_PROJECT, bandName, sanitizeProject } from './system';
+import { type ItemType, type SavedItem, applyItem, makeItem } from './saved';
+
+export type BoxWizKind = 'box' | 'speaker' | 'car';
+export interface WizStep {
+  id: string;
+  label: string;
+  /** One line shown above the step: what to do here. */
+  hint: string;
+}
+
+export const WIZ_KINDS: readonly { id: BoxWizKind; label: string }[] = [
+  { id: 'box', label: 'A PA box (one band of a PA system)' },
+  { id: 'speaker', label: 'A home speaker' },
+  { id: 'car', label: 'A car subwoofer box' },
+];
+
+const START: WizStep = { id: 'start', label: 'What', hint: 'What to build, and whether to start from what is on that page now or from a fresh default.' };
+const FINISH: WizStep = { id: 'finish', label: 'Finish', hint: 'Name it, then save it to the library, use it in the design now, or both.' };
+
+export const BOX_STEPS: Record<BoxWizKind, readonly WizStep[]> = {
+  box: [
+    START,
+    { id: 'driver', label: 'Driver', hint: 'Pick the driver. The list shows drivers that suit this band; Show all drivers lifts that.' },
+    { id: 'type', label: 'Box type', hint: 'Choose the kind of box. Compare box types draws this driver in the others; Use this makes one the design.' },
+    { id: 'tune', label: 'Size and tuning', hint: 'Set the volume and tuning, or let the Cookbook set them for an alignment. Watch the response and excursion.' },
+    { id: 'build', label: 'Shape and build', hint: 'Driver layout, box shape, bracing and ports. The 3D view shows the cabinet.' },
+    { id: 'check', label: 'Check', hint: 'The results and warnings. Go Back to fix anything shown in red.' },
+    FINISH,
+  ],
+  speaker: [
+    START,
+    { id: 'box', label: 'Cabinet', hint: 'Arrangement (how many ways and drivers), crossover, baffle size, shape, port position, layout and build.' },
+    { id: 'drivers', label: 'Drivers', hint: 'Pick a driver for each slot of the arrangement, its box type and air, its level trim.' },
+    { id: 'check', label: 'Check', hint: 'The level, readouts and warnings. Go Back to fix anything shown in red.' },
+    FINISH,
+  ],
+  car: [
+    START,
+    { id: 'install', label: 'Install', hint: 'Vehicle, starting point and amplifier; the front speakers if you have them.' },
+    { id: 'driver', label: 'Subwoofer', hint: 'Pick the subwoofer, how many and how they are laid out.' },
+    { id: 'enclosure', label: 'Enclosure', hint: 'Box type, air and tuning, and the space the vehicle gives it.' },
+    { id: 'check', label: 'Check', hint: 'How loud it goes, the 12 V supply and the in-car level.' },
+    FINISH,
+  ],
+};
+
+/** The parts of a page each step shows. A part not listed for the step is hidden; no step shows every part. */
+const PARTS: Record<string, readonly string[]> = {
+  // PA box page
+  'box/driver': ['driver', 'response'],
+  'box/type': ['boxtype', 'compare', 'response'],
+  'box/tune': ['boxfields', 'cookbook', 'designers', 'pr', 'tl', 'horn', 'profile', 'response', 'excursion', 'impedance'],
+  'box/build': ['layout', 'cabinet', 'panels', 'viewer'],
+  'box/check': ['result', 'response', 'excursion', 'impedance', 'phase', 'groupdelay', 'viewer', 'profile'],
+  // home speaker page
+  'speaker/drivers': ['slots', 'level'],
+  'speaker/box': ['speaker', 'viewer', 'level'],
+  'speaker/check': ['readouts', 'level', 'viewer'],
+  // car page
+  'car/install': ['install', 'front'],
+  'car/driver': ['sub', 'level'],
+  'car/enclosure': ['enclosure', 'viewer', 'level'],
+  'car/check': ['loud', 'supply', 'level', 'viewer'],
+};
+
+/** Whether a page part shows in a wizard step; true outside the wizard. */
+export const shows = (kind: BoxWizKind, step: string | undefined, part: string): boolean => !step || (PARTS[`${kind}/${step}`] ?? []).includes(part);
+
+export interface BoxDraft {
+  kind: BoxWizKind;
+  /** The PA band the box is for (index into the project's bands). */
+  band: number;
+  name: string;
+  /** The working copy the steps edit: the current project, so the box sees its band's role, wall thickness and amp. */
+  project: Project;
+}
+
+/** A draft from the current design. A fresh draft resets only what is being built to the app's default. */
+export function startDraft(p: Project, kind: BoxWizKind, band: number, fresh: boolean): BoxDraft {
+  const k = Math.max(0, Math.min(band, p.nBands - 1));
+  const d = DEFAULT_PROJECT;
+  const base = fresh
+    ? kind === 'box'
+      ? { ...p, bands: p.bands.map((b, i) => (i === k ? { ...b, design: d.bands[0]!.design, build: d.bands[0]!.build, perBox: 1 } : b)) }
+      : kind === 'speaker'
+        ? { ...p, speaker: d.speaker }
+        : { ...p, car: d.car }
+    : p;
+  const project = sanitizeProject({ ...base, kind: kind === 'box' ? 'system' : kind, view: kind === 'box' ? 'box' : 'system', selected: k });
+  return { kind, band: k, name: kind === 'box' ? `${bandName(p.nBands, k)} box` : kind === 'speaker' ? 'Home speaker' : 'Car sub', project };
+}
+
+/** Why Next is not allowed on this step, or '' when it is. */
+export function blocker(draft: BoxDraft, step: string): string {
+  if (step === 'finish' && !draft.name.trim()) return 'Give it a name first.';
+  if (step === 'start' && draft.kind === 'box' && draft.project.nBands < 1) return 'The PA system has no bands.';
+  return '';
+}
+
+const ITEM_OF: Record<BoxWizKind, ItemType> = { box: 'box', speaker: 'speaker', car: 'car' };
+
+/** The finished draft as a library item. */
+export const draftItem = (draft: BoxDraft, now: string, mint?: () => string): SavedItem => makeItem({ ...draft.project, selected: draft.band }, ITEM_OF[draft.kind], draft.name.trim(), now, mint);
+
+/** The current project with the finished draft copied in (a box into its band, a speaker or car sub onto its page). */
+export const applyDraft = (p: Project, draft: BoxDraft, now: string): Project => applyItem(p, draftItem(draft, now), draft.band);

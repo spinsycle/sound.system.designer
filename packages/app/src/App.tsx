@@ -30,6 +30,7 @@ import { UnitsContext } from './ui';
 import { UNIT_SYSTEMS, type UnitSystem, lengthUnitOf, loadUnitSystem, saveUnitSystem, swapShopDefaults } from './units';
 import { BandBuildControls } from './BandBuild';
 import { LibraryView, SavedBar } from './LibraryView';
+import { BoxWizard } from './Wizard';
 import { type SavedItem, loadLibrary, saveLibrary } from './saved';
 
 const PROJECT_KEY = 'soundsystemdesigner.project.v2';
@@ -70,7 +71,7 @@ export function App() {
   /** The last thing Save or Open project did, in plain words. */
   const [fileMsg, setFileMsg] = useState('');
   /** A page that replaces the design while it is open: Drivers, Driver Probe, the price list or the invoice. */
-  const [page, setPage] = useState<'drivers' | 'probe' | 'prices' | 'invoice' | 'library' | null>(null);
+  const [page, setPage] = useState<'drivers' | 'probe' | 'prices' | 'invoice' | 'library' | 'boxwiz' | null>(null);
   const toggle = (which: NonNullable<typeof page>): void => setPage((now) => (now === which ? null : which));
   /** The price list, shared by every project (1.21). */
   const [catalog, setCatalog] = useState<Catalog>(() => loadCatalog());
@@ -200,6 +201,9 @@ export function App() {
           <button type="button" onClick={openProject}>
             Open project
           </button>
+          <button type="button" aria-pressed={page === 'boxwiz'} onClick={() => toggle('boxwiz')}>
+            Box wizard
+          </button>
           <button type="button" aria-pressed={page === 'library'} onClick={() => toggle('library')}>
             Library
           </button>
@@ -223,7 +227,9 @@ export function App() {
         </div>
       </header>
 
-      {page === 'library' ? (
+      {page === 'boxwiz' ? (
+        <BoxWizard project={project} db={db} items={saved} onItems={changeSaved} onLoad={loadSaved} onClose={() => setPage(null)} />
+      ) : page === 'library' ? (
         <LibraryView items={saved} onItems={changeSaved} project={project} onLoad={loadSaved} onClose={() => setPage(null)} />
       ) : page === 'prices' ? (
         <PriceListView catalog={catalog} onCatalog={changeCatalog} project={project} onClose={() => setPage(null)} />

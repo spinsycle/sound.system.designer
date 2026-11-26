@@ -1312,3 +1312,19 @@ section > details:not(.notes-fold):not([open]) > summary h2 {
 .brief-side .field:has(> input[type='text']) {
   grid-template-columns: auto minmax(220px, 1fr);
 }
+
+/* 1.36: wizards. The steps in a row, the current one marked, done ones clickable. */
+.wizard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.wizard-steps li { opacity: 0.6; }
+.wizard-steps li.done { opacity: 0.85; }
+.wizard-steps li.on { opacity: 1; font-weight: 600; text-decoration: underline; }
+.wizard-nav { margin-top: 12px; }
+.wizard-start fieldset { border: 0; padding: 0; margin: 0 0 10px; }
+.wizard-start label.block { display: block; margin: 4px 0; }
