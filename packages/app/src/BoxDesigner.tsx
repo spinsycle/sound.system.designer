@@ -9,7 +9,7 @@ import { DriverFinder } from './DriverFinder';
 import { DriverPicker } from './drivers/DriverPicker';
 import { type DriverDb, emptyDb } from './drivers/library';
 import { foldSvg } from './export';
-import { LayoutControls, PortControls } from './LayoutControls';
+import { IsoControls, LayoutControls, PortControls } from './LayoutControls';
 import {
   BOX_KINDS,
   BOX_RANGES,
@@ -46,6 +46,7 @@ import {
   sanitize,
   tlSettingsFor,
   tqwtSettingsFor,
+  singleDriverOf,
 } from './model';
 import { Choice, Section, Notes } from './ui';
 
@@ -116,7 +117,9 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
   const flare = design.horn.flare;
   const d = c.driver;
   // the driver in datasheet units, in the Custom fields' order
-  const sheet: P.CustomDriverFields = { fsHz: d.fs, qts: c.derived.qts, qms: d.qms, vasL: d.vasM3 * 1000, sdCm2: d.sd * 1e4, reOhm: d.re, xmaxMm: d.xmax * 1000, powerW: d.pe };
+  // (one driver's datasheet, also with Isobaric on: the pair is shown in the readouts)
+  const one = singleDriverOf(design);
+  const sheet: P.CustomDriverFields = { fsHz: one.fs, qts: c.derived.qts, qms: one.qms, vasL: one.vasM3 * 1000, sdCm2: one.sd * 1e4, reOhm: one.re, xmaxMm: one.xmax * 1000, powerW: one.pe };
   // a rear-loaded horn (scoop) has no sealed rear chamber: the chamber behind the cone is the one that feeds the throat
   const isRear = isHorn && design.horn.loading === 'rear';
   const customKeys = Object.keys(CUSTOM_RANGES) as (keyof P.CustomDriverFields)[];
@@ -480,6 +483,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                 </div>
               )}
               <LayoutControls layout={design.layout} count={design.type === 'sealed' || design.type === 'ported' ? perBox : 1} onChange={(layout) => set({ layout })} idp="box" />
+              <IsoControls design={design} onChange={set} idp="box" />
             </Section>
           )}
 

@@ -3,9 +3,10 @@
 // The 3D preview's geometry as plain data (metres; x right, y up, z towards the viewer, baffles face +z), so the scene
 // code only draws it and the tests can check it against the cut list.
 import type { BuildView, Cabinet, HolePos } from './buildlist';
-import { type Mount, MOTOR_CLEAR_M } from './mount';
+import { type Mount, MOTOR_CLEAR_M, designMount } from './mount';
+import { isIso } from './model';
 import { type Units, formatLength } from './units';
-import { frontPortCount, holePositions, outerHoles, wedgePortRoom } from './buildlist';
+import { ISO_TUNNEL_GAP, frontPortCount, holePositions, outerHoles, wedgePortRoom } from './buildlist';
 import * as P from '@soundsystemdesigner/physics';
 import { BRACE_BAR } from '@soundsystemdesigner/physics';
 import type { Project } from './system';
@@ -681,8 +682,51 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
     });
     x += GAP;
   });
+  isoTwins(p, out, t);
   out.extent = [Math.max(x - GAP, 0), maxY, maxZ - minZ];
   return out;
+}
+
+/**
+ * Isobaric pairs in 3D (1.32): each driver of a PA band or car sub with Isobaric on gets its twin. Clamshell: on the same flange, facing
+ * it, its motor out. Magnet to magnet: motor against motor, facing the other way. Tunnel: one board behind, facing the same way, inside a
+ * square tunnel as the cut list cuts it (drawn when the driver fires along an axis; a wedge's tilted driver gets the twin only).
+ * ponytail: the home speaker page's pairs are simulated and counted but not drawn; add them when a speaker slot needs it.
+ */
+function isoTwins(p: Project, out: Layout3, t: number): void {
+  for (const dr of out.drivers.slice()) {
+    const des = p.kind === 'car' ? (dr.band === 0 ? p.car.design : undefined) : p.kind === 'system' ? p.bands[dr.band]?.design : undefined;
+    if (!dr.mount || !des || !isIso(des) || Math.abs(dr.radius - designMount(des).cutoutM / 2) > 1e-9) continue;
+    const m = dr.mount;
+    const at = (s: number): [number, number, number] => [dr.flange[0] + dr.dir[0] * s, dr.flange[1] + dr.dir[1] * s, dr.flange[2] + dr.dir[2] * s];
+    const back: [number, number, number] = [-dr.dir[0], -dr.dir[1], -dr.dir[2]];
+    if (des.iso.mount === 'clamshell') out.drivers.push({ ...dr, dir: back });
+    else if (des.iso.mount === 'magnets') out.drivers.push({ ...dr, flange: at(2 * m.depthM), dir: back });
+    else {
+      const len = m.depthM + ISO_TUNNEL_GAP;
+      out.drivers.push({ ...dr, flange: at(t + len) });
+      const k = [0, 1, 2].find((i) => Math.abs(Math.abs(dr.dir[i]!) - 1) < 1e-9);
+      if (k === undefined || k === 0) continue;
+      // the tunnel: across it the scene's x and the other of y / z; along it the driver's axis k
+      const a = m.outsideM;
+      const o = k === 2 ? 1 : 2;
+      const box = (size: [number, number, number], s: number, dx: number, dO: number, holes?: Hole3[]): void => {
+        const c = at(s);
+        c[0] += dx;
+        c[o] += dO;
+        const sz: [number, number, number] = [size[0], 0, 0];
+        sz[o] = size[1];
+        sz[k] = size[2];
+        out.boxes.push({ band: dr.band, kind: 'divider', size: sz, center: c, origin: c, ...(holes ? { holes, holeAxis: k === 2 ? 'z' : 'y' } : {}) });
+      };
+      const mid = t + len / 2;
+      box([a + 2 * t, t, len], mid, 0, a / 2 + t / 2);
+      box([a + 2 * t, t, len], mid, 0, -a / 2 - t / 2);
+      box([t, a, len], mid, a / 2 + t / 2, 0);
+      box([t, a, len], mid, -a / 2 - t / 2, 0);
+      box([a + 2 * t, a + 2 * t, t], t + len + t / 2, 0, 0, [{ u: 0, v: 0, radius: m.cutoutM / 2 }]);
+    }
+  }
 }
 
 // ---- clearance: does a driver's body reach into a wall, a brace, a divider, a port or another driver? ----

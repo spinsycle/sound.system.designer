@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { DriverPicker } from './drivers/DriverPicker';
 import { type DriverDb, emptyDb } from './drivers/library';
 import { Field, FillControl } from './BoxDesigner';
-import { DoubleBaffleControls, LayoutControls, PortControls } from './LayoutControls';
+import { DoubleBaffleControls, IsoControls, LayoutControls, PortControls } from './LayoutControls';
 import { BRACES, BUILD_RANGES } from './build';
 import { computeBuild } from './buildlist';
 import {
@@ -231,6 +231,7 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
  </Notes>}
           <h3>Driver layout</h3>
           <LayoutControls layout={d.layout} count={isBandpass ? 1 : c.count} onChange={(layout) => setDesign({ layout })} idp="car" />
+          <IsoControls design={d} onChange={setDesign} idp="car" />
         </Section>
 
         <Section title="Enclosure">

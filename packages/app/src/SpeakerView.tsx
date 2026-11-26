@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { DriverPicker } from './drivers/DriverPicker';
 import { type DriverDb, emptyDb } from './drivers/library';
 import { Field, FillControl } from './BoxDesigner';
-import { DoubleBaffleControls, LayoutControls, PortControls } from './LayoutControls';
+import { DoubleBaffleControls, IsoControls, LayoutControls, PortControls } from './LayoutControls';
 import { BOX_SHAPES, BRACES, DEFAULT_TAPER, TAPER_RANGE } from './build';
 import { Chart } from './Chart';
 import { ShapeControls } from './ShapeControls';
@@ -275,6 +275,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
                     {d.type === 'ported' && <Field id={`sp-tune-${k}`} slider range={BOX_RANGES.tuneHz} value={d.tuneHz} onChange={(v) => setDesign(k, { tuneHz: v })} />}
                     {d.type === 'ported' && <PortControls design={d} onChange={(patch) => setDesign(k, patch)} idp={`sp-${k}`} />}
                     <FillControl design={d} onChange={(patch) => setDesign(k, patch)} idp={`sp-fill-${k}`} />
+                    {spec.role !== 'tweeter' && <IsoControls design={d} onChange={(patch) => setDesign(k, patch)} idp={`sp-${k}`} />}
                     {d.type === 'passive' && <Field id={`sp-tune-${k}`} slider range={{ ...BOX_RANGES.tuneHz, label: 'Box tuning fB' }} value={d.tuneHz} onChange={(v) => setDesign(k, { tuneHz: v })} />}
                     {d.type === 'passive' &&
                       (['sdpCm2', 'vapL', 'massG', 'xmaxMm'] as (keyof PassiveDesign)[]).map((f) => <Field key={f} id={`sp-pr-${k}-${f}`} range={PR_RANGES[f]} value={d.pr[f]} onChange={(v) => setDesign(k, { pr: { ...d.pr, [f]: v } })} />)}

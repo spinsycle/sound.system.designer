@@ -863,6 +863,27 @@ describe('shared vectors', () => {
     }
   });
 
+  it('isobaric pair (v0.26)', () => {
+    for (const id of ['iso_series', 'iso_parallel']) {
+      const v = vec(id).inputs;
+      const one: P.DriverSpec = { name: 'ref', fs: v.fs!, qes: v.qes!, qms: v.qms!, vasM3: v.vas_m3!, sd: v.sd_m2!, re: v.re!, xmax: 0.01, pe: v.pe! };
+      const pair = P.isobaricDriver(one, v.series === 1);
+      const dp = P.deriveDriver(pair);
+      expectVec(id, 'vas_m3', pair.vasM3);
+      expectVec(id, 're', pair.re);
+      expectVec(id, 'pe', pair.pe);
+      for (const k of ['qts', 'cms', 'mms', 'bl'] as const) expectVec(id, k, dp[k]);
+      expectVec(id, 'spl_2v83_db', P.splDb(P.referencePressure(pair, 2.83)));
+    }
+    const h = vec('iso_sealed_half_box').inputs;
+    const ph = P.sealedParams(h.fs!, h.qts!, h.vas!, h.vb!);
+    for (const k of ['alpha', 'fc', 'qtc'] as const) expectVec('iso_sealed_half_box', k, ph[k]);
+    const sm = vec('iso_sealed_same_box').inputs;
+    const ps = P.sealedParams(sm.fs!, sm.qts!, sm.vas!, sm.vb!);
+    expectVec('iso_sealed_same_box', 'fc', ps.fc);
+    expectVec('iso_sealed_same_box', 'qtc', ps.qtc);
+  });
+
   afterAll(() => {
     const missing = file.vectors.flatMap((v) => Object.keys(v.outputs).map((k) => `${v.id}.${k}`)).filter((k) => !asserted.has(k));
     expect(missing, 'vector outputs never asserted').toEqual([]);

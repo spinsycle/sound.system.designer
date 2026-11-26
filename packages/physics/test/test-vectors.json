@@ -8290,6 +8290,95 @@
       "tol": {
         "rel": 1e-09
       }
+    },
+    {
+      "id": "iso_series",
+      "desc": "Isobaric pair of the reference driver, coils in series: the compound driver, and its passband level at 1 m for 2.83 V",
+      "inputs": {
+        "fs": 30.0,
+        "qes": 0.4,
+        "qms": 8.839706353667895,
+        "vas_m3": 0.2,
+        "sd_m2": 0.085,
+        "re": 5.0,
+        "pe": 100.0,
+        "series": 1
+      },
+      "outputs": {
+        "vas_m3": 0.1,
+        "re": 10.0,
+        "pe": 200.0,
+        "qts": 0.3826834323650898,
+        "cms": 9.969925227041332e-05,
+        "mms": 0.282296733356093,
+        "bl": 36.47316843195622,
+        "spl_2v83_db": 89.30290288130342
+      },
+      "tol": {
+        "rel": 1e-09
+      }
+    },
+    {
+      "id": "iso_parallel",
+      "desc": "Isobaric pair of the reference driver, coils in parallel: the compound driver, and its passband level at 1 m for 2.83 V",
+      "inputs": {
+        "fs": 30.0,
+        "qes": 0.4,
+        "qms": 8.839706353667895,
+        "vas_m3": 0.2,
+        "sd_m2": 0.085,
+        "re": 5.0,
+        "pe": 100.0,
+        "series": 0
+      },
+      "outputs": {
+        "vas_m3": 0.1,
+        "re": 2.5,
+        "pe": 200.0,
+        "qts": 0.3826834323650898,
+        "cms": 9.969925227041332e-05,
+        "mms": 0.282296733356093,
+        "bl": 18.23658421597811,
+        "spl_2v83_db": 95.32350279458305
+      },
+      "tol": {
+        "rel": 1e-09
+      }
+    },
+    {
+      "id": "iso_sealed_half_box",
+      "desc": "Isobaric pair of the reference driver in 50 L sealed: the single driver's alignment in 100 L",
+      "inputs": {
+        "fs": 30.0,
+        "qts": 0.3826834323650898,
+        "vas": 100.0,
+        "vb": 50.0
+      },
+      "outputs": {
+        "alpha": 2.0,
+        "fc": 51.96152422706631,
+        "qtc": 0.6628271480711836
+      },
+      "tol": {
+        "rel": 1e-09
+      }
+    },
+    {
+      "id": "iso_sealed_same_box",
+      "desc": "Isobaric pair of the reference driver in the single driver's 100 L: a lower fc and Qtc",
+      "inputs": {
+        "fs": 30.0,
+        "qts": 0.3826834323650898,
+        "vas": 100.0,
+        "vb": 100.0
+      },
+      "outputs": {
+        "fc": 42.42640687119285,
+        "qtc": 0.541196100146197
+      },
+      "tol": {
+        "rel": 1e-09
+      }
     }
   ]
 }

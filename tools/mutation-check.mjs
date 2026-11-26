@@ -2326,6 +2326,27 @@ const mutations = [
   [app('model.ts'), "const f3 = P.ventedF3(driver.fs, derived.qts, driver.vasM3 / vf.vb, vf.fb, vf.ql);", "const f3 = P.ventedF3(driver.fs, derived.qts, driver.vasM3 / vb, d.tuneHz, vf.ql);"],
   [app('model.ts'), "if (fillOf(d) > 0) readouts.push({ label: 'Tuning with the fill'", "if (false) readouts.push({ label: 'Tuning with the fill'"],
   [app('model.ts'), "if (d.fillOn && d.fillPct > 0 && fillOf(d) === 0 && d.type !== 'horn') notes.push(", "if (false) notes.push("],
+  // 1.32: isobaric pairs
+  [src('drivers.ts'), "const k = series ? 2 : 0.5;", "const k = series ? 2 : 1;"],
+  [src('drivers.ts'), "return { ...d, vasM3: d.vasM3 / 2,", "return { ...d, vasM3: d.vasM3,"],
+  [src('drivers.ts'), "re: d.re * k, pe: d.pe * 2,", "re: d.re * k, pe: d.pe,"],
+  [app('model.ts'), "export const isIso = (d: Design): boolean => d.iso.on && isoAllowed(d.type);", "export const isIso = (d: Design): boolean => d.iso.on;"],
+  [app('model.ts'), "(isIso(d) ? P.isobaricDriver(singleDriverOf(d), d.iso.series) : singleDriverOf(d));", "(isIso(d) ? P.isobaricDriver(singleDriverOf(d), false) : singleDriverOf(d));"],
+  [app('model.ts'), "return { on: o.on === true,", "return { on: o.on !== false,"],
+  [app('model.ts'), "series: o.series === true };", "series: o.series !== false };"],
+  [app('model.ts'), "notes.push(d.iso.mount === 'tunnel' ?", "notes.push(d.iso.mount !== 'tunnel' ?"],
+  [app('model.ts'), "} else if (d.iso.on) notes.push('Isobaric pairs are for", "} else if (false) notes.push('Isobaric pairs are for"],
+  [bl, "export const driversPer = (d: Design): number => (isIso(d) ? 2 : 1);", "export const driversPer = (d: Design): number => 1;"],
+  [bl, "if (d.iso.mount !== 'tunnel') return { disp: pairs * P.driverDisplacementMount(driverOf(d).sd, false), parts: [] };", "if (d.iso.mount !== 'tunnel') return { disp: 0, parts: [] };"],
+  [bl, "disp: pairs * (a + 2 * t) ** 2 * (len + t),", "disp: pairs * a ** 2 * len,"],
+  [bl, "  const len = m.depthM + ISO_TUNNEL_GAP;", "  const len = m.depthM;"],
+  [bl, "{ part: 'Isobaric tunnel: sides', l: len, w: a, qty: 2 * pairs,", "{ part: 'Isobaric tunnel: sides', l: len, w: a, qty: pairs,"],
+  [bl, "const iso = isoBuild(d, c.count, designMount(d), t);", "const iso = isoBuild(d, 0, designMount(d), t);"],
+  [bl, "qty: c.count * driversPer(d), ...driverPrice(d) }, ...(prDriver", "qty: c.count, ...driverPrice(d) }, ...(prDriver"],
+  [ly, "if (des.iso.mount === 'clamshell') out.drivers.push({ ...dr, dir: back });", "if (des.iso.mount === 'clamshell') out.drivers.push({ ...dr });"],
+  [ly, "out.drivers.push({ ...dr, flange: at(2 * m.depthM), dir: back });", "out.drivers.push({ ...dr, flange: at(m.depthM), dir: back });"],
+  [ly, "out.drivers.push({ ...dr, flange: at(t + len) });", "out.drivers.push({ ...dr, flange: at(len) });"],
+  [ly, "box([a + 2 * t, a + 2 * t, t], t + len + t / 2, 0, 0, [{ u: 0, v: 0, radius: m.cutoutM / 2 }]);", "box([a + 2 * t, a + 2 * t, t], t + len + t / 2, 0, 0);"],
 ];
 
 // `check` is the gate without the production build, which no mutation here can affect

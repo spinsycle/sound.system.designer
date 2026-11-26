@@ -192,6 +192,26 @@ export type MountKind = 'in' | 'out';
  * How the drivers of one cabinet sit (spec v0.13). The count of drivers comes from elsewhere (the band, the slot, the
  * car sub); this says how they are placed. With push-pull the count is split over two facing walls, wired in opposite polarity.
  */
+/**
+ * How an isobaric pair is mounted (1.32). 'clamshell': cone to cone in one baffle hole, the outer motor outside the box. 'tunnel': one
+ * behind the other, the rear one on a small sealed tunnel behind the baffle. 'magnets': back to back, motor to motor, inside the box.
+ */
+export type IsoMount = 'clamshell' | 'tunnel' | 'magnets';
+export const ISO_MOUNTS: readonly { id: IsoMount; label: string }[] = [
+  { id: 'clamshell', label: 'Clamshell (cone to cone)' },
+  { id: 'tunnel', label: 'Tunnel (one behind the other)' },
+  { id: 'magnets', label: 'Magnet to magnet (back to back)' },
+];
+export interface IsoDesign {
+  on: boolean;
+  mount: IsoMount;
+  /** The pair's two coils in series (twice the resistance, 6 dB down at the same voltage) or in parallel (half the resistance). */
+  series: boolean;
+}
+export const DEFAULT_ISO: IsoDesign = { on: false, mount: 'clamshell', series: false };
+/** The box types an isobaric pair is offered for: the direct-radiator boxes (a horn, line or TQWT is tuned to one cone). */
+export const isoAllowed = (t: BoxKind): boolean => t === 'sealed' || t === 'ported' || t === 'passive' || t === 'bandpass' || t === 'bandpass6' || t === 'bandpass8';
+
 export interface DriverLayout {
   /** Columns on the baffle; rows follow from the count. 0 is automatic: a row for a car box, a stack for a speaker, the plain layout for a PA box. */
   cols: number;
@@ -239,6 +259,8 @@ export interface Design {
    */
   portAuto: boolean;
   layout: DriverLayout;
+  /** Isobaric pair (1.32): every driver of the design is two identical drivers working as one. */
+  iso: IsoDesign;
   /** Box leakage Q of a ported, band-pass or passive-radiator box (Cookbook: design at 7). 0 is lossless, the plugin's model. */
   qL: number;
   /** Poly (fibre) fill of a sealed or ported box, percent of full fill (Small and Margolis, Cookbook p. 41), used while `fillOn`. */
@@ -356,6 +378,7 @@ export const DEFAULT_DESIGN: Design = {
   portOnWall: false,
   portAuto: true,
   layout: DEFAULT_LAYOUT,
+  iso: DEFAULT_ISO,
   qL: 7,
   fillPct: 0,
   fillOn: false,
@@ -434,6 +457,7 @@ export function sanitize(input: unknown): Design {
     // a stored design made before 1.20 keeps the port it was given; a new one (from the defaults) sizes its port for air speed
     portAuto: i.portAuto === true,
     layout: sanitizeLayout(i.layout),
+    iso: sanitizeIso(i.iso),
     horn,
   };
   for (const k of Object.keys(BOX_RANGES) as BoxField[]) out[k] = num(i[k], BOX_RANGES[k], d[k]);
@@ -467,6 +491,11 @@ export function sanitize(input: unknown): Design {
 }
 
 /** Any stored or typed value to a valid layout; a missing one is the default (one column, motor in, front). */
+export function sanitizeIso(input: unknown): IsoDesign {
+  const o = obj(input);
+  return { on: o.on === true, mount: ISO_MOUNTS.some((m) => m.id === o.mount) ? (o.mount as IsoMount) : DEFAULT_ISO.mount, series: o.series === true };
+}
+
 export function sanitizeLayout(input: unknown): DriverLayout {
   const l = obj(input);
   const d = DEFAULT_LAYOUT;
@@ -526,8 +555,18 @@ export const portLabel = (d: Design): string => (d.portShape === 'rect' ? `${fmt
 /** A stored class number made valid: below 0 is the first class, past the list is Custom. */
 const classOf = (n: number): number => (n < 0 ? 0 : n < P.ALL_DRIVER_CLASSES.length ? n : CUSTOM_CLASS);
 
-export const driverOf = (d: Design): P.DriverSpec =>
+/** One driver of the design, as chosen: its own datasheet, never the isobaric pair. */
+export const singleDriverOf = (d: Design): P.DriverSpec =>
   d.driverClass < P.ALL_DRIVER_CLASSES.length ? P.ALL_DRIVER_CLASSES[d.driverClass]! : d.libDriver ? snapshotSpec(d.libDriver) : P.customDriver(d.custom);
+
+/** Whether the design's drivers are isobaric pairs (1.32): switched on, on a box type that takes them. */
+export const isIso = (d: Design): boolean => d.iso.on && isoAllowed(d.type);
+
+/**
+ * The driver every response, level, excursion and box size uses: one driver, or with Isobaric on the pair as one compound driver
+ * (spec v0.26). The cut list counts two drivers for each.
+ */
+export const driverOf = (d: Design): P.DriverSpec => (isIso(d) ? P.isobaricDriver(singleDriverOf(d), d.iso.series) : singleDriverOf(d));
 
 /**
  * The flare a horn design describes, with the limits geometry imposes: the mouth is larger than the throat, and a
@@ -1227,5 +1266,9 @@ export function compute(input: Design, wallM = DEFAULT_WALL_M, portPowerW = inpu
   if (d.driverClass === CUSTOM_CLASS && !d.libDriver && d.custom.qms < d.custom.qts * 1.05)
     warnings.push(`Qms must be above Qts: it is treated as ${(d.custom.qts * 1.05).toFixed(2)} so Qes stays positive.`);
 
+  if (isIso(d)) {
+    readouts.push({ label: 'Isobaric pair, as one driver', value: `Vas ${fmt(driver.vasM3 * 1000)} L, Re ${fmt(driver.re)} ohm, ${fmt(driver.pe, 0)} W (coils in ${d.iso.series ? 'series' : 'parallel'})` });
+    notes.push(d.iso.mount === 'tunnel' ? 'Isobaric tunnel: both drivers face the same way and are wired in the same polarity; the tunnel between them is sealed.' : `Isobaric ${d.iso.mount === 'clamshell' ? 'clamshell' : 'magnet to magnet'}: the two drivers face opposite ways, so wire one of them in reverse polarity or the cones cancel.`);
+  } else if (d.iso.on) notes.push('Isobaric pairs are for sealed, ported, passive-radiator and band-pass boxes: this box is simulated with one driver.');
   return { driver, derived, freqs, curves, overlays, readouts, extras, warnings, notes, markers: markers.filter((m) => m.f >= freqs[0]! && m.f <= freqs[freqs.length - 1]!), horn };
 }

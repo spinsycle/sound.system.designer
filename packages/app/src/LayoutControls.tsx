@@ -4,7 +4,7 @@
 // Shared by the PA box page, the home speaker page and the car page: each passes the Design (or layout) it edits.
 import { Field } from './BoxDesigner';
 import * as P from '@soundsystemdesigner/physics';
-import { BOX_RANGES, type Design, type DriverLayout, LAYOUT_RANGES, sanitizeLayout } from './model';
+import { BOX_RANGES, type Design, type DriverLayout, ISO_MOUNTS, type IsoMount, LAYOUT_RANGES, isoAllowed, sanitizeLayout } from './model';
 import { OUTER_RANGE } from './build';
 import { Choice } from './ui';
 
@@ -50,6 +50,47 @@ export function PortControls({ design, onChange, idp }: { design: Design; onChan
  * A double baffle (1.20): a second front baffle glued over the first, with holes the drivers' frames sit in so they look flush. Its
  * thickness starts at the wall's; a thinner sheet about as thick as the flanges makes them truly flush.
  */
+/**
+ * Isobaric (1.32): every driver becomes a pair working as one (half the Vas, so about half the box), how the pair is mounted and how
+ * its two coils are wired. Shown only for the box types that take it.
+ */
+export function IsoControls({ design, onChange, idp }: { design: Design; onChange: (patch: Partial<Design>) => void; idp: string }) {
+  if (!isoAllowed(design.type)) return null;
+  const iso = design.iso;
+  const set = (patch: Partial<Design['iso']>): void => onChange({ iso: { ...iso, ...patch } });
+  return (
+    <>
+      <div className="checks">
+        <label>
+          <input id={`${idp}-iso`} type="checkbox" checked={iso.on} onChange={(e) => set({ on: e.target.checked })} />
+          Isobaric (two drivers as one: half the Vas, about half the box)
+        </label>
+      </div>
+      {iso.on && (
+        <>
+          <div className="field">
+            <label htmlFor={`${idp}-iso-mount`}>Isobaric mounting</label>
+            <select id={`${idp}-iso-mount`} value={iso.mount} onChange={(e) => set({ mount: e.target.value as IsoMount })}>
+              {ISO_MOUNTS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor={`${idp}-iso-wire`}>Pair's coils</label>
+            <select id={`${idp}-iso-wire`} value={iso.series ? 'series' : 'parallel'} onChange={(e) => set({ series: e.target.value === 'series' })}>
+              <option value="parallel">In parallel (half the resistance)</option>
+              <option value="series">In series (twice the resistance, 6 dB down)</option>
+            </select>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
 export function DoubleBaffleControls({ on, outerMm, wallMm, onChange, idp }: { on: boolean; outerMm: number; wallMm: number; onChange: (patch: { doubleBaffle?: boolean; outerMm?: number }) => void; idp: string }) {
   return (
     <div className="double-baffle">

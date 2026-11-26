@@ -3,6 +3,15 @@
 // Drivers (spec: "Drivers"). SI units throughout a DriverSpec.
 import { C, RHO, clamp } from './constants';
 
+/**
+ * An isobaric pair (spec v0.26): two identical drivers working as one compound driver. Fs, Qes, Qms, Sd and Xmax of one; half the Vas
+ * (twice the moving mass on the same air); twice the power; the coils in series (Re and Le x2) or in parallel (Re and Le /2).
+ */
+export function isobaricDriver(d: DriverSpec, series: boolean): DriverSpec {
+  const k = series ? 2 : 0.5;
+  return { ...d, vasM3: d.vasM3 / 2, re: d.re * k, pe: d.pe * 2, ...(d.le !== undefined ? { le: d.le * k } : {}) };
+}
+
 export interface DriverSpec {
   name: string;
   /** Free-air resonance, Hz. */

@@ -9,7 +9,7 @@ import { type CarSub, computeCarElectric, computeCarSub, mountDepthCm } from './
 import { arrangementOf, slotLabel } from './loudspeaker';
 import { type Mount, MOTOR_CLEAR_M, designMount, driverLabel, driverPrice } from './mount';
 import type { PriceKey } from './pricing';
-import { type Design, builtHorn, portForSpeed, portLabel, portSpeedOf, bp6RearPortLengthM, bp8InnerPortLengthM, bp8RearPortLengthM, compute, driverOf, flareOf, portLengthOf, portOpeningM, prOf, tlGeometryOf, tlLineVolumeM3 } from './model';
+import { type Design, builtHorn, portForSpeed, portLabel, portSpeedOf, bp6RearPortLengthM, bp8InnerPortLengthM, bp8RearPortLengthM, compute, driverOf, flareOf, isIso, portLengthOf, portOpeningM, prOf, tlGeometryOf, tlLineVolumeM3 } from './model';
 import { type Band, type Project, bandDriverPowerW, bandName, summary } from './system';
 import { type Units, formatLength } from './units';
 
@@ -225,6 +225,32 @@ const portDispOf = (x: PortBuild, wallM: number, outerM = 0): number => {
   if (x.onWall) return slotPortDisplacement(Math.max(x.wM!, x.hM!), Math.min(x.wM!, x.hM!), len, wallM);
   return P.rectPortDisplacement(x.wM!, x.hM!, len, wallM);
 };
+/** Drivers bought for each driver of a design: two for an isobaric pair (1.32). */
+export const driversPer = (d: Design): number => (isIso(d) ? 2 : 1);
+
+/**
+ * What `pairs` isobaric pairs add to a build (1.32), each pair's first driver already counted as one. Clamshell and magnet to magnet:
+ * the second driver's displacement, inside the box. Tunnel: a sealed square tunnel behind the baffle round the rear driver, its inside
+ * as wide as the driver's frame and as deep as the front driver (plus 1 cm), closed by a back board the rear driver sits on; its whole
+ * outside is taken from the box's air.
+ */
+export function isoBuild(d: Design, pairs: number, m: Mount, t: number): { disp: number; parts: NonNullable<BandBuild['parts']> } {
+  if (!isIso(d) || pairs <= 0) return { disp: 0, parts: [] };
+  if (d.iso.mount !== 'tunnel') return { disp: pairs * P.driverDisplacementMount(driverOf(d).sd, false), parts: [] };
+  const a = m.outsideM;
+  const len = m.depthM + ISO_TUNNEL_GAP;
+  return {
+    disp: pairs * (a + 2 * t) ** 2 * (len + t),
+    parts: [
+      { part: 'Isobaric tunnel: top and bottom', l: len, w: a + 2 * t, qty: 2 * pairs, note: `a ${mm(a)} mm square tunnel behind the baffle, round the driver's hole` },
+      { part: 'Isobaric tunnel: sides', l: len, w: a, qty: 2 * pairs, note: 'between the top and bottom pieces' },
+      { part: 'Isobaric tunnel: back board', l: a + 2 * t, w: a + 2 * t, qty: pairs, note: `the rear driver sits on it, facing front: cut a ${mm(m.cutoutM)} mm hole` },
+    ],
+  };
+}
+/** Room between the front driver's motor and the tunnel's back board, m. */
+export const ISO_TUNNEL_GAP = 0.01;
+
 /** The sheet pieces of rectangular ports (inside w x h, length l): top and bottom, and two sides. */
 function rectPortParts(ports: PortBuild[], wallM: number, slopeDeg?: number): NonNullable<BandBuild['parts']> {
   const out: NonNullable<BandBuild['parts']> = [];
@@ -616,7 +642,8 @@ function bandBuild(b: Band, name: string, shop: Project['shop'], u: Units): Band
   // push-pull side by side: the second half of the drivers is mounted the other way round
   const side = lay.pushPull && lay.pushPullStyle === 'side' && n >= 2;
   const nOut = side ? (lay.mount === 'out' ? Math.ceil(n / 2) : Math.floor(n / 2)) : lay.mount === 'out' ? n : 0;
-  const dDisp = (n - nOut) * P.driverDisplacementMount(driver.sd, false) + nOut * P.driverDisplacementMount(driver.sd, true);
+  const iso = isoBuild(d, n, dm, t);
+  const dDisp = (n - nOut) * P.driverDisplacementMount(driver.sd, false) + nOut * P.driverDisplacementMount(driver.sd, true) + iso.disp;
   // a tapered box takes one driver, facing front, in the default layout; anything else is built rectangular (and says so below)
   const taperOk = n === 1 && !lay.pushPull && lay.cols === 0 && lay.facing === 'front';
   const cabinets: Cabinet[] = [];
@@ -799,13 +826,13 @@ function bandBuild(b: Band, name: string, shop: Project['shop'], u: Units): Band
   }
 
   const dname = driverLabel(d);
-  const parts = rectPortParts(ports, t);
+  const parts = [...rectPortParts(ports, t), ...iso.parts];
   for (const c of cabinets) {
     if (c.fold || c.wedge || c.column || c.taper || c.hornBox) continue;
     const pw = proportionWarning(name, c.geometry);
     if (pw) warnings.push(pw);
   }
-  return { name, summary: summary(d), count: b.count / n, driver: dname, drivers: [{ name: dname, qty: n, ...driverPrice(d) }, ...extraDrivers], cabinets, horn, port: ports[0] ?? null, ports, ...(innerPorts.length ? { innerPorts } : {}), warnings, ...(parts.length ? { parts } : {}), ...(stuffing > 0 ? { stuffingKg: stuffing } : {}) };
+  return { name, summary: summary(d), count: b.count / n, driver: dname, drivers: [{ name: dname, qty: n * driversPer(d), ...driverPrice(d) }, ...extraDrivers], cabinets, horn, port: ports[0] ?? null, ports, ...(innerPorts.length ? { innerPorts } : {}), warnings, ...(parts.length ? { parts } : {}), ...(stuffing > 0 ? { stuffingKg: stuffing } : {}) };
 }
 
 /**
@@ -843,16 +870,19 @@ export function speakerBuild(p: Project): BandBuild {
   const mounts: Mount[] = [];
   let air = 0;
   let disp = 0;
+  const isoParts: NonNullable<BandBuild['parts']> = [];
   arr.slots.forEach((spec, k) => {
     const s = sp.slots[k]!;
     const d = s.design;
     const driver = driverOf(d);
     const dname = driverLabel(d);
-    drivers.push({ name: dname, qty: spec.count, ...driverPrice(d) });
+    drivers.push({ name: dname, qty: spec.count * driversPer(d), ...driverPrice(d) });
     const m = designMount(d);
     mounts.push(m);
     diameters.push(m.cutoutM);
-    disp += spec.count * P.driverDisplacementMount(driver.sd, d.layout.mount === 'out');
+    const iso = isoBuild(d, spec.count, m, t);
+    isoParts.push(...iso.parts);
+    disp += spec.count * P.driverDisplacementMount(driver.sd, d.layout.mount === 'out') + iso.disp;
     // an open-baffle driver has no chamber, and a tweeter has its sealed back built in: neither adds air or a partition
     if (s.open || spec.role === 'tweeter') return;
     air += d.volumeL / 1000;
@@ -993,7 +1023,7 @@ export function speakerBuild(p: Project): BandBuild {
   if (lay0.cols > 1 || !below) fitHoles(name, holes, g.wO, baffleH, u, warnings);
   if (rearHoles) fitHoles(`${name} (back wall)`, rearHoles, rearW, baffleH, u, warnings);
   floorWarning(name, lay0, Math.max(...stack.map((h) => h.diameterM)), u, warnings);
-  const parts = rectPortParts(ports, t);
+  const parts = [...rectPortParts(ports, t), ...isoParts];
   const cab: Cabinet = { title: 'Cabinet', geometry: g, panels, cutouts: [...stack, ...slotHoles, ...(below ? [] : portHoles)], holes, ...(rearHoles ? { rearHoles } : {}), shelves, facing: down ? 'down' : 'front', clearanceM: down ? lay0.clearanceCm / 100 : 0, magnetOut: sp.slots.some((s) => s.design.layout.mount === 'out'), liningM2: tg ? taperLining(tg) : ceilTenth(2 * (g.wI * g.hI + g.wI * g.dI + g.hI * g.dI) - g.wI * g.hI), ...(tg ? { taper: tg } : {}) };
   if (tg?.axis === 'height') {
     for (const h of [...holePositions(cab), ...holePositions(cab, true)]) {
@@ -1142,7 +1172,8 @@ export function carBuild(p: Project): BandBuild {
   const lay = d.layout;
   const side = lay.pushPull && lay.pushPullStyle === 'side' && c.count >= 2;
   const nOut = side ? (lay.mount === 'out' ? Math.ceil(c.count / 2) : Math.floor(c.count / 2)) : lay.mount === 'out' ? c.count : 0;
-  let disp = (c.count - nOut) * P.driverDisplacementMount(driver.sd, false) + nOut * P.driverDisplacementMount(driver.sd, true);
+  const iso = isoBuild(d, c.count, designMount(d), t);
+  let disp = (c.count - nOut) * P.driverDisplacementMount(driver.sd, false) + nOut * P.driverDisplacementMount(driver.sd, true) + iso.disp;
   if (d.type === 'ported') {
     for (let i = 0; i < c.count; i++) {
       const lengthM = portLengthOf(d, d.volumeL / c.count);
@@ -1240,10 +1271,10 @@ export function carBuild(p: Project): BandBuild {
   warnings.push(...fx.warnings);
   const frontDrivers = fx.drivers;
   const ring = fx.ring;
-  const parts: NonNullable<BandBuild['parts']> = [...rectPortParts(ports, t, cabWedge ? (Math.atan2(cabWedge.dBottomI - cabWedge.dTopI, cabWedge.hO) * 180) / Math.PI : undefined), ...fx.parts];
+  const parts: NonNullable<BandBuild['parts']> = [...iso.parts, ...rectPortParts(ports, t, cabWedge ? (Math.atan2(cabWedge.dBottomI - cabWedge.dTopI, cabWedge.hO) * 180) / Math.PI : undefined), ...fx.parts];
   const cab: Cabinet = { title: wedge ? 'Wedge box' : 'Box', geometry: g, panels, cutouts, holes, ...(rearHoles ? { rearHoles } : {}), facing: down ? 'down' : 'front', magnetOut: lay.mount === 'out', clearanceM: down ? lay.clearanceCm / 100 : 0, wedge: cabWedge, outside, liningM2: lining };
   const sum = `${c.count > 1 ? `${c.count} x ` : ''}${driver.name}, ${fmtL(d.volumeL)} L ${d.type}${wedge ? ' wedge' : ''}`;
-  return { name, summary: sum, count: 1, driver: dname, drivers: [{ name: dname, qty: c.count, ...driverPrice(d) }, ...(prDriver ? [prDriver] : []), ...frontDrivers], cabinets: [cab], horn: null, port: ports[0] ?? null, ports, warnings, fit: { fits, outside, space }, parts, rings: ring ? [ring] : [] };
+  return { name, summary: sum, count: 1, driver: dname, drivers: [{ name: dname, qty: c.count * driversPer(d), ...driverPrice(d) }, ...(prDriver ? [prDriver] : []), ...frontDrivers], cabinets: [cab], horn: null, port: ports[0] ?? null, ports, warnings, fit: { fits, outside, space }, parts, rings: ring ? [ring] : [] };
 }
 
 const fmtCm = (v: number): string => (Math.round(v * 10) / 10).toString();
