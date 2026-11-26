@@ -85,6 +85,8 @@ export interface Cabinet {
   chamber?: { heightM: number; depthM: number; airM3: number; driverOn: 'front' | 'shelf'; throatDepthM: number; driverM: number };
   /** A TQWT's column: flat front, closed top, mouth open at the bottom, the back a staircase of straight sloping sections. */
   column?: P.Column;
+  /** More brace kinds in a rectangular box (1.33), and how far its deepest driver reaches in from the inside of the front (a magnet support's length). */
+  extraBraces?: { items: P.BraceItem[]; reachM: number };
   /** A wedge enclosure's geometry (the baffle drawing uses `geometry` with the sloping baffle as its height). */
   wedge?: P.WedgeGeometry;
   /** A tapered box (trapezoid or tower): `geometry` describes its baffle at the wide end, this the whole shape. */
@@ -422,6 +424,12 @@ export function taperHoleNarrow(g: P.TaperGeometry, hole: { cy: number; h: numbe
   return hole.w + 2 * HOLE_MARGIN > wide + 1e-9 ? wide : null;
 }
 
+/** The other brace kinds were asked for, but no box of this band is a plain rectangle to take them. */
+const braceShapeWarning = (name: string): string => `${name}: the shelf, dowel, rib, corner, block and magnet braces are for a rectangular box; this one is built without them.`;
+
+/** How far the deepest driver among the cut-outs reaches in behind the inside of the front, m (0 without one). */
+const reachOf = (cutouts: readonly Cutout[], t: number): number => Math.max(0, ...cutouts.map((h) => (h.kind === 'driver' && h.mount ? h.mount.depthM - t + MOTOR_CLEAR_M : 0)));
+
 /** Lining for the walls of a tapered box other than the baffle, m2 (to a tenth). */
 function taperLining(tg: P.TaperGeometry): number {
   const side = tg.slantI * (tg.axis === 'plan' ? tg.hI : tg.dI);
@@ -441,11 +449,14 @@ function cabinet(title: string, vNetM3: number, dispM3: number, b: Band, tM: num
     const bg: P.BoxGeometry = { wI: tg.wideI, hI: tg.hI, dI: tg.dI, wO: tg.wideO, hO: tg.hO, dO: tg.dO, braces: tg.braces, braceAt: tg.braceAt, netM3: tg.netM3 };
     return { title, geometry: bg, panels: P.taperPanels(tg), cutouts, taper: tg, liningM2: taperLining(tg) };
   }
-  const g = P.solveBox(vNetM3, dispM3, o.rw, o.rh, o.rd, tM, o.brace, divider, o.braceAt);
+  const extra = o.extraBraces ?? [];
+  const reachM = reachOf(cutouts, tM);
+  const g = P.solveBox(vNetM3, dispM3, o.rw, o.rh, o.rd, tM, o.brace, divider, o.braceAt, extra, reachM);
   return {
     title,
     geometry: g,
-    panels: P.boxPanels(g, tM, divider),
+    panels: [...P.boxPanels(g, tM, divider), ...P.extraBracePanels(extra, g.wI, g.hI, g.dI, reachM)],
+    ...(extra.length ? { extraBraces: { items: extra, reachM } } : {}),
     cutouts,
     liningM2: ceilTenth(2 * (g.wI * g.hI + g.wI * g.dI + g.hI * g.dI) - g.wI * g.hI),
   };
@@ -827,6 +838,7 @@ function bandBuild(b: Band, name: string, shop: Project['shop'], u: Units): Band
 
   const dname = driverLabel(d);
   const parts = [...rectPortParts(ports, t), ...iso.parts];
+  if (b.build.extraBraces?.length && !cabinets.some((c) => c.extraBraces)) warnings.push(braceShapeWarning(name));
   for (const c of cabinets) {
     if (c.fold || c.wedge || c.column || c.taper || c.hornBox) continue;
     const pw = proportionWarning(name, c.geometry);
@@ -926,6 +938,9 @@ export function speakerBuild(p: Project): BandBuild {
     }
   }
   const partitions = Math.max(chamberAir.length - 1, 0);
+  // the other brace kinds (1.33) in a rectangular cabinet; the magnet support reaches the deepest driver
+  const spExtra = sp.extraBraces ?? [];
+  const spReach = Math.max(0, ...mounts.map((m) => m.depthM - t + MOTOR_CLEAR_M));
   let braces = 0;
   let nBraces = 0;
   let dI = MIN_DEPTH;
@@ -933,7 +948,7 @@ export function speakerBuild(p: Project): BandBuild {
     // the shelves are wI x dI x t each, so their wood grows with the depth: solve for it directly
     dI = Math.max((air + disp + braces) / (wI * Math.max(hI - partitions * t, MIN_INTERIOR)), MIN_DEPTH);
     nBraces = P.braceCount(sp.brace, dI);
-    braces = nBraces * P.braceVolume(wI, hI, t);
+    braces = nBraces * P.braceVolume(wI, hI, t) + P.extraBracesVolume(spExtra, wI, hI, dI, t, spReach);
   }
   // a trapezoid or tower: the baffle is its wide end; it needs one chamber, one column, a baffle facing front and the ports under the drivers
   const lay1 = sp.slots[0]!.design.layout;
@@ -953,7 +968,8 @@ export function speakerBuild(p: Project): BandBuild {
   const g: P.BoxGeometry = tg
     ? { wI: tg.wideI, hI: tg.hI, dI: tg.dI, wO: tg.wideO, hO: tg.hO, dO: tg.dO, braces: tg.braces, braceAt: tg.braceAt, netM3: tg.netM3 }
     : { wI, hI, dI, wO: wI + 2 * t, hO: hI + 2 * t, dO: dI + 2 * t, braces: nBraces, braceAt: P.braceSpots(nBraces, dI, t, sp.braceAt), netM3: wI * hI * dI - disp - braces - partitions * wI * dI * t };
-  const panels = tg ? P.taperPanels(tg) : P.boxPanels(g, t, false);
+  const panels = tg ? P.taperPanels(tg) : [...P.boxPanels(g, t, false), ...P.extraBracePanels(spExtra, wI, hI, dI, spReach)];
+  if (tg && spExtra.length) warnings.push(`${name}: the shelf, dowel, rib, corner, block and magnet braces are for a rectangular cabinet; this ${wantShape === 'trapezoid' ? 'trapezoid' : 'tower'} is built without them.`);
   if (partitions > 0 && !tg) panels.push({ name: 'Chamber partition', l: wI, w: dI, qty: partitions });
   // each shelf sits where the air above it has run out: the interior is shared out in proportion to the chambers' air
   const shelves = tg ? tg.shelfAt : shelfFrac.map((f) => hI * f);
@@ -1024,7 +1040,7 @@ export function speakerBuild(p: Project): BandBuild {
   if (rearHoles) fitHoles(`${name} (back wall)`, rearHoles, rearW, baffleH, u, warnings);
   floorWarning(name, lay0, Math.max(...stack.map((h) => h.diameterM)), u, warnings);
   const parts = [...rectPortParts(ports, t), ...isoParts];
-  const cab: Cabinet = { title: 'Cabinet', geometry: g, panels, cutouts: [...stack, ...slotHoles, ...(below ? [] : portHoles)], holes, ...(rearHoles ? { rearHoles } : {}), shelves, facing: down ? 'down' : 'front', clearanceM: down ? lay0.clearanceCm / 100 : 0, magnetOut: sp.slots.some((s) => s.design.layout.mount === 'out'), liningM2: tg ? taperLining(tg) : ceilTenth(2 * (g.wI * g.hI + g.wI * g.dI + g.hI * g.dI) - g.wI * g.hI), ...(tg ? { taper: tg } : {}) };
+  const cab: Cabinet = { title: 'Cabinet', geometry: g, panels, cutouts: [...stack, ...slotHoles, ...(below ? [] : portHoles)], holes, ...(rearHoles ? { rearHoles } : {}), shelves, facing: down ? 'down' : 'front', clearanceM: down ? lay0.clearanceCm / 100 : 0, magnetOut: sp.slots.some((s) => s.design.layout.mount === 'out'), liningM2: tg ? taperLining(tg) : ceilTenth(2 * (g.wI * g.hI + g.wI * g.dI + g.hI * g.dI) - g.wI * g.hI), ...(tg ? { taper: tg } : {}), ...(!tg && spExtra.length ? { extraBraces: { items: spExtra, reachM: spReach } } : {}) };
   if (tg?.axis === 'height') {
     for (const h of [...holePositions(cab), ...holePositions(cab, true)]) {
       const wide = taperHoleNarrow(tg, h);
@@ -1217,6 +1233,7 @@ export function carBuild(p: Project): BandBuild {
   let baffleH: number;
   let outside: [number, number, number];
   let lining: number;
+  let carReach = 0;
   if (wedge) {
     const w = P.solveWedge(vNet, disp, o.rw, o.rh, o.rd, c.taper, t);
     cabWedge = w;
@@ -1226,8 +1243,9 @@ export function carBuild(p: Project): BandBuild {
     outside = [w.wO, w.hO, w.dBottomI + 2 * t];
     lining = ceilTenth(w.wI * w.hI + w.wI * w.dBottomI + w.wI * w.dTopI + w.hI * (w.dBottomI + w.dTopI));
   } else {
-    g = P.solveBox(vNet, disp, o.rw, o.rh, o.rd, t, o.brace, false, o.braceAt);
-    panels = P.boxPanels(g, t, false);
+    carReach = reachOf(frontDrivers0, t);
+    g = P.solveBox(vNet, disp, o.rw, o.rh, o.rd, t, o.brace, false, o.braceAt, o.extraBraces ?? [], carReach);
+    panels = [...P.boxPanels(g, t, false), ...P.extraBracePanels(o.extraBraces ?? [], g.wI, g.hI, g.dI, carReach)];
     baffleH = g.hO;
     outside = [g.wO, g.hO, g.dO];
     lining = ceilTenth(2 * (g.wI * g.hI + g.wI * g.dI + g.hI * g.dI) - g.wI * g.hI);
@@ -1271,8 +1289,9 @@ export function carBuild(p: Project): BandBuild {
   warnings.push(...fx.warnings);
   const frontDrivers = fx.drivers;
   const ring = fx.ring;
+  if (wedge && o.extraBraces?.length) warnings.push(braceShapeWarning(name));
   const parts: NonNullable<BandBuild['parts']> = [...iso.parts, ...rectPortParts(ports, t, cabWedge ? (Math.atan2(cabWedge.dBottomI - cabWedge.dTopI, cabWedge.hO) * 180) / Math.PI : undefined), ...fx.parts];
-  const cab: Cabinet = { title: wedge ? 'Wedge box' : 'Box', geometry: g, panels, cutouts, holes, ...(rearHoles ? { rearHoles } : {}), facing: down ? 'down' : 'front', magnetOut: lay.mount === 'out', clearanceM: down ? lay.clearanceCm / 100 : 0, wedge: cabWedge, outside, liningM2: lining };
+  const cab: Cabinet = { title: wedge ? 'Wedge box' : 'Box', geometry: g, panels, cutouts, holes, ...(rearHoles ? { rearHoles } : {}), facing: down ? 'down' : 'front', magnetOut: lay.mount === 'out', clearanceM: down ? lay.clearanceCm / 100 : 0, wedge: cabWedge, outside, liningM2: lining, ...(!wedge && o.extraBraces?.length ? { extraBraces: { items: o.extraBraces, reachM: carReach } } : {}) };
   const sum = `${c.count > 1 ? `${c.count} x ` : ''}${driver.name}, ${fmtL(d.volumeL)} L ${d.type}${wedge ? ' wedge' : ''}`;
   return { name, summary: sum, count: 1, driver: dname, drivers: [{ name: dname, qty: c.count * driversPer(d), ...driverPrice(d) }, ...(prDriver ? [prDriver] : []), ...frontDrivers], cabinets: [cab], horn: null, port: ports[0] ?? null, ports, warnings, fit: { fits, outside, space }, parts, rings: ring ? [ring] : [] };
 }
@@ -1293,6 +1312,11 @@ export function bracePlaces(c: Cabinet, pn: P.Panel, u: Units): string {
 export function panelNote(pn: P.Panel, u: Units): string {
   const bits: string[] = [];
   if (pn.name.endsWith('frame') || pn.name.startsWith('Brace frame')) bits.push('cut the window out');
+  if (pn.name === 'Shelf brace') bits.push('cut out the middle, about half its area, leaving a frame; glue it to the sides, front and back');
+  if (pn.name === 'Rib brace') bits.push('glue it up the inside of a side panel, on edge');
+  if (pn.name === 'Corner brace (triangle)') bits.push('rip each strip corner to corner into a triangle; glue it into an upright corner');
+  if (pn.name === 'Block brace') bits.push('glue it to the middle of a side panel');
+  if (pn.name === 'Magnet support brace') bits.push('glue it to the back wall; notch the front end round the driver motor and pad it with felt');
   if (pn.poly) {
     const top = pn.poly[2]![0] - pn.poly[3]![0];
     bits.push(`trapezoid: ${fl(pn.poly[1]![0] - pn.poly[0]![0], u)} on one edge and ${fl(top, u)} on the parallel one; the bounding rectangle is listed`);
@@ -1578,6 +1602,9 @@ export function computeBuild(p: Project): BuildView {
     }
     for (const { qty, port } of tubes.values()) bom.push({ item: `Round port tube, ${fl(port.diameterM, p.units)} inside, ${fl(port.lengthM, p.units)} long`, qty, unit: 'pcs', note: `${bb.name}; cut from longer stock`, key: 'portTubeM', per: port.lengthM });
   }
+  // dowel braces (1.33): stock, not sheet; each spans the inside width of its box
+  const dowelM = bands.reduce((a, b) => a + b.count * b.cabinets.reduce((s, c) => s + (c.extraBraces ? P.dowelLengthM(c.extraBraces.items, c.geometry.wI) : 0), 0), 0);
+  if (dowelM > 0) bom.push({ item: `Dowel or rod, ${fl(P.DOWEL_D, p.units)} diameter`, qty: Math.ceil(dowelM * 10 - 1e-9) / 10, unit: 'm', note: 'brace stock: cut each to the inside width and glue it between the sides' });
   const screws = Math.ceil(jointM / SCREW_SPACING - 1e-9);
   if (raw.length > 0) {
     bom.push({ item: 'Wood screws', qty: screws, unit: 'pcs', note: `one per ${fl(SCREW_SPACING, p.units)} of joint (${fj(jointM, p.units)})`, key: 'screws100', per: 0.01 });

@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 import { Field } from './BoxDesigner';
 import { BOX_SHAPES, BRACES, BUILD_RANGES, DEFAULT_TAPER, TAPER_RANGE } from './build';
 import { BOOK_PROPORTIONS, computeBuild, usesProportions } from './buildlist';
-import { DoubleBaffleControls } from './LayoutControls';
+import { DoubleBaffleControls, ExtraBraceControls } from './LayoutControls';
 import type { Band, Project } from './system';
 import { sanitizeProject } from './system';
 import { Choice, Section } from './ui';
@@ -39,6 +39,7 @@ export function BandBuildControls({ project, k, onChange }: { project: Project; 
         <p className="hint">No proportions here: {band.design.type === 'horn' ? "a horn's box follows its flare (its width, the folds and the depth above)" : "a line's box follows the line (its length and areas above)"}.</p>
       )}
       <Choice id={`brace-${k}`} label="Bracing" value={band.build.brace} options={BRACES} onPick={(brace) => setBuild({ brace })} />
+      <ExtraBraceControls idp={`band-${k}`} items={band.build.extraBraces} onChange={setBuild} />
       <DoubleBaffleControls idp={`band-${k}`} on={band.build.doubleBaffle === true} outerMm={band.build.outerMm ?? 0} wallMm={project.shop.thicknessMm} onChange={setBuild} />
       <p className="hint">
         {usesProportions(band.design) ? 'Proportions of the inside, width : height : depth' : 'Inside size'}

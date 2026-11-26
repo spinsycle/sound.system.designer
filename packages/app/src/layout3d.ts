@@ -465,6 +465,7 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
   for (const share of dividerShares) add('divider', [g.wI, g.hI, t], 0, 0, -g.dI / 2 + g.dI * share);
   // a speaker's chamber shelves lie flat, wI x dI, at the depth the cut list's air shares put them
   for (const fromTop of c.shelves ?? []) add('divider', [g.wI, t, g.dI], 0, g.hO / 2 - t - fromTop, 0);
+  if (c.extraBraces) extraBraces3d(c, t, add);
   // a folded horn's septa: fixed to the front wall (even index) or the back wall, stopping short of the other for the U-turn.
   // A sloped septum (tapered fold) runs from its top height at one wall to its height at the other, so it is tilted about x.
   const fold = c.fold;
@@ -685,6 +686,45 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
   isoTwins(p, out, t);
   out.extent = [Math.max(x - GAP, 0), maxY, maxZ - minZ];
   return out;
+}
+
+/**
+ * The other brace kinds in 3D (1.33), in the box's own axes from its centre (z forward, the inside of the front at dI / 2). Shelves and
+ * dowels fill the depth behind the drivers' reach; ribs and blocks go on the sides, alternating; corner braces in the upright corners;
+ * a magnet support runs from the back wall to each driver's motor, on its axis.
+ * ponytail: a corner brace is drawn as a square post of the triangle's half legs, a dowel as a square bar of its diameter.
+ */
+function extraBraces3d(c: Cabinet, t: number, add: (kind: Box3['kind'], size: Box3['size'], dx: number, dy: number, dz: number) => Box3): void {
+  const g = c.geometry;
+  const { items, reachM } = c.extraBraces!;
+  const room = P.magnetBarLength(g.dI, reachM);
+  const backZ = -g.dI / 2;
+  const spread = (k: number, n: number, from: number, len: number): number => from + (len * (k + 1)) / (n + 1);
+  for (const { kind, count: n } of items) {
+    for (let k = 0; k < n; k++) {
+      const side = k % 2 === 0 ? 1 : -1;
+      if (kind === 'shelf' && room > 0) {
+        const b = add('brace', [g.wI, t, room], 0, spread(k, n, -g.hI / 2, g.hI), backZ + room / 2);
+        b.holeAxis = 'y';
+        const s = Math.sqrt(P.SHELF_OPEN);
+        b.holes = [{ u: 0, v: 0, radius: 0, shape: 'rect', w: g.wI * s, h: room * s }];
+      }
+      if (kind === 'dowel' && room > 0) add('brace', [g.wI, P.DOWEL_D, P.DOWEL_D], 0, side * (g.hI / 4), spread(Math.floor(k / 2), Math.ceil(n / 2), backZ, room));
+      if (kind === 'rib') add('brace', [t, g.hI, P.RIB_W], side * (g.wI / 2 - t / 2), 0, spread(Math.floor(k / 2), Math.ceil(n / 2), -g.dI / 2, g.dI));
+      if (kind === 'block') add('brace', [t, P.BLOCK_SIDE, P.BLOCK_SIDE], side * (g.wI / 2 - t / 2), 0, spread(Math.floor(k / 2), Math.ceil(n / 2), -g.dI / 2, g.dI));
+      if (kind === 'corner') {
+        const q = P.CORNER_LEG / 2;
+        const back = k % 4 < 2 ? -1 : 1;
+        add('brace', [q, g.hI, q], side * (g.wI / 2 - q / 2), 0, back * (g.dI / 2 - q / 2));
+      }
+    }
+    if (kind === 'magnet' && room > 0 && c.facing !== 'down') {
+      holePositions(c)
+        .filter((h) => h.kind === 'driver')
+        .slice(0, n)
+        .forEach((h) => add('brace', [t, P.MAGNET_BAR, room], h.cx - g.wO / 2, g.hO / 2 - h.cy, backZ + room / 2));
+    }
+  }
 }
 
 /**

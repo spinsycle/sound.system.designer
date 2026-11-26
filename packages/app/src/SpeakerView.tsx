@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { DriverPicker } from './drivers/DriverPicker';
 import { type DriverDb, emptyDb } from './drivers/library';
 import { Field, FillControl } from './BoxDesigner';
-import { DoubleBaffleControls, IsoControls, LayoutControls, PortControls } from './LayoutControls';
+import { DoubleBaffleControls, ExtraBraceControls, IsoControls, LayoutControls, PortControls } from './LayoutControls';
 import { BOX_SHAPES, BRACES, DEFAULT_TAPER, TAPER_RANGE } from './build';
 import { Chart } from './Chart';
 import { ShapeControls } from './ShapeControls';
@@ -171,6 +171,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
               ))}
             </select>
           </div>
+          {sp.boxShape === 'box' && <ExtraBraceControls idp="sp" items={sp.extraBraces} onChange={(patch) => set(patch)} />}
           <DoubleBaffleControls idp="sp" on={sp.doubleBaffle} outerMm={sp.outerMm} wallMm={project.shop.thicknessMm} onChange={(patch) => set(patch)} />
           <button type="button" onClick={() => onChange(sanitizeProject({ ...project, view: 'build' }))}>
             Cut list and drawings

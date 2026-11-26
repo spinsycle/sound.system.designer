@@ -6,7 +6,7 @@ import { Field } from './BoxDesigner';
 import * as P from '@soundsystemdesigner/physics';
 import { BOX_RANGES, type Design, type DriverLayout, ISO_MOUNTS, type IsoMount, LAYOUT_RANGES, isoAllowed, sanitizeLayout } from './model';
 import { OUTER_RANGE } from './build';
-import { Choice } from './ui';
+import { Choice, Notes } from './ui';
 
 /**
  * Port: round (diameter), a rectangular tube or a slot along a wall (width, height, horizontal or vertical), and for a ported box the
@@ -88,6 +88,30 @@ export function IsoControls({ design, onChange, idp }: { design: Design; onChang
         </>
       )}
     </>
+  );
+}
+
+/**
+ * More brace types (1.33): a count for each kind, mixed freely with the window braces above. Folded under "More brace types" and opened
+ * when any is set. Rectangular boxes only; the build warns for any other shape.
+ */
+export function ExtraBraceControls({ items, onChange, idp }: { items: readonly P.BraceItem[] | undefined; onChange: (patch: { extraBraces: P.BraceItem[] }) => void; idp: string }) {
+  const list = items ?? [];
+  const countOf = (k: P.ExtraBrace): number => list.find((b) => b.kind === k)?.count ?? 0;
+  const setCount = (k: P.ExtraBrace, n: number): void => {
+    const rest = list.filter((b) => b.kind !== k);
+    onChange({ extraBraces: n > 0 ? [...rest, { kind: k, count: Math.round(n) }] : rest });
+  };
+  const total = list.reduce((a, b) => a + b.count, 0);
+  return (
+    <Notes summary={total ? `More brace types (${total})` : 'More brace types'}>
+      {P.EXTRA_BRACES.map((b) => (
+        <div key={b.id}>
+          <Field id={`${idp}-xb-${b.id}`} range={{ label: b.label, unit: '', min: 0, max: P.EXTRA_BRACE_MAX, linear: true }} value={countOf(b.id)} onChange={(n) => setCount(b.id, n)} />
+          <p className="hint">{b.hint[0]!.toUpperCase() + b.hint.slice(1)}.</p>
+        </div>
+      ))}
+    </Notes>
   );
 }
 

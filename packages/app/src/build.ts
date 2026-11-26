@@ -35,6 +35,8 @@ export interface BuildOpts {
   braceAt?: number[];
   /** Ports moved by hand (1.26): each front port's offset from where the app puts it, cm (across to the right, down the baffle). */
   portAt?: PortOffset[];
+  /** More brace kinds (1.33), mixed with the window frames of `brace`: shelf, dowel, rib, corner, block, magnet support. Rectangular boxes only. */
+  extraBraces?: P.BraceItem[];
 }
 
 /** A port moved by hand: cm across (right) and down the baffle from its automatic place. */
@@ -57,6 +59,21 @@ export const sanitizePortAt = (v: unknown): { portAt?: PortOffset[] } => {
   if (!Array.isArray(v) || v.length < 1 || v.length > 20) return {};
   const out = v.map((o) => (o && typeof o === 'object' && ok((o as PortOffset).dxCm) && ok((o as PortOffset).dyCm) ? { dxCm: (o as PortOffset).dxCm, dyCm: (o as PortOffset).dyCm } : null));
   return out.every((o) => o !== null) ? { portAt: out as PortOffset[] } : {};
+};
+
+/** Stored extra braces (1.33): known kinds with a whole count of 1 to the most, one entry per kind; none: absent. */
+export const sanitizeExtraBraces = (v: unknown): { extraBraces?: P.BraceItem[] } => {
+  if (!Array.isArray(v)) return {};
+  const out: P.BraceItem[] = [];
+  for (const o of v) {
+    const k = o && typeof o === 'object' ? (o as P.BraceItem).kind : undefined;
+    const n = o && typeof o === 'object' ? (o as P.BraceItem).count : undefined;
+    if (P.EXTRA_BRACES.some((b) => b.id === k) && typeof n === 'number' && Number.isFinite(n) && !out.some((b) => b.kind === k)) {
+      const count = Math.round(P.clamp(n, 0, P.EXTRA_BRACE_MAX));
+      if (count > 0) out.push({ kind: k!, count });
+    }
+  }
+  return out.length ? { extraBraces: out } : {};
 };
 
 /** A stored outer thickness: 0 (the wall's) or a value in range. */
@@ -119,6 +136,7 @@ export function sanitizeBuild(input: unknown): BuildOpts {
     outerMm: sanitizeOuterMm(i.outerMm),
     ...sanitizeBraceAt(i.braceAt),
     ...sanitizePortAt(i.portAt),
+    ...sanitizeExtraBraces(i.extraBraces),
   };
 }
 

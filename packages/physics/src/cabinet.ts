@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Spinsycle
 // SPDX-License-Identifier: AGPL-3.0-only
 // Cabinet, cut list and sheets (spec: "Cabinet, cut list and sheets"). Rectangular boxes with butt joints; metres.
+import { type BraceItem, extraBracesVolume } from './braces';
 
 /** Driver displacement is K Sd^1.5 (m3): an estimate for magnet, frame and cone. */
 export const DRIVER_DISP_K = 0.15;
@@ -79,9 +80,10 @@ export interface BoxGeometry {
 
 /**
  * Interior dimensions of a rectangular box holding `vNet` m3 of air after `disp` m3 of fixed displacement, braces and
- * (band-pass) a divider panel. Interior proportions rw:rh:rd. Eight fixed-point passes, because braces depend on the size.
+ * (band-pass) a divider panel. Interior proportions rw:rh:rd. Eight fixed-point passes, because braces depend on the size. `extra`: the
+ * other brace kinds (1.33), their air taken as well; `reachM` is how far the deepest driver reaches in, for a magnet support's length.
  */
-export function solveBox(vNet: number, disp: number, rw: number, rh: number, rd: number, t: number, brace: Brace, divider: boolean | number, braceFrac?: readonly number[]): BoxGeometry {
+export function solveBox(vNet: number, disp: number, rw: number, rh: number, rd: number, t: number, brace: Brace, divider: boolean | number, braceFrac?: readonly number[], extra: readonly BraceItem[] = [], reachM = 0): BoxGeometry {
   const nDiv = typeof divider === 'number' ? divider : divider ? 1 : 0;
   let braces = 0;
   let n = 0;
@@ -94,7 +96,7 @@ export function solveBox(vNet: number, disp: number, rw: number, rh: number, rd:
     h = s * rh;
     d = s * rd;
     n = braceCount(brace, d);
-    braces = n * braceVolume(w, h, t) + nDiv * w * h * t;
+    braces = n * braceVolume(w, h, t) + nDiv * w * h * t + extraBracesVolume(extra, w, h, d, t, reachM);
   }
   return { wI: w, hI: h, dI: d, wO: w + 2 * t, hO: h + 2 * t, dO: d + 2 * t, braces: n, braceAt: braceSpots(n, d, t, braceFrac), netM3: w * h * d - disp - braces };
 }
