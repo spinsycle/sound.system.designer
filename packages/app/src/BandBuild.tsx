@@ -42,7 +42,7 @@ export function BandBuildControls({ project, k, onChange }: { project: Project; 
       <DoubleBaffleControls idp={`band-${k}`} on={band.build.doubleBaffle === true} outerMm={band.build.outerMm ?? 0} wallMm={project.shop.thicknessMm} onChange={setBuild} />
       <p className="hint">
         {usesProportions(band.design) ? 'Proportions of the inside, width : height : depth' : 'Inside size'}
-        {shape !== 'box' ? ' (the width is the wide end; a tapered box is for sealed, ported and passive-radiator boxes with one driver)' : ''}. {cabinets.map((c) => `${c.title}: ${mm(c.geometry.wI)} x ${mm(c.geometry.hI)} x ${mm(c.geometry.dI)} ${u} inside`).join('; ') || 'Horn sections only.'} Wall material and sheets are on the Build page.
+        {shape !== 'box' ? ' (the width is the wide end; a tapered box is for sealed, ported and passive-radiator boxes with one driver)' : ''}. {(cabinets.map((c) => `${c.title}: ${mm(c.geometry.wI)} x ${mm(c.geometry.hI)} x ${mm(c.geometry.dI)} ${u} inside`).join('; ') || 'Horn sections only') + '.'} Wall material and sheets are on the Build page.
       </p>
     </Section>
   );
