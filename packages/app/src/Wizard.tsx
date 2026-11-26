@@ -10,12 +10,13 @@ import { CarView } from './CarView';
 import { CrossoverView } from './CrossoverView';
 import { TARGET_LABEL, applyToDesign } from './crossoverapply';
 import { SpeakerView } from './SpeakerView';
+import { SystemView } from './SystemView';
 import { ViewerDock } from './Viewer3D';
-import { type BoxDraft, type BoxWizKind, BOX_STEPS, WIZ_KINDS, type WizStep, applyDraft, blocker, draftItem, startDraft } from './boxwizard';
+import { type BoxDraft, type BoxWizKind, BOX_STEPS, SYSTEM_STEPS, type SystemStart, WIZ_KINDS, type WizStep, applyDraft, blocker, draftItem, startDraft, startSystemDraft } from './boxwizard';
 import { type DriverDb } from './drivers/library';
 import { bandKinds } from './drivers/pick';
-import { type SavedItem, mergeItems } from './saved';
-import { type Project, bandDriverPowerW, bandName } from './system';
+import { type SavedItem, TYPE_PLURAL, applyItem, makeItem, mergeItems } from './saved';
+import { type Project, TEMPLATES, bandDriverPowerW, bandName, computeSystem, sanitizeProject } from './system';
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 
@@ -225,6 +226,224 @@ export function BoxWizard(p: { title?: string; kinds?: readonly BoxWizKind[]; pr
                 </button>
               );
             })}
+        </>
+      }
+    >
+      {body()}
+    </WizardFrame>
+  );
+}
+
+/**
+ * The System wizard (1.38): a PA system in order, on a draft. The Crossover step can open the Crossover wizard and the Boxes step
+ * the Box wizard (locked to that band) on the same draft; what they finish with comes back into the draft, never the design.
+ */
+export function SystemWizard(p: { project: Project; db: DriverDb; items: SavedItem[]; onItems: (i: SavedItem[]) => void; onLoad: (p: Project, message: string) => void; onClose: () => void }) {
+  const [start, setStart] = useState<SystemStart>({ from: 'current' });
+  const [draft, setDraft] = useState<Project | null>(null);
+  const [from, setFrom] = useState('');
+  const [at, setAt] = useState(0);
+  const [name, setName] = useState(p.project.name);
+  const [msg, setMsg] = useState('');
+  const [nested, setNested] = useState<{ kind: 'crossover' } | { kind: 'box'; band: number } | null>(null);
+  const [xoPick, setXoPick] = useState('');
+  const [boxPick, setBoxPick] = useState<Record<number, string>>({});
+  const step = SYSTEM_STEPS[at]!;
+  const of = (t: SavedItem['type']): SavedItem[] => p.items.filter((it) => it.type === t);
+  /** Back to a system draft after a nested wizard or a load (they may set another page or band). */
+  const keep = (next: Project): Project => sanitizeProject({ ...next, kind: 'system', view: 'system', selected: 0 });
+  const today = (): string => new Date().toISOString().slice(0, 10);
+  /** A nested wizard's message, said of this draft: no undo (nothing in the design changed) and no other page to open. */
+  const plain = (m: string): string => m.replace(/ ?"Undo last load" brings back what you had\./, '').replace(/ Open that page to see it;?/, '').replace(' is now in the design', ' is now in this system');
+
+  const go = (k: number): void => {
+    setMsg('');
+    if (at === 0 && k > 0) {
+      const key = JSON.stringify(start);
+      if (!draft || key !== from) {
+        setDraft(startSystemDraft(p.project, start));
+        setFrom(key);
+      }
+    }
+    setAt(k);
+  };
+
+  if (draft && nested) {
+    const back = (next: Project, message: string): void => {
+      let d = keep(next);
+      let m = plain(message);
+      if (nested.kind === 'crossover') {
+        const r = applyToDesign({ ...d, xo: next.xo }, 'system');
+        d = r.ok ? keep(r.project) : d;
+        m = r.ok ? plain(r.message) : `The crossover was kept but not applied: ${r.reason}`;
+      }
+      setDraft(d);
+      setNested(null);
+      setMsg(m);
+    };
+    return nested.kind === 'crossover' ? (
+      <BoxWizard key="sys-xo" title="Crossover wizard (for the System wizard)" kinds={['crossover']} project={{ ...draft, kind: 'crossover' }} db={p.db} items={p.items} onItems={p.onItems} onLoad={back} onClose={() => setNested(null)} />
+    ) : (
+      <BoxWizard key={`sys-box-${nested.band}`} title={`Box wizard: ${bandName(draft.nBands, nested.band)} band (for the System wizard)`} kinds={['box']} project={{ ...draft, selected: nested.band }} db={p.db} items={p.items} onItems={p.onItems} onLoad={back} onClose={() => setNested(null)} />
+    );
+  }
+
+  const blocked = step.id === 'finish' && !name.trim() ? 'Give it a name first.' : '';
+  const finish = (use: boolean, keepIt: boolean): void => {
+    if (!draft) return;
+    const item = makeItem(draft, 'system', name.trim(), today());
+    if (keepIt) p.onItems(mergeItems(p.items, [item]).items);
+    if (use) p.onLoad(applyItem(p.project, item), `${item.name} is now the PA system${keepIt ? ' and saved to the library' : ''}. "Undo last load" brings back what you had.`);
+    else setMsg(`Saved "${item.name}" to the library. Close the wizard, or go Back to change it.`);
+  };
+
+  const status = msg && (
+    <p className="hint" role="status">
+      {msg}
+    </p>
+  );
+
+  const body = (): ReactNode => {
+    if (step.id === 'start' || !draft) {
+      return (
+        <div className="controls wizard-start">
+          <fieldset>
+            <legend>Start from</legend>
+            <label className="block">
+              <input type="radio" name="sys-start" checked={start.from === 'current'} onChange={() => setStart({ from: 'current' })} /> The PA system as it is now ({p.project.nBands} band{p.project.nBands === 1 ? '' : 's'})
+            </label>
+            <label className="block">
+              <input type="radio" name="sys-start" checked={start.from === 'template'} onChange={() => setStart({ from: 'template', index: 0 })} /> A starting point:{' '}
+              <select aria-label="Starting point" value={start.from === 'template' ? start.index : 0} onChange={(e) => setStart({ from: 'template', index: Number(e.target.value) })}>
+                {TEMPLATES.map((t, i) => (
+                  <option key={t.label} value={i}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {start.from === 'template' && <p className="hint">{TEMPLATES[start.index]!.description}</p>}
+            <label className="block">
+              <input type="radio" name="sys-start" checked={start.from === 'fresh'} onChange={() => setStart({ from: 'fresh' })} /> A fresh default
+            </label>
+          </fieldset>
+          {draft && <p className="hint">Changing this and pressing Next starts again from it; leaving it as it was keeps your work.</p>}
+        </div>
+      );
+    }
+    if (step.id === 'finish') {
+      return (
+        <div className="controls">
+          <div className="field">
+            <label htmlFor="sys-name">Name</label>
+            <input id="sys-name" type="text" className="left" size={30} value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <p className="hint">Saving with a name already in the library replaces that one. Using it replaces the PA system's bands, boxes, amps and crossover; the project name, shop, invoice, home speaker, car and Crossover page are kept.</p>
+          {status}
+        </div>
+      );
+    }
+    const c = step.id === 'boxes' ? computeSystem(draft) : null;
+    return (
+      <>
+        {step.id === 'xo' && (
+          <div className="actions">
+            <select aria-label="Saved crossover" value={xoPick} onChange={(e) => setXoPick(e.target.value)}>
+              <option value="">{of('crossover').length ? `Saved ${TYPE_PLURAL.crossover}…` : `No saved ${TYPE_PLURAL.crossover} yet`}</option>
+              {of('crossover').map((it) => (
+                <option key={it.id} value={it.id}>
+                  {it.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={!xoPick}
+              onClick={() => {
+                const it = p.items.find((x) => x.id === xoPick);
+                if (it?.type !== 'crossover') return;
+                const r = applyToDesign({ ...draft, xo: it.item }, 'system');
+                if (!r.ok) return setMsg(r.reason);
+                setDraft(keep(r.project));
+                setMsg(plain(r.message));
+              }}
+            >
+              Apply the saved crossover
+            </button>
+            <button type="button" onClick={() => setNested({ kind: 'crossover' })}>
+              Build one with the Crossover wizard
+            </button>
+          </div>
+        )}
+        {step.id === 'boxes' && c && (
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" className="left">Band</th>
+                <th scope="col" className="left">Box now</th>
+                <th scope="col" className="left">Change it</th>
+              </tr>
+            </thead>
+            <tbody>
+              {c.bands.slice(0, draft.nBands).map((b, k) => (
+                <tr key={k}>
+                  <th scope="row" className="left">{b.name}</th>
+                  <td className="left">{b.summary}</td>
+                  <td className="left">
+                    <select aria-label={`Saved PA box for the ${b.name} band`} value={boxPick[k] ?? ''} onChange={(e) => setBoxPick({ ...boxPick, [k]: e.target.value })}>
+                      <option value="">{of('box').length ? `Saved ${TYPE_PLURAL.box}…` : `No saved ${TYPE_PLURAL.box} yet`}</option>
+                      {of('box').map((it) => (
+                        <option key={it.id} value={it.id}>
+                          {it.name}
+                        </option>
+                      ))}
+                    </select>{' '}
+                    <button
+                      type="button"
+                      disabled={!boxPick[k]}
+                      onClick={() => {
+                        const it = p.items.find((x) => x.id === boxPick[k]);
+                        if (!it) return;
+                        setDraft(keep(applyItem(draft, it, k)));
+                        setMsg(`${it.name} is now the ${b.name} box.`);
+                      }}
+                    >
+                      Use it
+                    </button>{' '}
+                    <button type="button" onClick={() => setNested({ kind: 'box', band: k })}>
+                      Build one with the Box wizard
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {status}
+        <SystemView project={draft} onChange={(next) => setDraft(keep(next))} wiz={step.id} />
+      </>
+    );
+  };
+
+  return (
+    <WizardFrame
+      title="System wizard"
+      steps={SYSTEM_STEPS}
+      at={at}
+      onAt={go}
+      blocked={blocked}
+      onClose={p.onClose}
+      last={
+        <>
+          <button type="button" disabled={blocked !== ''} onClick={() => finish(false, true)}>
+            Save to library
+          </button>
+          <button type="button" disabled={blocked !== ''} onClick={() => finish(true, false)}>
+            Use as the PA system
+          </button>
+          <button type="button" className="on" disabled={blocked !== ''} onClick={() => finish(true, true)}>
+            Save and use
+          </button>
         </>
       }
     >

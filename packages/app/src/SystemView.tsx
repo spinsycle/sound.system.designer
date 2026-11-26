@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The whole system: bands, crossover points, trims, and the summed response in dB SPL.
 import { useMemo, useState } from 'react';
+import { shows } from './boxwizard';
 import { Field } from './BoxDesigner';
 import { Chart } from './Chart';
 import { ShapeControls } from './ShapeControls';
@@ -12,8 +13,10 @@ const divisors = (n: number): number[] => Array.from({ length: n }, (_, i) => i 
 const wiringLabel = (n: number, s: number): string => (n === 1 ? 'One driver' : s === 1 ? 'All in parallel' : s === n ? 'All in series' : `${s} in series, ${n / s} strings in parallel`);
 const CAUSES = { amp: 'the amp', heat: 'driver power', excursion: 'cone excursion' } as const;
 
-export function SystemView({ project, onChange }: { project: Project; onChange: (p: Project) => void }) {
+export function SystemView({ project, onChange, wiz }: { project: Project; onChange: (p: Project) => void; wiz?: string }) {
   const loc = useLocalize();
+  /** In the System wizard, only this step's parts show (1.38). */
+  const v = (part: string): boolean => shows('system', wiz, part);
   const [hover, setHover] = useState<number | null>(null);
   const [template, setTemplate] = useState(0);
   const c = useMemo(() => computeSystem(project), [project]);
@@ -32,7 +35,10 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
   return (
     <main>
       <div className="controls">
+        {(v('template') || v('bands') || v('points') || v('level')) && (
         <Section title="System">
+          {v('template') && (
+          <>
           <div className="field stacked">
             <label htmlFor="template">Starting point</label>
             <select id="template" value={template} onChange={(e) => setTemplate(Number(e.target.value))}>
@@ -47,9 +53,17 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
           <button type="button" onClick={() => onChange(applyTemplate(project, template))}>
             Load it (replaces every band)
           </button>
+          </>
+          )}
 
+          {v('bands') && (
+          <>
           <h3>Bands</h3>
           <Choice id="n-bands" label="Number of bands" value={project.nBands} options={Array.from({ length: MAX_BANDS }, (_, i) => ({ id: i + 1, label: String(i + 1) }))} onPick={(nBands) => set({ nBands })} />
+          </>
+          )}
+          {v('points') && (
+          <>
           {c.xover.map((_, k) => (
             <Field
               key={k}
@@ -63,16 +77,20 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
           {project.nBands > 1 && <ShapeControls idp="pa" shape={project.xoShape} onChange={(xoShape) => set({ xoShape })} />}
           <Field id="lowest" range={LOWEST_RANGE} value={project.lowestHz} onChange={(v) => set({ lowestHz: v })} />
           <Field id="distance" range={DISTANCE_RANGE} value={project.distanceM} onChange={(v) => set({ distanceM: v })} />
-          {project.nBands > 1 && (
+          </>
+          )}
+          {v('level') && project.nBands > 1 && (
             <button type="button" onClick={level}>
               Level the bands
             </button>
           )}
         </Section>
+        )}
 
       </div>
 
       <div className="charts one">
+        {v('chart') && (
         <Chart
           title="System level"
           unit="dB SPL"
@@ -86,6 +104,8 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
           hover={hover}
           onHover={setHover}
         />
+        )}
+        {v('tables') && (
         <Section title="Bands">
           <div className="tables2">
           <div>
@@ -177,6 +197,8 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
             </ul>
           </Notes>
         </Section>
+        )}
+        {(v('trims') || v('amps')) && (
         <div className="bandcards">
           {c.bands.map((b, k) => {
             const band = project.bands[k]!;
@@ -187,6 +209,8 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
                   {b.name}
                 </h2>
                 <p className="hint">{loc(b.summary)}</p>
+                {v('trims') && (
+                <>
                 <Field id={`trim-${k}`} slider range={BAND_RANGES.trimDb} value={band.trimDb} onChange={(v) => setBand(k, { trimDb: v })} />
                 <Field id={`delay-${k}`} slider range={BAND_RANGES.delayMs} value={band.delayMs} onChange={(v) => setBand(k, { delayMs: v })} />
                 <div className="checks">
@@ -196,11 +220,16 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
                       {key[0]!.toUpperCase() + key.slice(1)}
                     </label>
                   ))}
+                  {!wiz && (
                   <button type="button" onClick={() => set({ selected: k, view: 'box' })}>
                     Edit this box
                   </button>
+                  )}
                 </div>
-  
+                </>
+                )}
+                {v('amps') && (
+                <>
                 <h3>Drivers and amp</h3>
                 <Field id={`count-${k}`} range={COUNT_RANGE} value={band.count} onChange={(v) => setBand(k, { count: Math.round(v) })} />
                 <div className="field">
@@ -225,10 +254,13 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
                   </select>
                 </div>
                 <Field id={`ampmin-${k}`} range={BAND_RANGES.ampMinLoadOhm} value={band.ampMinLoadOhm} onChange={(v) => setBand(k, { ampMinLoadOhm: v })} />
+                </>
+                )}
               </section>
             );
           })}
         </div>
+        )}
       </div>
     </main>
   );

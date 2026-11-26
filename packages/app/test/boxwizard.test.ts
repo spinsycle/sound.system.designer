@@ -106,3 +106,36 @@ describe('crossover wizard (1.37)', () => {
     expect(W.draftItem(d, NOW, () => 'x').type).toBe('crossover');
   });
 });
+
+describe('system wizard (1.38)', () => {
+  const p = { ...roots, name: 'mine', nBands: 2 };
+
+  it('starts with What, ends with Finish, every middle step shows the system level', () => {
+    const ids = W.SYSTEM_STEPS.map((s) => s.id);
+    expect([ids[0], ids.at(-1), new Set(ids).size]).toEqual(['start', 'finish', ids.length]);
+    for (const s of W.SYSTEM_STEPS.slice(1, -1)) expect(W.shows('system', s.id, 'chart'), s.id).toBe(true);
+  });
+
+  it('the page\'s own starting-point picker never shows in a step (the What step has its own)', () => {
+    for (const s of W.SYSTEM_STEPS) expect(W.shows('system', s.id, 'template')).toBe(false);
+    expect(W.shows('system', undefined, 'template')).toBe(true);
+  });
+
+  it('from the system as it is: the same bands, on the System page', () => {
+    const d = W.startSystemDraft({ ...p, kind: 'speaker', view: 'build' }, { from: 'current' });
+    expect([d.nBands, d.bands, d.kind, d.view]).toEqual([2, p.bands, 'system', 'system']);
+  });
+
+  it('from a starting point: that template, keeping the project name, shop and speaker', () => {
+    const k = S.TEMPLATES.findIndex((t) => t.label === '3-way PA');
+    const d = W.startSystemDraft(p, { from: 'template', index: k });
+    expect(d).toEqual(S.sanitizeProject({ ...S.applyTemplate(p, k), kind: 'system', view: 'system', selected: 0 }));
+    expect([d.nBands, d.name, d.shop, d.speaker]).toEqual([3, 'mine', p.shop, p.speaker]);
+  });
+
+  it('fresh: the default system, keeping everything else', () => {
+    const d = W.startSystemDraft(p, { from: 'fresh' });
+    expect([d.nBands, d.xover, d.bands]).toEqual([S.DEFAULT_PROJECT.nBands, S.DEFAULT_PROJECT.xover, S.DEFAULT_PROJECT.bands]);
+    expect([d.name, d.xo, d.car]).toEqual(['mine', p.xo, p.car]);
+  });
+});

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The Box wizard's steps (1.36): which parts of the box, home speaker or car page each step shows, what may stop Next, and how a
 // draft is started and finished. The pages themselves draw the parts; a page given no step shows everything, as before.
-import { type Project, DEFAULT_PROJECT, bandName, sanitizeProject } from './system';
-import { type ItemType, type SavedItem, applyItem, makeItem } from './saved';
+import { type Project, DEFAULT_PROJECT, applyTemplate, bandName, sanitizeProject } from './system';
+import { type ItemType, type SavedItem, applyItem, makeItem, payloadOf } from './saved';
 
 export type BoxWizKind = 'box' | 'speaker' | 'car' | 'crossover';
 export interface WizStep {
@@ -83,10 +83,16 @@ const PARTS: Record<string, readonly string[]> = {
   'crossover/align': ['align', 'compare', 'sum', 'filters', 'phase', 'delay'],
   'crossover/circuit': ['circuit', 'circuits', 'polarity', 'sum', 'zamp'],
   'crossover/check': ['parts', 'check', 'polarity', 'sum', 'filters', 'phase', 'delay', 'zamp'],
+  // PA system page (1.38)
+  'system/xo': ['bands', 'points', 'chart'],
+  'system/boxes': ['chart'],
+  'system/amps': ['amps', 'tables', 'chart'],
+  'system/level': ['level', 'trims', 'chart'],
+  'system/check': ['chart', 'tables'],
 };
 
 /** Whether a page part shows in a wizard step; true outside the wizard. */
-export const shows = (kind: BoxWizKind, step: string | undefined, part: string): boolean => !step || (PARTS[`${kind}/${step}`] ?? []).includes(part);
+export const shows = (kind: BoxWizKind | 'system', step: string | undefined, part: string): boolean => !step || (PARTS[`${kind}/${step}`] ?? []).includes(part);
 
 export interface BoxDraft {
   kind: BoxWizKind;
@@ -128,3 +134,24 @@ export const draftItem = (draft: BoxDraft, now: string, mint?: () => string): Sa
 
 /** The current project with the finished draft copied in (a box into its band, a speaker or car sub onto its page). */
 export const applyDraft = (p: Project, draft: BoxDraft, now: string): Project => applyItem(p, draftItem(draft, now), draft.band);
+
+// -- the System wizard (1.38) ---------------------------------------------------------------------------------------------
+
+export const SYSTEM_STEPS: readonly WizStep[] = [
+  { id: 'start', label: 'What', hint: 'Start from the PA system as it is, from one of the starting points, or from a fresh default.' },
+  { id: 'xo', label: 'Bands and crossover', hint: 'How many bands, where they cross and the filter shape; or apply a saved crossover, or build one with the Crossover wizard.' },
+  { id: 'boxes', label: 'Boxes', hint: 'A box for each band: keep it, use a saved PA box, or build one with the Box wizard.' },
+  { id: 'amps', label: 'Drivers and amps', hint: 'How many drivers each band has, how they are wired, and the amplifier for each band.' },
+  { id: 'level', label: 'Level', hint: 'Level the bands, then trim, delay or flip a band by ear or by the plot.' },
+  { id: 'check', label: 'Check', hint: 'The system level, how loud it goes, what stops it first, and any warnings.' },
+  { id: 'finish', label: 'Finish', hint: 'Name it, then save it to the library, use it as the PA system now, or both.' },
+];
+
+/** Where a system draft starts: the PA system as it is, starting point n, or the app's default system. */
+export type SystemStart = { from: 'current' } | { from: 'template'; index: number } | { from: 'fresh' };
+
+/** The draft project the System wizard edits: everything else in the project is kept, so it can be used back in. */
+export function startSystemDraft(p: Project, start: SystemStart): Project {
+  const base = start.from === 'template' ? applyTemplate(p, start.index) : start.from === 'fresh' ? { ...p, ...payloadOf(DEFAULT_PROJECT, 'system') } : p;
+  return sanitizeProject({ ...base, kind: 'system', view: 'system', selected: 0 });
+}
