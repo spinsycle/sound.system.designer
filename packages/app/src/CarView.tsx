@@ -51,7 +51,7 @@ import type { DriverKind } from './drivers/entry';
 import { BOX_KINDS, BOX_RANGES, BP6_RANGES, BP8_LAYOUTS, BP8_RANGES, CUSTOM_CLASS, CUSTOM_RANGES, type Design, EXTRA_RANGES, PR_RANGES, type PassiveDesign, passiveDefaults } from './model';
 import { type Project, sanitizeProject } from './system';
 import { ViewerDock } from './Viewer3D';
-import { Choice, Section } from './ui';
+import { Choice, Section, Notes } from './ui';
 
 const CAUSES = { amp: 'the amp', heat: 'driver power', excursion: 'cone excursion' } as const;
 const divisors = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1).filter((s) => n % s === 0);
@@ -225,7 +225,9 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
           {d.type === 'passive' &&
             (['sdpCm2', 'vapL', 'massG', 'xmaxMm'] as (keyof PassiveDesign)[]).map((k) => <Field key={k} id={`car-pr-${k}`} range={PR_RANGES[k]} value={d.pr[k]} onChange={(x) => setDesign({ pr: { ...d.pr, [k]: x } })} />)}
           {d.type === 'passive' && <p className="hint">One radiator for each sub; leave a field at 0 and it copies the sub's cone. Add the mass the cut list gives to tune the box.</p>}
-          {(d.type === 'bandpass6' || d.type === 'bandpass8') && <p className="hint">A starting box for 30 to 60 Hz (an SPL-style passband); the box page's design helper (the PA page) finds others. Built one box per sub, side by side. Not from the Cookbook: see the box page's notes.</p>}
+          {(d.type === 'bandpass6' || d.type === 'bandpass8') && <Notes>
+   <p>A starting box for 30 to 60 Hz (an SPL-style passband); the box page's design helper (the PA page) finds others. Built one box per sub, side by side. Not from the Cookbook: see the box page's notes.</p>
+ </Notes>}
           <h3>Driver layout</h3>
           <LayoutControls layout={d.layout} count={isBandpass ? 1 : c.count} onChange={(layout) => setDesign({ layout })} idp="car" />
         </Section>
@@ -282,91 +284,10 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
           </button>
         </Section>
 
-        <Section title="12 V supply">
-          <Choice id="car-amp-class" label="Amplifier class" value={c.ampClass} options={[{ id: 'd', label: 'Class D' }, { id: 'ab', label: 'Class AB' }]} onPick={(ampClass) => set({ ampClass })} />
-          <p className="hint">Efficiency {AMP_EFFICIENCY[c.ampClass]} (a rule of thumb: class D about 0.85, class AB about 0.6).</p>
-          <Field id="car-supply" range={CAR_RANGES.supplyV} value={c.supplyV} onChange={(x) => set({ supplyV: x })} />
-          <div className="field">
-            <label htmlFor="car-awg">Cable gauge</label>
-            <select id="car-awg" value={c.cableAwg} onChange={(e) => set({ cableAwg: Number(e.target.value) })}>
-              {CABLE_AWGS.map((a) => (
-                <option key={a} value={a}>
-                  {a === 0 ? '0 AWG (1/0)' : `${a} AWG`}
-                </option>
-              ))}
-            </select>
-          </div>
-          <Field id="car-cable" range={CAR_RANGES.cableM} value={c.cableM} onChange={(x) => set({ cableM: x })} />
-          <div className="field stacked">
-            <label htmlFor="car-duty">On music the amp averages</label>
-            <select id="car-duty" value={c.duty} onChange={(e) => set({ duty: Number(e.target.value) })}>
-              {MUSIC_DUTIES.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <Field id="car-alt" range={CAR_RANGES.alternatorA} value={c.alternatorA} onChange={(x) => set({ alternatorA: x })} />
-          <Field id="car-other" range={CAR_RANGES.otherLoadsA} value={c.otherLoadsA} onChange={(x) => set({ otherLoadsA: x })} />
-          <p className="hint">The cable is the power run from the battery; the ground return is taken as the same gauge and length.</p>
-        </Section>
-
-        <Section title="Front speakers">
-          <div className="checks">
-            <label>
-              <input type="checkbox" checked={fr.enabled} onChange={(e) => setFront({ enabled: e.target.checked })} />
-              Add front speakers (a pair) to the system
-            </label>
-          </div>
-          {fr.enabled && (
-            <>
-              <Choice id="front-type" label="Front type" value={fr.type} options={[{ id: 'component', label: 'Component set' }, { id: 'coaxial', label: 'Coaxial' }]} onPick={(type) => setFront({ type })} />
-              <Choice id="front-mount" label="Mounting place" value={fr.mount} options={(Object.keys(MOUNT_DEFAULTS) as FrontMount[]).map((k) => ({ id: k, label: MOUNT_DEFAULTS[k].label }))} onPick={(mount) => setFront({ mount })} />
-              <div className="field">
-                <DriverPicker
-                  id="front-class"
-                  label={fr.type === 'coaxial' ? 'Coaxial' : 'Woofer'}
-                  design={wooferDesign(fr)}
-                  db={db}
-                  allowCustom={false}
-                  kinds={fr.type === 'coaxial' ? COAX_KINDS : WOOFER_KINDS}
-                  groups={[{ label: 'Generic classes', classes: (fr.type === 'coaxial' ? FRONT_COAX_CLASSES : FRONT_COMPONENT_CLASSES).map((n) => P.ALL_DRIVER_CLASSES.findIndex((d) => d.name === n)) }]}
-                  onChange={(patch) => setFront(frontPatchFrom('woofer', patch))}
-                />
-              </div>
-              {fr.type === 'component' && (
-                <DriverPicker
-                  id="front-tweeter"
-                  label="Tweeter"
-                  design={tweeterDesign(fr)}
-                  db={db}
-                  allowCustom={false}
-                  kinds={TWEETER_KINDS}
-                  groups={[{ label: 'Generic classes', classes: FRONT_TWEETER_CLASSES.map((n) => P.ALL_DRIVER_CLASSES.findIndex((d) => d.name === n)) }]}
-                  onChange={(patch) => setFront(frontPatchFrom('tweeter', patch))}
-                />
-              )}
-              <Field id="front-air" slider range={FRONT_RANGES.airL} value={fr.airL} onChange={(x) => setFront({ airL: x })} />
-              <Field id="front-xsub" slider range={FRONT_RANGES.xoverSubHz} value={fr.xoverSubHz} onChange={(x) => setFront({ xoverSubHz: x })} />
-              {fr.type === 'component' && <Field id="front-xtw" slider range={FRONT_RANGES.xoverTweeterHz} value={fr.xoverTweeterHz} onChange={(x) => setFront({ xoverTweeterHz: x })} />}
-              <ShapeControls idp="front" shape={fr.shape} onChange={(shape) => setFront({ shape })} />
-              <Field id="front-trim" slider range={FRONT_RANGES.trimDb} value={fr.trimDb} onChange={(x) => setFront({ trimDb: x })} />
-              {fr.type === 'component' && <Field id="front-twtrim" slider range={FRONT_RANGES.tweeterTrimDb} value={fr.tweeterTrimDb} onChange={(x) => setFront({ tweeterTrimDb: x })} />}
-              <button type="button" onClick={() => setCar(levelFront(c))}>
-                Level the fronts to the sub
-              </button>
-              <h3>Fit</h3>
-              <Field id="front-depth" range={FRONT_RANGES.depthCm} value={fr.depthCm} onChange={(x) => setFront({ depthCm: x })} />
-              <Field id="front-opening" range={FRONT_RANGES.openingCm} value={fr.openingCm} onChange={(x) => setFront({ openingCm: x })} />
-              <Field id="front-ring" range={FRONT_RANGES.ringCm} value={fr.ringCm} onChange={(x) => setFront({ ringCm: x })} />
-              <p className="hint">The air, depth and opening start at generic values for the place you chose: set your own. Levels are for one speaker. A door is leaky, so its air is a rough guess.</p>
-            </>
-          )}
-        </Section>
       </div>
 
       <div className="charts one">
+        <div className="pair">
         <ViewerDock project={project} focusBand={0} onChange={onChange} />
         {fr.enabled ? (
           <Chart
@@ -401,6 +322,7 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
           onHover={setHover}
         />
         )}
+        </div>
         <Section title="How loud it goes">
           <table>
             <tbody>
@@ -481,12 +403,98 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
               ))}
             </ul>
           )}
-          <ul className="notes">
+          <Notes>
+          <ul>
             {[...v.notes, ...(fr.enabled ? sys.notes : [])].map((n) => (
               <li key={n}>{n}</li>
             ))}
           </ul>
+          </Notes>
         </Section>
+        <div className="bandcards">
+          <Section title="12 V supply">
+            <Choice id="car-amp-class" label="Amplifier class" value={c.ampClass} options={[{ id: 'd', label: 'Class D' }, { id: 'ab', label: 'Class AB' }]} onPick={(ampClass) => set({ ampClass })} />
+            <p className="hint">Efficiency {AMP_EFFICIENCY[c.ampClass]} (a rule of thumb: class D about 0.85, class AB about 0.6).</p>
+            <Field id="car-supply" range={CAR_RANGES.supplyV} value={c.supplyV} onChange={(x) => set({ supplyV: x })} />
+            <div className="field">
+              <label htmlFor="car-awg">Cable gauge</label>
+              <select id="car-awg" value={c.cableAwg} onChange={(e) => set({ cableAwg: Number(e.target.value) })}>
+                {CABLE_AWGS.map((a) => (
+                  <option key={a} value={a}>
+                    {a === 0 ? '0 AWG (1/0)' : `${a} AWG`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Field id="car-cable" range={CAR_RANGES.cableM} value={c.cableM} onChange={(x) => set({ cableM: x })} />
+            <div className="field">
+              <label htmlFor="car-duty">On music the amp averages</label>
+              <select id="car-duty" value={c.duty} onChange={(e) => set({ duty: Number(e.target.value) })}>
+                {MUSIC_DUTIES.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Field id="car-alt" range={CAR_RANGES.alternatorA} value={c.alternatorA} onChange={(x) => set({ alternatorA: x })} />
+            <Field id="car-other" range={CAR_RANGES.otherLoadsA} value={c.otherLoadsA} onChange={(x) => set({ otherLoadsA: x })} />
+            <p className="hint">The cable is the power run from the battery; the ground return is taken as the same gauge and length.</p>
+          </Section>
+
+          <Section title="Front speakers">
+            <div className="checks">
+              <label>
+                <input type="checkbox" checked={fr.enabled} onChange={(e) => setFront({ enabled: e.target.checked })} />
+                Add front speakers (a pair) to the system
+              </label>
+            </div>
+            {fr.enabled && (
+              <>
+                <Choice id="front-type" label="Front type" value={fr.type} options={[{ id: 'component', label: 'Component set' }, { id: 'coaxial', label: 'Coaxial' }]} onPick={(type) => setFront({ type })} />
+                <Choice id="front-mount" label="Mounting place" value={fr.mount} options={(Object.keys(MOUNT_DEFAULTS) as FrontMount[]).map((k) => ({ id: k, label: MOUNT_DEFAULTS[k].label }))} onPick={(mount) => setFront({ mount })} />
+                <div className="field">
+                  <DriverPicker
+                    id="front-class"
+                    label={fr.type === 'coaxial' ? 'Coaxial' : 'Woofer'}
+                    design={wooferDesign(fr)}
+                    db={db}
+                    allowCustom={false}
+                    kinds={fr.type === 'coaxial' ? COAX_KINDS : WOOFER_KINDS}
+                    groups={[{ label: 'Generic classes', classes: (fr.type === 'coaxial' ? FRONT_COAX_CLASSES : FRONT_COMPONENT_CLASSES).map((n) => P.ALL_DRIVER_CLASSES.findIndex((d) => d.name === n)) }]}
+                    onChange={(patch) => setFront(frontPatchFrom('woofer', patch))}
+                  />
+                </div>
+                {fr.type === 'component' && (
+                  <DriverPicker
+                    id="front-tweeter"
+                    label="Tweeter"
+                    design={tweeterDesign(fr)}
+                    db={db}
+                    allowCustom={false}
+                    kinds={TWEETER_KINDS}
+                    groups={[{ label: 'Generic classes', classes: FRONT_TWEETER_CLASSES.map((n) => P.ALL_DRIVER_CLASSES.findIndex((d) => d.name === n)) }]}
+                    onChange={(patch) => setFront(frontPatchFrom('tweeter', patch))}
+                  />
+                )}
+                <Field id="front-air" slider range={FRONT_RANGES.airL} value={fr.airL} onChange={(x) => setFront({ airL: x })} />
+                <Field id="front-xsub" slider range={FRONT_RANGES.xoverSubHz} value={fr.xoverSubHz} onChange={(x) => setFront({ xoverSubHz: x })} />
+                {fr.type === 'component' && <Field id="front-xtw" slider range={FRONT_RANGES.xoverTweeterHz} value={fr.xoverTweeterHz} onChange={(x) => setFront({ xoverTweeterHz: x })} />}
+                <ShapeControls idp="front" shape={fr.shape} onChange={(shape) => setFront({ shape })} />
+                <Field id="front-trim" slider range={FRONT_RANGES.trimDb} value={fr.trimDb} onChange={(x) => setFront({ trimDb: x })} />
+                {fr.type === 'component' && <Field id="front-twtrim" slider range={FRONT_RANGES.tweeterTrimDb} value={fr.tweeterTrimDb} onChange={(x) => setFront({ tweeterTrimDb: x })} />}
+                <button type="button" onClick={() => setCar(levelFront(c))}>
+                  Level the fronts to the sub
+                </button>
+                <h3>Fit</h3>
+                <Field id="front-depth" range={FRONT_RANGES.depthCm} value={fr.depthCm} onChange={(x) => setFront({ depthCm: x })} />
+                <Field id="front-opening" range={FRONT_RANGES.openingCm} value={fr.openingCm} onChange={(x) => setFront({ openingCm: x })} />
+                <Field id="front-ring" range={FRONT_RANGES.ringCm} value={fr.ringCm} onChange={(x) => setFront({ ringCm: x })} />
+                <p className="hint">The air, depth and opening start at generic values for the place you chose: set your own. Levels are for one speaker. A door is leaky, so its air is a rough guess.</p>
+              </>
+            )}
+          </Section>
+        </div>
       </div>
     </main>
   );

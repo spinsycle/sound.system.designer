@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { Chart, niceScale } from './Chart';
 import { type CompareMetrics, type CompareMode, COMPARE_KINDS, candidateFor, metricsOf } from './compare';
 import { BOX_KINDS, type BoxKind, type Design, compute } from './model';
-import { Choice } from './ui';
+import { Choice, Notes } from './ui';
 
 const label = (k: BoxKind): string => BOX_KINDS.find((b) => b.id === k)!.label;
 const f0 = (v: number): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(1));
@@ -45,7 +45,9 @@ export function ComparePanel(p: { design: Design; wallM?: number; onUse: (d: Des
   return (
     <section className="comparepanel" aria-label="Compare box types">
       <h2>Compare box types</h2>
-      <p className="hint">The same driver in other boxes, drawn over this one (the amber curve is this box). <b>Cookbook alignment</b> sizes each box for this driver; <b>Same air</b> keeps this box's air and only changes the type. The -3 dB edges are measured from each response's own peak. Nothing changes in your design until you press Use this.</p>
+      <Notes>
+        <p>The same driver in other boxes, drawn over this one (the amber curve is this box). <b>Cookbook alignment</b> sizes each box for this driver; <b>Same air</b> keeps this box's air and only changes the type. The -3 dB edges are measured from each response's own peak. Nothing changes in your design until you press Use this.</p>
+      </Notes>
       <div className="actions">
         <Choice id="compare-mode" label="How the other boxes are sized" value={mode} options={[{ id: 'alignment', label: 'Cookbook alignment' }, { id: 'same-air', label: 'Same air' }]} onPick={setMode} />
         {kinds.map((k) => (

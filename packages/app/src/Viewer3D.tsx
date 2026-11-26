@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { type BuildView, computeBuild, portGapWarnings } from './buildlist';
 import { type Wall, WALLS, clashWarnings, clearances, layout3d, views3d } from './layout3d';
 import { type Picked, Scene3D } from './Scene3D';
-import { Section } from './ui';
+import { Section, Notes } from './ui';
 import type { Project } from './system';
 import { Field } from './BoxDesigner';
 import { moveBrace, parseOffset, placeBrace, withBraceAt, withPortAt } from './braceedit';
@@ -162,9 +162,11 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
       {onChange && (hasBraces || hasPorts) && !ref && !port && (
         <p className="hint keep">Click a brace or a port to move it: drag its arrow or type the distance. Ports can be clicked through their opening; hide a wall to reach a brace, or turn on See through.</p>
       )}
-      <p className="hint">
+      <Notes>
+        <p>
         Drag to orbit, scroll or pinch to zoom. Click a wall to hide it, or use the Walls buttons; Show all puts them back. Pick one cabinet from View to see it on its own: identical cabinets are shown once, with how many the system has. Braces (window frames) are drawn whenever bracing is on; open a wall to see them. Dividers and horn flares show when see-through, exploded or a wall is hidden. With Show speakers off the driver hole is amber and the port blue; with it on the drivers are drawn installed, to the outside diameter, cut-out and depth from the driver database (silver frame) or to an estimate from the cone (grey frame). A driver that hits a wall, brace, divider, port or another driver, and what it hits, are drawn red and listed in the warnings.
       </p>
+      </Notes>
     </>
   );
 }

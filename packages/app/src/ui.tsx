@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Spinsycle
 // SPDX-License-Identifier: AGPL-3.0-only
 // Small shared controls (1.24): a labelled drop-down for any one-of-several setting, and a page section that folds away.
+// 1.28: Notes, long help text folded away until asked for.
 import { type ReactNode, useState } from 'react';
 
 let nextId = 0;
@@ -14,7 +15,7 @@ export function Choice<T extends string | number>({ label, value, options, onPic
   const at = options.findIndex((o) => o.id === value);
   const elId = id ?? auto;
   return (
-    <div className="field stacked">
+    <div className="field">
       <label htmlFor={elId}>{label}</label>
       <select id={elId} value={at < 0 ? '' : String(at)} onChange={(e) => e.target.value !== '' && onPick(options[Number(e.target.value)]!.id)}>
         {at < 0 && (
@@ -65,5 +66,15 @@ export function Section({ title, children, open = true, className }: { title: st
         {children}
       </details>
     </section>
+  );
+}
+
+/** Long help text (captions, note lists) folded under "Notes", closed by default; main.tsx opens every one for printing. */
+export function Notes({ children, summary = 'Notes' }: { children: ReactNode; summary?: string }) {
+  return (
+    <details className="notes-fold">
+      <summary>{summary}</summary>
+      {children}
+    </details>
   );
 }

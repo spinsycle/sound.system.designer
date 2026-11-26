@@ -4,6 +4,7 @@
 // numbers, favourites (shown green), and import and export. The page holds no driver data of its own: it edits the database it is
 // handed and reports each change through onDb.
 import { useMemo, useState } from 'react';
+import { Notes } from '../ui';
 import { openText, saveText } from '../desktop';
 import { parseRecord } from '../probe/record';
 import { DB_CSV_TEMPLATE, parseDriverCsvEntries } from './csv';
@@ -348,7 +349,9 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
               </select>
             </label>
           </div>
-          <p className="hint">Needed: fs, Re and two of Qts, Qes, Qms (the third is worked out). Vas, Sd, Xmax and Pe are needed before the driver can be used in a design. Anything else you leave empty is worked out when it can be.</p>
+          <Notes>
+            <p>Needed: fs, Re and two of Qts, Qes, Qms (the third is worked out). Vas, Sd, Xmax and Pe are needed before the driver can be used in a design. Anything else you leave empty is worked out when it can be.</p>
+          </Notes>
           <p className="hint">Lengths take millimetres or inches as the datasheet writes them (5-1/2&quot;, 4.125 in); Vas takes litres or cubic feet (0.27 ft3); weight takes kg or lb.</p>
           {(Object.keys(GROUPS) as Group[]).map((grp) => (
           <fieldset key={grp} className="fieldgroup">

@@ -13,7 +13,7 @@ import {
   addDays, crossoverPriced, invoiceCsv, invoiceLines, money, parseCatalogFile, parseMoney, sanitizeCatalog, serializeCatalog, totals, validLogo,
 } from './pricing';
 import { type Project, sanitizeProject } from './system';
-import { Choice } from './ui';
+import { Choice, Notes } from './ui';
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 const newId = (): string => `x${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -116,8 +116,12 @@ export function PriceListView(p: { catalog: Catalog; onCatalog: (c: Catalog) => 
           </span>
         )}
       </div>
-      <p className="hint">One price list for every project, kept on this computer. A database driver is priced from its own Price field on the Drivers page. Leave a price empty and the invoice line shows no price. Prices are yours: the app ships none.</p>
+      <Notes>
+        <p>One price list for every project, kept on this computer. A database driver is priced from its own Price field on the Drivers page. Leave a price empty and the invoice line shows no price. Prices are yours: the app ships none.</p>
+      </Notes>
 
+      <div className="pricegrid">
+      <div>
       <h3>Money</h3>
       <div className="actions">
         <label>
@@ -141,9 +145,13 @@ export function PriceListView(p: { catalog: Catalog; onCatalog: (c: Catalog) => 
         </label>
         <LogoPicker logo={c.logo} onChange={(logo) => set({ logo })} onMsg={setMsg} />
       </div>
+      </div>
 
+      <div>
       <h3>Sheet goods</h3>
-      <p className="hint">Priced per sheet. A sheet line on the invoice takes the sheet of the same thickness and size; thinner stock bought by area (an outer baffle) is priced from the sheet of its thickness.</p>
+      <Notes>
+        <p>Priced per sheet. A sheet line on the invoice takes the sheet of the same thickness and size; thinner stock bought by area (an outer baffle) is priced from the sheet of its thickness.</p>
+      </Notes>
       <table className="pricetable">
         <thead>
           <tr>
@@ -187,7 +195,9 @@ export function PriceListView(p: { catalog: Catalog; onCatalog: (c: Catalog) => 
           Add the Build page's sheet ({shop.thicknessMm} mm, {shop.sheetLmm} x {shop.sheetWmm} mm)
         </button>
       )}
+      </div>
 
+      <div>
       <h3>Parts and supplies</h3>
       <table className="pricetable">
         <tbody>
@@ -202,6 +212,8 @@ export function PriceListView(p: { catalog: Catalog; onCatalog: (c: Catalog) => 
           ))}
         </tbody>
       </table>
+      </div>
+      </div>
     </section>
   );
 }
@@ -293,9 +305,11 @@ export function InvoiceView(p: { project: Project; onChange: (p: Project) => voi
             </span>
           )}
         </div>
-        <p className="hint">
+        <Notes>
+          <p>
           Lines come from the bill of materials {p.project.kind === 'crossover' ? 'of the Crossover page' : 'on the Build page'}, priced from the price list. Change any line here: your change is kept with the project until the line leaves the bill of materials. Tax applies to taxable lines; fees are added after tax.
         </p>
+        </Notes>
         {unpriced > 0 && <p className="hint">{unpriced} shown {unpriced === 1 ? 'line has' : 'lines have'} no price: add it to the price list (or a driver's Price on the Drivers page), or type one here.</p>}
 
         <Choice id="inv-kind" label="Estimate or invoice" value={inv.kind} options={[{ id: 'estimate', label: 'Estimate' }, { id: 'invoice', label: 'Invoice' }]} onPick={(kind) => set({ kind })} />

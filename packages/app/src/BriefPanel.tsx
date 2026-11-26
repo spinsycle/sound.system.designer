@@ -3,6 +3,7 @@
 // The Brief panel: describe what you want in words, a local Ollama model proposes three variants, the calculators judge
 // them, and you load the one you like. Nothing leaves this machine.
 import { useEffect, useRef, useState } from 'react';
+import { Notes } from './ui';
 import { type BoxMetrics, type BriefMode, FLAVOURS, type Metrics, boxMetricsOf, metricsOf } from './brief';
 import type { Design } from './model';
 import { appFetch } from './desktop';
@@ -149,51 +150,59 @@ export function BriefPanel(props: { mode: BriefMode; onLoadSystem: (p: Project) 
 
   return (
     <section className="brief">
-      <h2>Brief</h2>
-      <p className="hint">
-        {WHAT[mode].ask} A model on this computer proposes three variants; the same calculators as the rest of the app judge them. It only names parts and sizes, so check anything you rely on.
-      </p>
-      <div className="field stacked">
-        <label htmlFor="brief-text">What do you need?</label>
-        <textarea id="brief-text" rows={3} value={brief} placeholder={WHAT[mode].example} onChange={(e) => setBrief(e.target.value)} />
-      </div>
-      <div className="actions">
-        <button type="button" onClick={() => void run()} disabled={busy || brief.trim() === '' || models.length === 0}>
-          {busy ? 'Working…' : 'Design 3 variants'}
-        </button>
-        {busy && (
-          <button type="button" onClick={() => abort.current?.abort()}>
-            Stop
-          </button>
-        )}
-        {props.canUndo && (
-          <button type="button" onClick={props.onUndo}>
-            Undo last load
-          </button>
-        )}
-      </div>
-      <details>
-        <summary>Ollama settings</summary>
-        <div className="field">
-          <label htmlFor="ollama-url">Address</label>
-          <input id="ollama-url" type="text" className="left" value={cfg.baseUrl} onChange={(e) => save({ ...cfg, baseUrl: e.target.value })} onBlur={() => void refresh(cfg.baseUrl, cfg.model)} />
+      <div className="brief-row">
+        <h2>Brief</h2>
+        <div className="brief-ask">
+          <label htmlFor="brief-text" className="sr-only">
+            What do you need?
+          </label>
+          <textarea id="brief-text" rows={2} value={brief} placeholder={WHAT[mode].example} title={WHAT[mode].ask} onChange={(e) => setBrief(e.target.value)} />
+          <Notes>
+            <p>
+              {WHAT[mode].ask} A model on this computer proposes three variants; the same calculators as the rest of the app judge them. It only names parts and sizes, so check anything you rely on.
+            </p>
+          </Notes>
         </div>
-        <div className="field">
-          <label htmlFor="ollama-model">Model</label>
-          <select id="ollama-model" value={cfg.model} onChange={(e) => save({ ...cfg, model: e.target.value })}>
-            {(models.includes(cfg.model) ? models : [cfg.model, ...models]).map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
+        <div className="brief-side">
+          <div className="actions">
+            <button type="button" onClick={() => void run()} disabled={busy || brief.trim() === '' || models.length === 0}>
+              {busy ? 'Working…' : 'Design 3 variants'}
+            </button>
+            {busy && (
+              <button type="button" onClick={() => abort.current?.abort()}>
+                Stop
+              </button>
+            )}
+            {props.canUndo && (
+              <button type="button" onClick={props.onUndo}>
+                Undo last load
+              </button>
+            )}
+          </div>
+          <details>
+            <summary>Ollama settings</summary>
+            <div className="field">
+              <label htmlFor="ollama-url">Address</label>
+              <input id="ollama-url" type="text" className="left" value={cfg.baseUrl} onChange={(e) => save({ ...cfg, baseUrl: e.target.value })} onBlur={() => void refresh(cfg.baseUrl, cfg.model)} />
+            </div>
+            <div className="field">
+              <label htmlFor="ollama-model">Model</label>
+              <select id="ollama-model" value={cfg.model} onChange={(e) => save({ ...cfg, model: e.target.value })}>
+                {(models.includes(cfg.model) ? models : [cfg.model, ...models]).map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button type="button" onClick={() => void refresh(cfg.baseUrl, cfg.model)}>
+              Check Ollama
+            </button>
+          </details>
+          {info && <p className="ok-line" role="status">{info}</p>}
+          {status && <p className="warnings-line" role="alert">{status}</p>}
         </div>
-        <button type="button" onClick={() => void refresh(cfg.baseUrl, cfg.model)}>
-          Check Ollama
-        </button>
-      </details>
-      {info && <p className="ok-line" role="status">{info}</p>}
-      {status && <p className="warnings-line" role="alert">{status}</p>}
+      </div>
 
       {rows.length > 0 && (
         <>

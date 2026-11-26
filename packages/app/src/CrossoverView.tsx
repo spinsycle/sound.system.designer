@@ -30,7 +30,7 @@ import { bomCsv, bomLines, eng, outputName, partsCsv, partsList, schematicSvg } 
 import { openText, saveText } from './desktop';
 import { XoComparePanel } from './XoComparePanel';
 import { type Project, sanitizeProject } from './system';
-import { Choice } from './ui';
+import { Choice, Notes } from './ui';
 
 const fmt = (v: number, digits = 1): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(digits));
 
@@ -110,6 +110,7 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
           <h2>Crossover</h2>
           <Choice id="xo-mode" label="Active or passive" value={xo.mode} options={[{ id: 'active', label: 'Active circuits' }, { id: 'passive', label: 'Passive networks' }]} onPick={(mode) => set({ mode })} />
           <Choice id="xo-ways" label="Number of ways" value={xo.ways} options={[2, 3, 4].map((n) => ({ id: n, label: `${n}-way` }))} onPick={(n) => setXo(startingPoint(xo, n))} />
+          <div className="actions">
           <button type="button" onClick={() => setXo(startingPoint(xo, 2, true))}>
             Sub split
           </button>
@@ -118,11 +119,16 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
               {imp.ok ? `Start from the ${imp.label}` : `Start from the ${{ system: 'PA system', speaker: 'home speaker', car: 'car fronts' }[kind]} (not available)`}
             </button>
           ))}
-          {imports.filter((i) => !i.imp.ok).map(({ kind, imp }) => (
-            <p key={kind} className="hint">
-              {imp.ok ? '' : imp.reason}
-            </p>
-          ))}
+          </div>
+          {imports.some((i) => !i.imp.ok) && (
+            <Notes summary="Why some starts are not available">
+              <ul>
+                {imports.filter((i) => !i.imp.ok).map(({ kind, imp }) => (
+                  <li key={kind}>{imp.ok ? '' : imp.reason}</li>
+                ))}
+              </ul>
+            </Notes>
+          )}
           <Select id="xo-align" label="Alignment" value={xo.alignment} options={P.ALIGNMENTS.map((a) => ({ id: a, label: ALIGN_LABEL[a] }))} onPick={(alignment) => set({ alignment })} />
           <Field id="xo-order" range={XO_RANGES.order} value={xo.order} onChange={(v) => set({ order: Math.round(v) })} />
           {xo.alignment === 'chebyshev' && <Field id="xo-ripple" range={XO_RANGES.rippleDb} value={xo.rippleDb} onChange={(v) => set({ rippleDb: v })} />}
@@ -157,7 +163,9 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
               <button type="button" disabled={xo.tuned === null} onClick={() => set({ tuned: null })}>
                 Back to the textbook values
               </button>
-              <p className="hint">Moves each inductor and capacitor (up to 4x either way) so the summed response is flattest, keeping the amplifier above its minimum load, then snaps to the standard values chosen above.</p>
+              <Notes>
+                <p>Moves each inductor and capacitor (up to 4x either way) so the summed response is flattest, keeping the amplifier above its minimum load, then snaps to the standard values chosen above.</p>
+              </Notes>
             </>
           )}
           {msg && (
@@ -170,9 +178,10 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
         <section className="no-print">
           <h2>Apply to the design</h2>
           <p className="hint">Writes this alignment, order and crossover frequencies into the page you choose (it never adds a band or a driver, so the number of ways must match).</p>
+          <div className="actions">
           {applyOptions(project).map((o) => (
-            <div key={o.target}>
               <button
+                key={o.target}
                 type="button"
                 disabled={!o.ok}
                 title={o.hint}
@@ -185,12 +194,20 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
               >
                 {o.label}
               </button>
-              {!o.ok && <p className="hint">{o.hint}</p>}
-            </div>
           ))}
           <button type="button" disabled={!canUndo} onClick={onUndo}>
             Undo last load
           </button>
+          </div>
+          {applyOptions(project).some((o) => !o.ok) && (
+            <Notes summary="Why some are not available">
+              <ul>
+                {applyOptions(project).filter((o) => !o.ok).map((o) => (
+                  <li key={o.target}>{o.hint}</li>
+                ))}
+              </ul>
+            </Notes>
+          )}
         </section>
 
         <section>
@@ -226,6 +243,7 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
               <p className="hint">
                 Impedance: {d.zma ? `${d.zma.name}, ${d.zma.freqHz.length} points` : 'the model above'}. Response: {d.frd ? `${d.frd.name}, ${d.frd.freqHz.length} points` : 'the model above'}.
               </p>
+              <div className="actions">
               <button type="button" onClick={() => loadCurve(k, 'zma')}>
                 Load impedance file
               </button>
@@ -238,23 +256,22 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
               <button type="button" disabled={!d.frd} onClick={() => setDriver(k, { frd: null })}>
                 Remove it
               </button>
+              </div>
             </details>
           ))}
         </section>
       </div>
 
       <div className="charts one">
-        <div className="charts one no-print">
+        <div className="charts no-print">
         <Chart title="Summed level, with each driver" unit="dB SPL" freqs={c.freqs} values={c.sumDb} overlays={ways} yMin={sumMax - 60} yMax={sumMax} yStep={10} vLines={vLines} hover={hover} onHover={setHover} />
         <Chart title="Each way's filter, and their sum" unit="dB" freqs={c.freqs} values={c.filterSumDb} overlays={filters} yMin={-60} yMax={6} yStep={6} vLines={vLines} hover={hover} onHover={setHover} />
-        <div className="charts">
           <Chart title="Summed phase" unit="deg" freqs={c.freqs} values={c.sumPhaseDeg} yMin={-180} yMax={180} yStep={60} vLines={vLines} hover={hover} onHover={setHover} />
           <Chart title="Summed group delay" unit="ms" freqs={c.freqs} values={c.sumDelayMs.map((x) => Math.max(-5, Math.min(20, x)))} yMin={-5} yMax={20} yStep={5} vLines={vLines} hover={hover} onHover={setHover} />
           {c.zAmp && <Chart title="Impedance the amplifier sees" unit="Ω" freqs={c.freqs} values={c.zAmp} yMin={0} yMax={Math.max(zMax, 5)} yStep={Math.max(zMax, 5) / 5} hLine={{ y: xo.ampMinLoadOhm, label: 'amp minimum' }} vLines={vLines} hover={hover} onHover={setHover} />}
         </div>
 
-        </div>
-
+        <div className="bandcards">
         <section>
           <h2>Polarity and timing</h2>
           <table>
@@ -357,6 +374,7 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
             <p className="hint">Volts, amps and heat are the worst over 20 Hz to 20 kHz at the amplifier's full power into the lowest nominal impedance. Inductors should be rated for 1.5 times the peak current.</p>
           </section>
         )}
+        </div>
 
         <section>
           <h2>Schematic, parts and bill of materials</h2>
@@ -379,6 +397,8 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
           ) : (
             <>
               <div className="schematic" role="img" aria-label="Schematic of the crossover" dangerouslySetInnerHTML={{ __html: svg.replace(/^<\?xml[^>]*>\s*/, '') }} />
+              <div className="tables2">
+              <div>
               <h3>Bill of materials</h3>
               <table>
                 <thead>
@@ -398,6 +418,8 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
                   ))}
                 </tbody>
               </table>
+              </div>
+              <div>
               <h3>Parts list</h3>
               <table>
                 <thead>
@@ -425,7 +447,11 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
                   ))}
                 </tbody>
               </table>
-              <p className="hint">Standard values are {xo.series === 'none' ? 'E24 (the page shows exact values)' : xo.series}. Inductor and capacitor ratings are at the amplifier's full power; a real inductor's resistance replaces the estimate. The CSV has every part with its row, its SI value and where it goes.</p>
+              </div>
+              </div>
+              <Notes>
+                <p>Standard values are {xo.series === 'none' ? 'E24 (the page shows exact values)' : xo.series}. Inductor and capacitor ratings are at the amplifier's full power; a real inductor's resistance replaces the estimate. The CSV has every part with its row, its SI value and where it goes.</p>
+              </Notes>
             </>
           )}
         </section>
@@ -440,16 +466,18 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
                 ))}
               </ul>
             )}
-            <ul className="notes">
+            <Notes>
+            <ul>
               {c.notes.map((n) => (
                 <li key={n}>{n}</li>
               ))}
             </ul>
+            </Notes>
           </section>
         )}
+        <XoComparePanel xo={xo} onUse={setXo} />
       </div>
     </main>
-    <XoComparePanel xo={xo} onUse={setXo} />
     </>
   );
 }

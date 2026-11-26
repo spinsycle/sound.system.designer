@@ -34,7 +34,7 @@ import {
 import { BOX_RANGES, CUSTOM_CLASS, CUSTOM_RANGES, type Design, PR_RANGES, type PassiveDesign, passiveDefaults } from './model';
 import { type Project, sanitizeProject } from './system';
 import { ViewerDock } from './Viewer3D';
-import { Section } from './ui';
+import { Section, Notes } from './ui';
 
 /** The box kinds a speaker slot is built as. */
 const SLOT_BOXES = [
@@ -78,7 +78,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
           <button type="button" onClick={() => setSpeaker(applySpeakerTemplate(sp, template))}>
             Load it (replaces the drivers and the baffle)
           </button>
-          <div className="field stacked">
+          <div className="field">
             <label htmlFor="arrangement">Arrangement</label>
             <select id="arrangement" value={sp.arrangement} onChange={(e) => setSpeaker(applyArrangement(sp, e.target.value as ArrangementId))}>
               {ARRANGEMENTS.map((a) => (
@@ -135,7 +135,9 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
                   <option value="rear">On the back wall</option>
                 </select>
               </div>
-              <p className="hint">Puts the holes in the cut list, the baffle drawing and the 3D view; the response and the port's length do not change. To move a port from this spot, click it in the 3D view: drag it or type its offset (a port on the back wall is measured as seen from behind).</p>
+              <Notes>
+                <p>Puts the holes in the cut list, the baffle drawing and the 3D view; the response and the port's length do not change. To move a port from this spot, click it in the 3D view: drag it or type its offset (a port on the back wall is measured as seen from behind).</p>
+              </Notes>
             </>
           )}
           <h3>Driver layout</h3>
@@ -148,7 +150,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
           />
           <h3>Build</h3>
           <Field id="quantity" range={QUANTITY_RANGE} value={sp.quantity} onChange={(v) => set({ quantity: Math.round(v) })} />
-          <div className="field stacked">
+          <div className="field">
             <label htmlFor="sp-boxshape">Shape</label>
             <select id="sp-boxshape" value={sp.boxShape} onChange={(e) => set({ boxShape: e.target.value as Loudspeaker['boxShape'] })}>
               {BOX_SHAPES.map((s) => (
@@ -175,63 +177,10 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
           </button>
         </Section>
 
-        {arr.slots.map((spec, k) => {
-          const s = sp.slots[k]!;
-          const d = s.design;
-          const isCustom = d.driverClass === CUSTOM_CLASS && !d.libDriver;
-          return (
-            <section key={k} className={`band band-${k}`}>
-              <h2>
-                <span className="swatch" aria-hidden="true" />
-                {c.slots[k]!.name}
-              </h2>
-              <p className="hint">{c.slots[k]!.summary}</p>
-              <DriverPicker id={`sp-class-${k}`} design={d} db={db} onChange={(patch) => setDesign(k, patch)} />
-              {isCustom &&
-                (Object.keys(CUSTOM_RANGES) as (keyof P.CustomDriverFields)[]).map((f) => (
-                  <Field key={f} id={`sp-custom-${k}-${f}`} range={CUSTOM_RANGES[f]} value={d.custom[f]} onChange={(v) => setDesign(k, { custom: { ...d.custom, [f]: v } })} />
-                ))}
-              <div className="checks">
-                <label>
-                  <input type="checkbox" checked={s.open} onChange={(e) => setSlot(k, { open: e.target.checked })} />
-                  No box (open baffle: planar or ribbon)
-                </label>
-              </div>
-              {!s.open && (
-                <>
-                  <div className="field">
-                    <label htmlFor={`sp-box-${k}`}>Box</label>
-                    <select id={`sp-box-${k}`} value={d.type === 'ported' || d.type === 'passive' ? d.type : 'sealed'} onChange={(e) => setDesign(k, e.target.value === 'ported' ? { type: 'ported', ...portedDefaults(d, spec.count) } : e.target.value === 'passive' ? { type: 'passive', ...passiveDefaults(d, spec.count) } : { type: 'sealed' })}>
-                      {SLOT_BOXES.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <Field id={`sp-vol-${k}`} slider range={{ ...BOX_RANGES.volumeL, label: spec.count > 1 ? `Air for all ${spec.count}` : 'Air' }} value={d.volumeL} onChange={(v) => setDesign(k, { volumeL: v })} />
-                  {d.type === 'ported' && <Field id={`sp-tune-${k}`} slider range={BOX_RANGES.tuneHz} value={d.tuneHz} onChange={(v) => setDesign(k, { tuneHz: v })} />}
-                  {d.type === 'ported' && <PortControls design={d} onChange={(patch) => setDesign(k, patch)} idp={`sp-${k}`} />}
-                  {d.type === 'passive' && <Field id={`sp-tune-${k}`} slider range={{ ...BOX_RANGES.tuneHz, label: 'Box tuning fB' }} value={d.tuneHz} onChange={(v) => setDesign(k, { tuneHz: v })} />}
-                  {d.type === 'passive' &&
-                    (['sdpCm2', 'vapL', 'massG', 'xmaxMm'] as (keyof PassiveDesign)[]).map((f) => <Field key={f} id={`sp-pr-${k}-${f}`} range={PR_RANGES[f]} value={d.pr[f]} onChange={(v) => setDesign(k, { pr: { ...d.pr, [f]: v } })} />)}
-                  {d.type === 'passive' && <p className="hint">One radiator for each driver of the slot; a field at 0 copies the driver's cone. Add the mass the cut list gives to tune the box.</p>}
-                </>
-              )}
-              <Field id={`sp-trim-${k}`} slider range={SLOT_RANGES.trimDb} value={s.trimDb} onChange={(v) => setSlot(k, { trimDb: v })} />
-              <Field id={`sp-back-${k}`} range={SLOT_RANGES.backCm} value={s.backCm} onChange={(v) => setSlot(k, { backCm: v })} />
-              <div className="checks">
-                <label>
-                  <input type="checkbox" checked={s.invert} onChange={(e) => setSlot(k, { invert: e.target.checked })} />
-                  Invert
-                </label>
-              </div>
-            </section>
-          );
-        })}
       </div>
 
       <div className="charts one">
+        <div className="pair">
         <ViewerDock project={project} focusBand={0} onChange={onChange} />
         <Chart
           title="Speaker level"
@@ -246,6 +195,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
           hover={hover}
           onHover={setHover}
         />
+        </div>
         <Section title="Readouts">
           <table>
             <tbody>
@@ -278,12 +228,70 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
               ))}
             </ul>
           )}
-          <ul className="notes">
+          <Notes>
+          <ul>
             {c.notes.map((n) => (
               <li key={n}>{n}</li>
             ))}
           </ul>
+          </Notes>
         </Section>
+        <div className="bandcards">
+          {arr.slots.map((spec, k) => {
+            const s = sp.slots[k]!;
+            const d = s.design;
+            const isCustom = d.driverClass === CUSTOM_CLASS && !d.libDriver;
+            return (
+              <section key={k} className={`band band-${k}`}>
+                <h2>
+                  <span className="swatch" aria-hidden="true" />
+                  {c.slots[k]!.name}
+                </h2>
+                <p className="hint">{c.slots[k]!.summary}</p>
+                <DriverPicker id={`sp-class-${k}`} design={d} db={db} onChange={(patch) => setDesign(k, patch)} />
+                {isCustom &&
+                  (Object.keys(CUSTOM_RANGES) as (keyof P.CustomDriverFields)[]).map((f) => (
+                    <Field key={f} id={`sp-custom-${k}-${f}`} range={CUSTOM_RANGES[f]} value={d.custom[f]} onChange={(v) => setDesign(k, { custom: { ...d.custom, [f]: v } })} />
+                  ))}
+                <div className="checks">
+                  <label>
+                    <input type="checkbox" checked={s.open} onChange={(e) => setSlot(k, { open: e.target.checked })} />
+                    No box (open baffle: planar or ribbon)
+                  </label>
+                </div>
+                {!s.open && (
+                  <>
+                    <div className="field">
+                      <label htmlFor={`sp-box-${k}`}>Box</label>
+                      <select id={`sp-box-${k}`} value={d.type === 'ported' || d.type === 'passive' ? d.type : 'sealed'} onChange={(e) => setDesign(k, e.target.value === 'ported' ? { type: 'ported', ...portedDefaults(d, spec.count) } : e.target.value === 'passive' ? { type: 'passive', ...passiveDefaults(d, spec.count) } : { type: 'sealed' })}>
+                        {SLOT_BOXES.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <Field id={`sp-vol-${k}`} slider range={{ ...BOX_RANGES.volumeL, label: spec.count > 1 ? `Air for all ${spec.count}` : 'Air' }} value={d.volumeL} onChange={(v) => setDesign(k, { volumeL: v })} />
+                    {d.type === 'ported' && <Field id={`sp-tune-${k}`} slider range={BOX_RANGES.tuneHz} value={d.tuneHz} onChange={(v) => setDesign(k, { tuneHz: v })} />}
+                    {d.type === 'ported' && <PortControls design={d} onChange={(patch) => setDesign(k, patch)} idp={`sp-${k}`} />}
+                    {d.type === 'passive' && <Field id={`sp-tune-${k}`} slider range={{ ...BOX_RANGES.tuneHz, label: 'Box tuning fB' }} value={d.tuneHz} onChange={(v) => setDesign(k, { tuneHz: v })} />}
+                    {d.type === 'passive' &&
+                      (['sdpCm2', 'vapL', 'massG', 'xmaxMm'] as (keyof PassiveDesign)[]).map((f) => <Field key={f} id={`sp-pr-${k}-${f}`} range={PR_RANGES[f]} value={d.pr[f]} onChange={(v) => setDesign(k, { pr: { ...d.pr, [f]: v } })} />)}
+                    {d.type === 'passive' && <p className="hint">One radiator for each driver of the slot; a field at 0 copies the driver's cone. Add the mass the cut list gives to tune the box.</p>}
+                  </>
+                )}
+                <Field id={`sp-trim-${k}`} slider range={SLOT_RANGES.trimDb} value={s.trimDb} onChange={(v) => setSlot(k, { trimDb: v })} />
+                <Field id={`sp-back-${k}`} range={SLOT_RANGES.backCm} value={s.backCm} onChange={(v) => setSlot(k, { backCm: v })} />
+                <div className="checks">
+                  <label>
+                    <input type="checkbox" checked={s.invert} onChange={(e) => setSlot(k, { invert: e.target.checked })} />
+                    Invert
+                  </label>
+                </div>
+              </section>
+            );
+          })}
+        </div>
       </div>
     </main>
   );

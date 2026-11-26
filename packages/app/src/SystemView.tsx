@@ -6,7 +6,7 @@ import { Field } from './BoxDesigner';
 import { Chart } from './Chart';
 import { ShapeControls } from './ShapeControls';
 import { AMP_LOADS, BAND_RANGES, type Band, COUNT_RANGE, DISTANCE_RANGE, LOWEST_RANGE, MAX_BANDS, type Project, TEMPLATES, XOVER_RANGE, applyTemplate, bandName, computeSystem, levelTrims, sanitizeProject } from './system';
-import { Choice, Section } from './ui';
+import { Choice, Notes, Section } from './ui';
 
 const divisors = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1).filter((s) => n % s === 0);
 const wiringLabel = (n: number, s: number): string => (n === 1 ? 'One driver' : s === 1 ? 'All in parallel' : s === n ? 'All in series' : `${s} in series, ${n / s} strings in parallel`);
@@ -69,56 +69,6 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
           )}
         </Section>
 
-        {c.bands.map((b, k) => {
-          const band = project.bands[k]!;
-          return (
-            <section key={k} className={`band band-${k}`}>
-              <h2>
-                <span className="swatch" aria-hidden="true" />
-                {b.name}
-              </h2>
-              <p className="hint">{b.summary}</p>
-              <Field id={`trim-${k}`} slider range={BAND_RANGES.trimDb} value={band.trimDb} onChange={(v) => setBand(k, { trimDb: v })} />
-              <Field id={`delay-${k}`} slider range={BAND_RANGES.delayMs} value={band.delayMs} onChange={(v) => setBand(k, { delayMs: v })} />
-              <div className="checks">
-                {(['invert', 'solo', 'mute'] as const).map((key) => (
-                  <label key={key}>
-                    <input type="checkbox" checked={band[key]} onChange={(e) => setBand(k, { [key]: e.target.checked })} />
-                    {key[0]!.toUpperCase() + key.slice(1)}
-                  </label>
-                ))}
-              </div>
-              <button type="button" onClick={() => set({ selected: k, view: 'box' })}>
-                Edit this box
-              </button>
-
-              <h3>Drivers and amp</h3>
-              <Field id={`count-${k}`} range={COUNT_RANGE} value={band.count} onChange={(v) => setBand(k, { count: Math.round(v) })} />
-              <div className="field">
-                <label htmlFor={`wiring-${k}`}>Wiring</label>
-                <select id={`wiring-${k}`} value={band.series} onChange={(e) => setBand(k, { series: Number(e.target.value) })}>
-                  {divisors(band.count).map((s) => (
-                    <option key={s} value={s}>
-                      {wiringLabel(band.count, s)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <Field id={`amp-${k}`} range={BAND_RANGES.ampPowerW} value={band.ampPowerW} onChange={(v) => setBand(k, { ampPowerW: v })} />
-              <div className="field">
-                <label htmlFor={`ampload-${k}`}>Amp power is rated into</label>
-                <select id={`ampload-${k}`} value={band.ampLoadOhm} onChange={(e) => setBand(k, { ampLoadOhm: Number(e.target.value) })}>
-                  {AMP_LOADS.map((r) => (
-                    <option key={r} value={r}>
-                      {r} Ω
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <Field id={`ampmin-${k}`} range={BAND_RANGES.ampMinLoadOhm} value={band.ampMinLoadOhm} onChange={(v) => setBand(k, { ampMinLoadOhm: v })} />
-            </section>
-          );
-        })}
       </div>
 
       <div className="charts one">
@@ -136,6 +86,9 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
           onHover={setHover}
         />
         <Section title="Bands">
+          <div className="tables2">
+          <div>
+          <h3>Levels</h3>
           <table>
             <thead>
               <tr>
@@ -163,9 +116,9 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
                 </tr>
               ))}
             </tbody>
-            <caption>Own level: the band's boxes averaged over its passband at 0 dB trim and 1 m, before the crossover.</caption>
           </table>
-
+          </div>
+          <div>
           <h3>How loud it goes</h3>
           <table>
             <thead>
@@ -198,13 +151,14 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
                 </tr>
               ))}
             </tbody>
-            <caption>
-              {c.limits.limitingBand >= 0
-                ? `The system can be raised ${c.limits.headroomDb.toFixed(1)} dB above the reference input before ${c.bands[c.limits.limitingBand]!.name} stops (${CAUSES[c.bands[c.limits.limitingBand]!.limits.cause]}): about ${(c.limits.referenceDb + c.limits.headroomDb).toFixed(0)} dB SPL average at ${project.distanceM.toFixed(project.distanceM < 10 ? 1 : 0)} m. `
-                : 'No band is audible. '}
-              Max level is each band's own passband level at 1 m, at the voltage where it stops.
-            </caption>
           </table>
+          </div>
+          </div>
+          <p className="ok-line">
+            {c.limits.limitingBand >= 0
+              ? `Headroom ${c.limits.headroomDb.toFixed(1)} dB before ${c.bands[c.limits.limitingBand]!.name} stops (${CAUSES[c.bands[c.limits.limitingBand]!.limits.cause]}): about ${(c.limits.referenceDb + c.limits.headroomDb).toFixed(0)} dB SPL average at ${project.distanceM.toFixed(project.distanceM < 10 ? 1 : 0)} m.`
+              : 'No band is audible.'}
+          </p>
           {c.warnings.length > 0 && (
             <ul className="warnings">
               {c.warnings.map((w) => (
@@ -212,12 +166,68 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
               ))}
             </ul>
           )}
-          <ul className="notes">
-            {c.notes.map((n) => (
-              <li key={n}>{n}</li>
-            ))}
-          </ul>
+          <Notes>
+            <ul>
+              <li>Own level: the band's boxes averaged over its passband at 0 dB trim and 1 m, before the crossover.</li>
+              <li>Max level is each band's own passband level at 1 m, at the voltage where it stops.</li>
+              {c.notes.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+          </Notes>
         </Section>
+        <div className="bandcards">
+          {c.bands.map((b, k) => {
+            const band = project.bands[k]!;
+            return (
+              <section key={k} className={`band band-${k}`}>
+                <h2>
+                  <span className="swatch" aria-hidden="true" />
+                  {b.name}
+                </h2>
+                <p className="hint">{b.summary}</p>
+                <Field id={`trim-${k}`} slider range={BAND_RANGES.trimDb} value={band.trimDb} onChange={(v) => setBand(k, { trimDb: v })} />
+                <Field id={`delay-${k}`} slider range={BAND_RANGES.delayMs} value={band.delayMs} onChange={(v) => setBand(k, { delayMs: v })} />
+                <div className="checks">
+                  {(['invert', 'solo', 'mute'] as const).map((key) => (
+                    <label key={key}>
+                      <input type="checkbox" checked={band[key]} onChange={(e) => setBand(k, { [key]: e.target.checked })} />
+                      {key[0]!.toUpperCase() + key.slice(1)}
+                    </label>
+                  ))}
+                  <button type="button" onClick={() => set({ selected: k, view: 'box' })}>
+                    Edit this box
+                  </button>
+                </div>
+  
+                <h3>Drivers and amp</h3>
+                <Field id={`count-${k}`} range={COUNT_RANGE} value={band.count} onChange={(v) => setBand(k, { count: Math.round(v) })} />
+                <div className="field">
+                  <label htmlFor={`wiring-${k}`}>Wiring</label>
+                  <select id={`wiring-${k}`} value={band.series} onChange={(e) => setBand(k, { series: Number(e.target.value) })}>
+                    {divisors(band.count).map((s) => (
+                      <option key={s} value={s}>
+                        {wiringLabel(band.count, s)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <Field id={`amp-${k}`} range={BAND_RANGES.ampPowerW} value={band.ampPowerW} onChange={(v) => setBand(k, { ampPowerW: v })} />
+                <div className="field">
+                  <label htmlFor={`ampload-${k}`}>Amp power is rated into</label>
+                  <select id={`ampload-${k}`} value={band.ampLoadOhm} onChange={(e) => setBand(k, { ampLoadOhm: Number(e.target.value) })}>
+                    {AMP_LOADS.map((r) => (
+                      <option key={r} value={r}>
+                        {r} Ω
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <Field id={`ampmin-${k}`} range={BAND_RANGES.ampMinLoadOhm} value={band.ampMinLoadOhm} onChange={(v) => setBand(k, { ampMinLoadOhm: v })} />
+              </section>
+            );
+          })}
+        </div>
       </div>
     </main>
   );

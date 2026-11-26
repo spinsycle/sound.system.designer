@@ -1,10 +1,12 @@
 // Copyright (C) 2026 Spinsycle
 // SPDX-License-Identifier: AGPL-3.0-only
 // One log-frequency line chart as plain SVG (no chart library; the same markup can go into the SVG/PDF export later).
-import type { MouseEvent } from 'react';
+import { type MouseEvent, useEffect, useRef, useState } from 'react';
 
-const W = 480;
+const W0 = 480;
 const H = 240;
+/** CSS pixels per chart unit (1.28): a chart wider than W0 * SCALE grows its axis instead of growing taller, so text stays one size. */
+const SCALE = 1.4;
 const M = { l: 46, r: 12, t: 12, b: 26 };
 const F_TICKS = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
 
@@ -40,6 +42,15 @@ export interface ChartProps {
 }
 
 export function Chart(p: ChartProps) {
+  const fig = useRef<HTMLElement>(null);
+  const [W, setW] = useState(W0);
+  useEffect(() => {
+    const el = fig.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(W0, Math.round(e!.contentRect.width / SCALE))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const fMin = p.fMin ?? p.freqs[0]!;
   const fMax = p.fMax ?? p.freqs[p.freqs.length - 1]!;
   const x = (f: number): number => M.l + ((W - M.l - M.r) * Math.log(f / fMin)) / Math.log(fMax / fMin);
@@ -63,7 +74,7 @@ export function Chart(p: ChartProps) {
   const hv = p.hover === null ? null : { f: p.freqs[p.hover]!, v: p.values[p.hover]! };
 
   return (
-    <figure className="chart">
+    <figure className="chart" ref={fig}>
       <figcaption>
         <span>{p.title}</span>
         <span className="chart-readout">{hv ? `${hv.f < 100 ? hv.f.toFixed(1) : hv.f.toFixed(0)} Hz: ${hv.v.toFixed(Math.abs(hv.v) < 100 ? 2 : 0)} ${p.unit}` : p.unit}</span>
@@ -132,8 +143,8 @@ export function ProfileChart(p: { lengthM: number; ideal: readonly { x: number; 
   const r = (area: number): number => Math.sqrt(area / Math.PI);
   const rMax = r(p.ideal[p.ideal.length - 1]!.area);
   const pad = 14;
-  const scale = Math.min((W - 2 * pad) / p.lengthM, (H - 2 * pad - 14) / (2 * rMax));
-  const x0 = (W - p.lengthM * scale) / 2;
+  const scale = Math.min((W0 - 2 * pad) / p.lengthM, (H - 2 * pad - 14) / (2 * rMax));
+  const x0 = (W0 - p.lengthM * scale) / 2;
   const yc = (H - 14) / 2;
   const outline = (pts: readonly { x: number; area: number }[], sign: 1 | -1): string =>
     pts.map((j, k) => `${k ? 'L' : 'M'}${(x0 + j.x * scale).toFixed(1)},${(yc + sign * r(j.area) * scale).toFixed(1)}`).join('');
@@ -147,7 +158,7 @@ export function ProfileChart(p: { lengthM: number; ideal: readonly { x: number; 
           throat ⌀ {cm(2 * r(p.ideal[0]!.area))} cm, mouth ⌀ {cm(2 * rMax)} cm, length {cm(p.lengthM)} cm
         </span>
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Horn profile from throat to mouth">
+      <svg viewBox={`0 0 ${W0} ${H}`} role="img" aria-label="Horn profile from throat to mouth">
         <line className="grid" x1={x0} x2={x0 + p.lengthM * scale} y1={yc} y2={yc} />
         {p.built && (
           <>

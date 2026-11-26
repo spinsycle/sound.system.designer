@@ -128,7 +128,6 @@ export function App() {
     <div className="app">
       <header>
         <h1>Sound System Designer</h1>
-        <p>Boxes, horns and whole systems. Box losses default to the Cookbook's QL 7; generic driver classes are invented values, not products.</p>
         <div className="segmented" role="radiogroup" aria-label="What to design">
           <button type="button" role="radio" aria-checked={!speaker && !car && !xover} className={speaker || car || xover ? '' : 'on'} onClick={() => set({ kind: 'system', view: 'system' })}>
             PA system
@@ -233,6 +232,7 @@ export function App() {
           <p>
             Version {APP_VERSION}. Free software under the {LICENCE}: you may use, change and share it under that licence, and the source is at {SOURCE_URL}.
           </p>
+          <p>Boxes, horns and whole systems. Box losses default to the Cookbook's QL 7; generic driver classes are invented values, not products.</p>
           <p>Generic parts only: the driver classes are invented values, not products, and no brand, driver-model or named sound-system claims are made. Levels and limits are small-signal calculations, not measurements: check anything you build against real drivers and a real amplifier. Project files end in {FILE_EXTENSION}.</p>
         </details>
       </footer>

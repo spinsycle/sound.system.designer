@@ -47,7 +47,7 @@ import {
   tlSettingsFor,
   tqwtSettingsFor,
 } from './model';
-import { Choice, Section } from './ui';
+import { Choice, Section, Notes } from './ui';
 
 export const show =(v: number): string => String(Number(v.toPrecision(4)));
 
@@ -331,7 +331,9 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                   <button type="button" onClick={applyBandpass}>
                     Set both chambers and the tuning
                   </button>
-                  <p className="hint">Front chamber (2 S Qts)² Vas, rear chamber Vas / ((Qbp / Qts)² − 1), tuned to Qbp Fs / Qts (Cookbook section 1.300; Qbp about 2.2 Qts). The 8 in example in the book (Qts 0.328, S 0.7) gives its 43 to 115 Hz passband.</p>
+                  <Notes>
+                    <p>Front chamber (2 S Qts)² Vas, rear chamber Vas / ((Qbp / Qts)² − 1), tuned to Qbp Fs / Qts (Cookbook section 1.300; Qbp about 2.2 Qts). The 8 in example in the book (Qts 0.328, S 0.7) gives its 43 to 115 Hz passband.</p>
+                  </Notes>
                 </>
               )}
             </Section>
@@ -346,7 +348,9 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
               <button type="button" onClick={applyBandpass8}>
                 Find chambers and tunings for this passband (QL {show(ql7)})
               </button>
-              <p className="hint">Not from the Cookbook: a search for the flattest, loudest passband between these two frequencies, with the skirts an octave outside held 12 dB down, for the layout chosen above. The front is two chambers in series: the inner one next to the driver opens through port 1 into the outer one, which opens through port 2 to the room. The rear chamber vents to the room, vents into the inner front chamber, or is sealed (6th order by pole count). A starting point: refine it on the plots.</p>
+              <Notes>
+                <p>Not from the Cookbook: a search for the flattest, loudest passband between these two frequencies, with the skirts an octave outside held 12 dB down, for the layout chosen above. The front is two chambers in series: the inner one next to the driver opens through port 1 into the outer one, which opens through port 2 to the room. The rear chamber vents to the room, vents into the inner front chamber, or is sealed (6th order by pole count). A starting point: refine it on the plots.</p>
+              </Notes>
             </Section>
           )}
 
@@ -359,7 +363,9 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
               <button type="button" onClick={applyBandpass6}>
                 Find chambers and tunings for this passband (QL {show(ql7)})
               </button>
-              <p className="hint">Not from the Cookbook, which has no 6th-order equations: a search for the flattest, loudest passband between these two frequencies, with the skirts an octave outside held 12 dB down. Both ports radiate. A starting point: refine it on the plots.</p>
+              <Notes>
+                <p>Not from the Cookbook, which has no 6th-order equations: a search for the flattest, loudest passband between these two frequencies, with the skirts an octave outside held 12 dB down. Both ports radiate. A starting point: refine it on the plots.</p>
+              </Notes>
             </Section>
           )}
 
@@ -390,7 +396,9 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
               {(['lengthCm', 'startCm2', 'exitCm2', 'offsetPct', 'densityLb', 'stuffedPct'] as const).map((k) => (
                 <Field key={k} slider id={`tl-${k}`} range={TL_RANGES[k]} value={design.tl[k]} onChange={(v) => setTl({ [k]: v })} />
               ))}
-              <p className="hint">Length c / 4 Fs, mouth the area of the cone, closed end four times that, the driver a third of the way up from the closed end, light stuffing over the closed half. These are common rules of thumb, not the Cookbook's tables: the response is the same stuffed-line simulation as the transmission line, so read it as a guide and adjust length and stuffing on the plots.</p>
+              <Notes>
+                <p>Length c / 4 Fs, mouth the area of the cone, closed end four times that, the driver a third of the way up from the closed end, light stuffing over the closed half. These are common rules of thumb, not the Cookbook's tables: the response is the same stuffed-line simulation as the transmission line, so read it as a guide and adjust length and stuffing on the plots.</p>
+              </Notes>
             </Section>
           )}
 
@@ -429,7 +437,9 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                 .map((k) => (
                   <Field key={k} slider id={`tl-${k}`} range={TL_RANGES[k]} value={design.tl[k]} onChange={(v) => setTl({ [k]: v })} />
                 ))}
-              <p className="hint">Line length is c / 4 fp; the tables fix fp from Fs and the volume from Vas. The stuffing density is the book's Table 4.1 value for this length; the line is simulated as a stuffed tube.</p>
+              <Notes>
+                <p>Line length is c / 4 fp; the tables fix fp from Fs and the volume from Vas. The stuffing density is the book's Table 4.1 value for this length; the line is simulated as a stuffed tube.</p>
+              </Notes>
             </Section>
           )}
 
@@ -518,30 +528,6 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
 
           {cabinet}
 
-          <Section title="Result">
-            <dl className="sheet wide">
-              {[...c.readouts, ...c.extras].map((r) => (
-                <div key={r.label}>
-                  <dt>{r.label}</dt>
-                  <dd>{r.value}</dd>
-                </div>
-              ))}
-            </dl>
-            {c.warnings.length > 0 && (
-              <ul className="warnings">
-                {c.warnings.map((w) => (
-                  <li key={w}>{w}</li>
-                ))}
-              </ul>
-            )}
-            {c.notes.length > 0 && (
-              <ul className="notes">
-                {c.notes.map((n) => (
-                  <li key={n}>{n}</li>
-                ))}
-              </ul>
-            )}
-          </Section>
 
           {c.horn && (
             <Section title="Panels">
@@ -581,14 +567,40 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
           <Chart {...common} title="Impedance" unit="Ω" values={c.curves.impedanceOhm} overlays={c.overlays.impedanceOhm} yMin={0} yMax={imp.max} yStep={imp.step} />
           <Chart {...common} title="Impedance phase" unit="°" values={c.curves.phaseDeg} overlays={c.overlays.phaseDeg} yMin={-90} yMax={90} yStep={30} />
           <Chart {...common} title="Group delay" unit="ms" values={c.curves.groupDelayMs} overlays={c.overlays.groupDelayMs} yMin={0} yMax={gd.max} yStep={gd.step} />
+          <Section title="Result" className="span-all">
+            <dl className="sheet cols">
+              {[...c.readouts, ...c.extras].map((r) => (
+                <div key={r.label}>
+                  <dt>{r.label}</dt>
+                  <dd>{r.value}</dd>
+                </div>
+              ))}
+            </dl>
+            {c.warnings.length > 0 && (
+              <ul className="warnings">
+                {c.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            )}
+            {c.notes.length > 0 && (
+              <Notes>
+              <ul>
+                {c.notes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+              </Notes>
+            )}
+          </Section>
+          {design.type !== 'horn' && (
+            <>
+              <ComparePanel design={design} wallM={wallM} onUse={onChange} />
+              <DriverFinder design={design} db={db} wallM={wallM} onUse={onChange} />
+            </>
+          )}
         </div>
       </main>
-      {design.type !== 'horn' && (
-        <>
-          <ComparePanel design={design} wallM={wallM} onUse={onChange} />
-          <DriverFinder design={design} db={db} wallM={wallM} onUse={onChange} />
-        </>
-      )}
     </>
   );
 }

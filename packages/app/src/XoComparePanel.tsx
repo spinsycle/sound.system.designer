@@ -4,6 +4,7 @@
 // drawn over the current one, with a table of plain figures and a button to take one. Nothing changes until Use this is pressed.
 import * as P from '@soundsystemdesigner/physics';
 import { useMemo, useState } from 'react';
+import { Notes } from './ui';
 import { Chart } from './Chart';
 import type { XoState } from './crossover';
 import { ALIGN_NAME, type Variant, type VariantSpec, type XoMode, computeVariant, presetSpecs, specKey, specOf, validOrders, variantProblem } from './xocompare';
@@ -64,9 +65,11 @@ export function XoComparePanel(p: { xo: XoState; onUse: (s: XoState) => void }) 
   return (
     <section className="comparepanel xocompare no-print" aria-label="Compare crossovers">
       <h2>Compare crossovers</h2>
-      <p className="hint">
+      <Notes>
+        <p>
         Your drivers and crossover points through other orders, other alignments, or the other kind of network, drawn over this crossover (the amber curve). Add variants, or use a preset. Passive variants use the simple driver model (voice-coil resistance and inductance plus a resonance) unless you loaded measured files in the Drivers section. Nothing changes until you press Use this.
       </p>
+      </Notes>
       <div className="actions">
         <button type="button" onClick={() => preset('orders')}>Orders 1 to 4</button>
         <button type="button" onClick={() => preset('alignments')}>Every alignment at this order</button>
@@ -156,7 +159,9 @@ export function XoComparePanel(p: { xo: XoState; onUse: (s: XoState) => void }) 
               ))}
             </tbody>
           </table>
-          <p className="hint">Sum flatness is the shape error of the summed level over the crossover region (lower is flatter). Filter sum off 0 dB is how far the filters alone sum from 0 dB within an octave of a crossover. A variant that cannot be built says why in its row.</p>
+          <Notes>
+            <p>Sum flatness is the shape error of the summed level over the crossover region (lower is flatter). Filter sum off 0 dB is how far the filters alone sum from 0 dB within an octave of a crossover. A variant that cannot be built says why in its row.</p>
+          </Notes>
         </>
       )}
     </section>

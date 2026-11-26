@@ -4,6 +4,7 @@
 // score. It runs when you press Find (a few dozen designs is quick, but it is not redone on every keystroke) and says when the box has
 // changed since. Use puts a driver into the box; Show draws its response over the current one.
 import { useMemo, useState } from 'react';
+import { Notes } from './ui';
 import { Chart } from './Chart';
 import { type RankRow, rankDrivers } from './compare';
 import { fmtHz } from './ComparePanel';
@@ -38,9 +39,11 @@ export function DriverFinder(p: { design: Design; db: DriverDb; wallM?: number; 
   return (
     <section className="driverfinder" aria-label="Find drivers for this box">
       <h2>Find drivers for this box</h2>
-      <p className="hint">
+      <Notes>
+        <p>
         Every usable driver in your database (and the generic classes), each put in this box with its box, tuning and chosen power kept, ranked 0 to 100: 40 % for reaching the low end you want, 30 % for a flat passband, 30 % for staying inside Xmax, and 10 off for each warning. It is a rule of thumb to sort a list: look at the numbers and the curves before you buy anything.
       </p>
+      </Notes>
       <div className="actions">
         <label>
           Wanted -3 dB point (Hz){' '}

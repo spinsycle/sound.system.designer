@@ -15,7 +15,7 @@ import { Viewer3D } from './Viewer3D';
 import type { Project } from './system';
 import { sanitizeProject } from './system';
 import { MATERIALS_IN, type Units, UNITS, formatDecimal, formatLength, fromMm, parseLength, swapShopDefaults, toMm } from './units';
-import { Choice } from './ui';
+import { Choice, Notes } from './ui';
 
 /** A length in metres, as text in the chosen unit. */
 const mm = (m: number, u: Units): string => formatLength(m * 1000, u);
@@ -151,7 +151,7 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
 
   return (
     <main>
-      <div className="controls">
+      <div className="controls build-controls">
         <section>
           <h2>Walls and sheets</h2>
           <Choice id="units" label="Units" value={project.units} options={UNITS} onPick={(units) => set({ units, shop: swapShopDefaults(project.shop, units) })} />
@@ -164,7 +164,13 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
             <label htmlFor="project-name">Project name</label>
             <input id="project-name" type="text" className="left" value={project.name} onChange={(e) => set({ name: e.target.value })} />
           </div>
-          <p className="hint">Millimetres or inches (fractions such as 3/4 or 1 1/2 work in inches; the Build page and the exported files follow, the box pages stay metric). The project name is used in exported file names.</p>
+          <Notes>
+            <p>Millimetres or inches (fractions such as 3/4 or 1 1/2 work in inches; the Build page and the exported files follow, the box pages stay metric). The project name is used in exported file names.</p>
+          </Notes>
+        </section>
+        <section className="no-print">
+          <h2>3D preview</h2>
+          <Viewer3D project={project} build={v} onChange={onChange} />
         </section>
       </div>
 
@@ -216,11 +222,6 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
             {copied && <span className="hint"> Copied.</span>}
           </div>
           {saved && <p className="hint" role="status">{saved}</p>}
-        </section>
-
-        <section className="no-print">
-          <h2>3D preview</h2>
-          <Viewer3D project={project} build={v} onChange={onChange} />
         </section>
 
         <section>
@@ -306,7 +307,7 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
           <p className="hint">
             {v.sheets} {v.sheets === 1 ? 'sheet' : 'sheets'}, {(v.waste * 100).toFixed(0)} % waste. Pieces lie long side along the sheet.
           </p>
-          <div className="drawings">
+          <div className="drawings sheets">
             {Array.from({ length: v.sheets }, (_, s) => (
               <div key={s} className="sheet-block">
                 <Sheet v={v} sheet={s} p={project} />
@@ -360,11 +361,13 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
               ))}
             </ul>
           )}
-          <ul className="notes">
-            {v.notes.map((n) => (
-              <li key={n}>{n}</li>
-            ))}
-          </ul>
+          <Notes>
+            <ul>
+              {v.notes.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+          </Notes>
         </section>
       </div>
     </main>
