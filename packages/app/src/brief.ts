@@ -211,8 +211,37 @@ export function validateBuild(raw: unknown, path: string, errors: string[]): Par
     const b = bool(raw.doubleBaffle, `${path}.doubleBaffle`, errors);
     if (b !== null) out.doubleBaffle = b;
   }
+  if (raw.extraBraces !== undefined) {
+    // the other brace kinds (1.33): kind, count and an optional size in mm (a shelf: the percent cut out)
+    if (!Array.isArray(raw.extraBraces)) errors.push(`${path}.extraBraces: expected a list`);
+    else {
+      const items: P.BraceItem[] = [];
+      raw.extraBraces.forEach((x, i) => {
+        const at = `${path}.extraBraces[${i}]`;
+        if (!isObj(x)) return void errors.push(`${at}: expected an object`);
+        const kind = choice(x.kind, P.EXTRA_BRACES.map((b) => b.id), `${at}.kind`, errors);
+        const count = int(x.count, { label: 'Count', unit: '', min: 1, max: P.EXTRA_BRACE_MAX, linear: true }, `${at}.count`, errors);
+        if (kind === null || count === null) return;
+        if (items.some((b) => b.kind === kind)) return void errors.push(`${at}.kind: ${kind} is listed twice; give it once with its whole count`);
+        const r = P.BRACE_SIZES[kind];
+        const k = kind === 'shelf' ? 100 : 1000;
+        const size = x.size === undefined ? null : num(x.size, { label: 'Size', unit: kind === 'shelf' ? '%' : 'mm', min: r.min * k, max: r.max * k, linear: true }, `${at}.size`, errors);
+        items.push({ kind, count, ...(size !== null ? { size: size / k } : {}) });
+      });
+      if (items.length) out.extraBraces = items;
+    }
+  }
   return out;
 }
+
+/** How the prompt describes the other brace kinds (1.33). */
+export const EXTRA_BRACES_TEXT = `"extraBraces" (a list of other braces, mixed freely with "brace", rectangular boxes only: each {"kind": one of ${P.EXTRA_BRACES.map((b) => `"${b.id}"`).join(', ')}, "count": 1 to ${P.EXTRA_BRACE_MAX}, optional "size": ${P.EXTRA_BRACES.map((b) => (b.id === 'shelf' ? `shelf the percent cut out (${P.BRACE_SIZES.shelf.min * 100} to ${P.BRACE_SIZES.shelf.max * 100})` : `${b.id} its ${P.BRACE_SIZES[b.id].label} in mm (${P.BRACE_SIZES[b.id].min * 1000} to ${P.BRACE_SIZES[b.id].max * 1000})`)).join(', ')}})`;
+
+/** The schema of the other brace kinds (1.33): a list of kind, count and an optional size. */
+export const extraBracesSchema = (): Record<string, unknown> => ({
+  type: 'array',
+  items: { type: 'object', properties: { kind: { type: 'string', enum: P.EXTRA_BRACES.map((b) => b.id) }, count: { type: 'integer', minimum: 1, maximum: P.EXTRA_BRACE_MAX }, size: { type: 'number' } }, required: ['kind', 'count'] },
+});
 
 /** The crossover alignment and order (1.22), both optional: null when neither is given. Linkwitz-Riley takes even orders only. */
 export function validateShape(raw: Record<string, unknown>, errors: string[]): XoShape | null {
@@ -479,7 +508,7 @@ export function designSchema(meta: boolean, opts: DesignOpts = {}): Record<strin
 /** The optional build options of a box (1.22). */
 export const buildSchema = (): Record<string, unknown> => ({
   type: 'object',
-  properties: { brace: { type: 'string', enum: BRACES.map((x) => x.id) }, shape: { type: 'string', enum: BOX_SHAPES.map((x) => x.id) }, taper: range(TAPER_RANGE), doubleBaffle: { type: 'boolean' } },
+  properties: { brace: { type: 'string', enum: BRACES.map((x) => x.id) }, extraBraces: extraBracesSchema(), shape: { type: 'string', enum: BOX_SHAPES.map((x) => x.id) }, taper: range(TAPER_RANGE), doubleBaffle: { type: 'boolean' } },
 });
 /** The optional crossover alignment and order (1.22). */
 export const shapeProperties = (): Record<string, unknown> => ({ alignment: { type: 'string', enum: [...P.ALIGNMENTS] }, order: { type: 'integer', minimum: 1, maximum: P.MAX_ORDER } });
@@ -525,11 +554,11 @@ export const libraryTable = (lib: readonly LibDriver[]): string =>
 
 /** The optional design settings (1.22): only when the brief asks for them. */
 /** Words in a brief and the setting each one means (1.22): the model left optional settings out until it was told this plainly. */
-export const WORDS_TO_SETTINGS = `When the brief uses these words you MUST include the setting: "slot port" -> "portShape": "slot"; "rectangular port" -> "portShape": "rect"; "stuffed", "filled" or "fibre fill" (sealed box) -> "fillPct" (100 for fully); a radiator mass in grams -> "pr": {"massG": that}; "stuffed with <material>" (tline or tqwt) -> "tl": {"stuffing": that}; "folded" or "legs" (horn) -> "horn": {"fold": true, "legs": that number}; "fires down", "down-firing" or "at the floor" -> "driverLayout": {"facing": "down"}; "push-pull" -> "driverLayout": {"pushPull": true}; "magnet outside" -> "driverLayout": {"mount": "out"}; "bracing" or "braced" -> "build": {"brace": "window"}; "double baffle" or "flush drivers" -> "build": {"doubleBaffle": true}; "tapered tower" -> "build": {"shape": "tower"}; "trapezoid" -> "build": {"shape": "trapezoid"}; a named crossover such as "3rd-order Butterworth" -> "alignment" and "order".`;
+export const WORDS_TO_SETTINGS = `When the brief uses these words you MUST include the setting: "slot port" -> "portShape": "slot"; "rectangular port" -> "portShape": "rect"; "stuffed", "filled" or "fibre fill" (sealed box) -> "fillPct" (100 for fully); a radiator mass in grams -> "pr": {"massG": that}; "stuffed with <material>" (tline or tqwt) -> "tl": {"stuffing": that}; "folded" or "legs" (horn) -> "horn": {"fold": true, "legs": that number}; "fires down", "down-firing" or "at the floor" -> "driverLayout": {"facing": "down"}; "push-pull" -> "driverLayout": {"pushPull": true}; "magnet outside" -> "driverLayout": {"mount": "out"}; "bracing" or "braced" -> "build": {"brace": "window"}; a named brace kind -> "build": {"extraBraces": [{"kind": that, "count": how many}]} ("shelf brace" -> "shelf", "dowels" or "rods" -> "dowel", "ribs" -> "rib", "corner braces" or "gussets" -> "corner", "blocks" -> "block", "magnet support" or "magnet brace" -> "magnet"), with "size" when the brief gives one; "double baffle" or "flush drivers" -> "build": {"doubleBaffle": true}; "tapered tower" -> "build": {"shape": "tower"}; "trapezoid" -> "build": {"shape": "trapezoid"}; a named crossover such as "3rd-order Butterworth" -> "alignment" and "order".`;
 
 export const OPTIONAL_DESIGN = `Optional design settings: leave each one OUT unless the brief asks for it (the program then uses good defaults). "portShape" ("round", "rect" for a rectangular port, "slot" for a slot port along a wall of the box; ported and band-pass boxes), "portAuto" (true: the program sizes the port for a clean air speed, the default; false: keep your portDiameterCm exactly), "qL" (box losses, 0 to 50, default 7), "fillPct" (fibre fill of a sealed box, 0 to 100 percent), "driverLayout" (an object with any of "cols": drivers in columns across the baffle, "mount": "in" or "out" for the magnet, "pushPull": true for push-pull pairs, "facing": "front" or "down" to fire at the floor), "pr" (passive-radiator boxes: any of "sdpCm2" radiator area, "vapL" its compliance and "massG" its mass; 0 copies the driver), "tl" (tline and tqwt: any of "kind" ("taper", "chamber" or "offset"), "stuffing" (${STUFFINGS.map((x) => `"${x.id}"`).join(', ')}) and "lengthCm"), and in a horn object "fold" (true to fold it into its box), "legs" (2 to 8), "depthCm" and "foldStyle" ("stepped", or "tapered" for a scoop).`;
 /** The optional build options of a PA band (1.22). */
-export const optionalBuild = (): string => `Optional "build" object of a band (leave it out unless the brief asks): "brace" (${BRACES.map((x) => `"${x.id}"`).join(', ')}), "shape" ("box", "trapezoid" for a wide front and narrow back, "tower" for a wide bottom and narrow top), "taper" (${unit(TAPER_RANGE)}: narrow end over wide end) and "doubleBaffle" (true: a second front baffle so the drivers sit flush).`;
+export const optionalBuild = (): string => `Optional "build" object of a band (leave it out unless the brief asks): "brace" (${BRACES.map((x) => `"${x.id}"`).join(', ')}), ${EXTRA_BRACES_TEXT}, "shape" ("box", "trapezoid" for a wide front and narrow back, "tower" for a wide bottom and narrow top), "taper" (${unit(TAPER_RANGE)}: narrow end over wide end) and "doubleBaffle" (true: a second front baffle so the drivers sit flush).`;
 /** The optional crossover alignment and order (1.22). */
 export const OPTIONAL_SHAPE = `Optional crossover "alignment" (${P.ALIGNMENTS.map((a) => `"${a}"`).join(', ')}) and "order" (1 to ${P.MAX_ORDER}; Linkwitz-Riley takes 2, 4, 6 or 8): leave both out for the usual Linkwitz-Riley 4th order.`;
 

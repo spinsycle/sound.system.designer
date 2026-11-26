@@ -97,20 +97,31 @@ export function IsoControls({ design, onChange, idp }: { design: Design; onChang
  */
 export function ExtraBraceControls({ items, onChange, idp }: { items: readonly P.BraceItem[] | undefined; onChange: (patch: { extraBraces: P.BraceItem[] }) => void; idp: string }) {
   const list = items ?? [];
-  const countOf = (k: P.ExtraBrace): number => list.find((b) => b.kind === k)?.count ?? 0;
-  const setCount = (k: P.ExtraBrace, n: number): void => {
+  const itemOf = (k: P.ExtraBrace): P.BraceItem => list.find((b) => b.kind === k) ?? { kind: k, count: 0 };
+  const put = (k: P.ExtraBrace, patch: Partial<P.BraceItem>): void => {
+    const next = { ...itemOf(k), ...patch };
     const rest = list.filter((b) => b.kind !== k);
-    onChange({ extraBraces: n > 0 ? [...rest, { kind: k, count: Math.round(n) }] : rest });
+    onChange({ extraBraces: next.count > 0 ? [...rest, { ...next, count: Math.round(next.count) }] : rest });
   };
   const total = list.reduce((a, b) => a + b.count, 0);
   return (
     <Notes summary={total ? `More brace types (${total})` : 'More brace types'}>
-      {P.EXTRA_BRACES.map((b) => (
-        <div key={b.id}>
-          <Field id={`${idp}-xb-${b.id}`} range={{ label: b.label, unit: '', min: 0, max: P.EXTRA_BRACE_MAX, linear: true }} value={countOf(b.id)} onChange={(n) => setCount(b.id, n)} />
-          <p className="hint">{b.hint[0]!.toUpperCase() + b.hint.slice(1)}.</p>
-        </div>
-      ))}
+      {P.EXTRA_BRACES.map((b) => {
+        const it = itemOf(b.id);
+        const r = P.BRACE_SIZES[b.id];
+        // the size in mm (a shelf: the share cut out, in %)
+        const pct = b.id === 'shelf';
+        const k = pct ? 100 : 1000;
+        return (
+          <div key={b.id}>
+            <Field id={`${idp}-xb-${b.id}`} range={{ label: b.label, unit: '', min: 0, max: P.EXTRA_BRACE_MAX, linear: true }} value={it.count} onChange={(n) => put(b.id, { count: n })} />
+            {it.count > 0 && (
+              <Field id={`${idp}-xb-${b.id}-size`} range={{ label: `${b.label}: ${r.label}`, unit: pct ? '%' : 'mm', min: r.min * k, max: r.max * k, linear: true }} value={Math.round(P.braceSize(it) * k * 10) / 10} onChange={(v) => put(b.id, { size: v / k })} />
+            )}
+            <p className="hint">{b.hint[0]!.toUpperCase() + b.hint.slice(1)}.</p>
+          </div>
+        );
+      })}
     </Notes>
   );
 }

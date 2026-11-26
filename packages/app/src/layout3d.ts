@@ -56,6 +56,8 @@ export interface Box3 {
   holes?: Hole3[];
   /** The thin direction of a holed plate: 'z' (default, a front or back panel, u = x, v = y) or 'y' (the baffle is the bottom panel, u = x, v = z). */
   holeAxis?: 'z' | 'y';
+  /** A round bar along x, its diameter the box's height (a dowel brace, 1.33). */
+  round?: boolean;
 }
 
 export interface Disc3 {
@@ -465,7 +467,7 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
   for (const share of dividerShares) add('divider', [g.wI, g.hI, t], 0, 0, -g.dI / 2 + g.dI * share);
   // a speaker's chamber shelves lie flat, wI x dI, at the depth the cut list's air shares put them
   for (const fromTop of c.shelves ?? []) add('divider', [g.wI, t, g.dI], 0, g.hO / 2 - t - fromTop, 0);
-  if (c.extraBraces) extraBraces3d(c, t, add);
+  if (c.extraBraces) extraBraces3d(c, t, add, (pts) => out.prisms.push({ band, kind: 'brace', points: pts.map(([x, y, z]) => [cx + x, cy + y, cz + z] as [number, number, number]), origin }));
   // a folded horn's septa: fixed to the front wall (even index) or the back wall, stopping short of the other for the U-turn.
   // A sloped septum (tapered fold) runs from its top height at one wall to its height at the other, so it is tilted about x.
   const fold = c.fold;
@@ -689,40 +691,44 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
 }
 
 /**
- * The other brace kinds in 3D (1.33), in the box's own axes from its centre (z forward, the inside of the front at dI / 2). Shelves and
- * dowels fill the depth behind the drivers' reach; ribs and blocks go on the sides, alternating; corner braces in the upright corners;
- * a magnet support runs from the back wall to each driver's motor, on its axis.
- * ponytail: a corner brace is drawn as a square post of the triangle's half legs, a dowel as a square bar of its diameter.
+ * The other brace kinds in 3D (1.33), in the box's own axes from its centre (z forward, the inside of the front at dI / 2), each at its
+ * own size. Shelves and dowels (round) fill the depth behind the drivers' reach; ribs and blocks go on the sides, alternating; corner
+ * braces are right-triangle prisms in the upright corners; a magnet support runs from the back wall to each driver's motor, on its axis.
  */
-function extraBraces3d(c: Cabinet, t: number, add: (kind: Box3['kind'], size: Box3['size'], dx: number, dy: number, dz: number) => Box3): void {
+function extraBraces3d(c: Cabinet, t: number, add: (kind: Box3['kind'], size: Box3['size'], dx: number, dy: number, dz: number) => Box3, prism: (pts: [number, number, number][]) => void): void {
   const g = c.geometry;
   const { items, reachM } = c.extraBraces!;
   const room = P.magnetBarLength(g.dI, reachM);
   const backZ = -g.dI / 2;
   const spread = (k: number, n: number, from: number, len: number): number => from + (len * (k + 1)) / (n + 1);
-  for (const { kind, count: n } of items) {
+  for (const b of items) {
+    const n = b.count;
+    const s = P.braceSize(b);
     for (let k = 0; k < n; k++) {
       const side = k % 2 === 0 ? 1 : -1;
-      if (kind === 'shelf' && room > 0) {
-        const b = add('brace', [g.wI, t, room], 0, spread(k, n, -g.hI / 2, g.hI), backZ + room / 2);
-        b.holeAxis = 'y';
-        const s = Math.sqrt(P.SHELF_OPEN);
-        b.holes = [{ u: 0, v: 0, radius: 0, shape: 'rect', w: g.wI * s, h: room * s }];
+      if (b.kind === 'shelf' && room > 0) {
+        const sh = add('brace', [g.wI, t, room], 0, spread(k, n, -g.hI / 2, g.hI), backZ + room / 2);
+        sh.holeAxis = 'y';
+        const f = Math.sqrt(s);
+        sh.holes = [{ u: 0, v: 0, radius: 0, shape: 'rect', w: g.wI * f, h: room * f }];
       }
-      if (kind === 'dowel' && room > 0) add('brace', [g.wI, P.DOWEL_D, P.DOWEL_D], 0, side * (g.hI / 4), spread(Math.floor(k / 2), Math.ceil(n / 2), backZ, room));
-      if (kind === 'rib') add('brace', [t, g.hI, P.RIB_W], side * (g.wI / 2 - t / 2), 0, spread(Math.floor(k / 2), Math.ceil(n / 2), -g.dI / 2, g.dI));
-      if (kind === 'block') add('brace', [t, P.BLOCK_SIDE, P.BLOCK_SIDE], side * (g.wI / 2 - t / 2), 0, spread(Math.floor(k / 2), Math.ceil(n / 2), -g.dI / 2, g.dI));
-      if (kind === 'corner') {
-        const q = P.CORNER_LEG / 2;
-        const back = k % 4 < 2 ? -1 : 1;
-        add('brace', [q, g.hI, q], side * (g.wI / 2 - q / 2), 0, back * (g.dI / 2 - q / 2));
+      if (b.kind === 'dowel' && room > 0) add('brace', [g.wI, s, s], 0, side * (g.hI / 4), spread(Math.floor(k / 2), Math.ceil(n / 2), backZ, room)).round = true;
+      if (b.kind === 'rib') add('brace', [t, g.hI, s], side * (g.wI / 2 - t / 2), 0, spread(Math.floor(k / 2), Math.ceil(n / 2), -g.dI / 2, g.dI));
+      if (b.kind === 'block') add('brace', [t, s, s], side * (g.wI / 2 - t / 2), 0, spread(Math.floor(k / 2), Math.ceil(n / 2), -g.dI / 2, g.dI));
+      if (b.kind === 'corner') {
+        // the right angle in the corner, the legs along the side wall (z) and the front or back wall (x)
+        const zs = k % 4 < 2 ? -1 : 1;
+        const x0 = side * (g.wI / 2);
+        const z0 = zs * (g.dI / 2);
+        const tri = (y: number): [number, number, number][] => [[x0, y, z0], [x0, y, z0], [x0 - side * s, y, z0], [x0, y, z0 - zs * s]];
+        prism([...tri(-g.hI / 2), ...tri(g.hI / 2)]);
       }
     }
-    if (kind === 'magnet' && room > 0 && c.facing !== 'down') {
+    if (b.kind === 'magnet' && room > 0 && c.facing !== 'down') {
       holePositions(c)
         .filter((h) => h.kind === 'driver')
         .slice(0, n)
-        .forEach((h) => add('brace', [t, P.MAGNET_BAR, room], h.cx - g.wO / 2, g.hO / 2 - h.cy, backZ + room / 2));
+        .forEach((h) => add('brace', [t, s, room], h.cx - g.wO / 2, g.hO / 2 - h.cy, backZ + room / 2));
     }
   }
 }
@@ -809,6 +815,7 @@ export function inBox(b: Box3, p: V): boolean {
     [y, z] = [y * c - z * s, y * s + z * c];
   }
   const [w, h, d] = b.size;
+  if (b.round) return Math.abs(x) <= w / 2 - EPS && Math.hypot(y, z) <= h / 2 - EPS;
   if (Math.abs(x) > w / 2 - EPS || Math.abs(y) > h / 2 - EPS || Math.abs(z) > d / 2 - EPS) return false;
   return !(b.holeAxis === 'y' ? inHoles(b.holes, x, z) : inHoles(b.holes, x, y));
 }

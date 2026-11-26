@@ -61,7 +61,7 @@ export const sanitizePortAt = (v: unknown): { portAt?: PortOffset[] } => {
   return out.every((o) => o !== null) ? { portAt: out as PortOffset[] } : {};
 };
 
-/** Stored extra braces (1.33): known kinds with a whole count of 1 to the most, one entry per kind; none: absent. */
+/** Stored extra braces (1.33): known kinds with a whole count of 1 to the most, one entry per kind, a size within its range when given; none: absent. */
 export const sanitizeExtraBraces = (v: unknown): { extraBraces?: P.BraceItem[] } => {
   if (!Array.isArray(v)) return {};
   const out: P.BraceItem[] = [];
@@ -70,7 +70,9 @@ export const sanitizeExtraBraces = (v: unknown): { extraBraces?: P.BraceItem[] }
     const n = o && typeof o === 'object' ? (o as P.BraceItem).count : undefined;
     if (P.EXTRA_BRACES.some((b) => b.id === k) && typeof n === 'number' && Number.isFinite(n) && !out.some((b) => b.kind === k)) {
       const count = Math.round(P.clamp(n, 0, P.EXTRA_BRACE_MAX));
-      if (count > 0) out.push({ kind: k!, count });
+      const sz = (o as P.BraceItem).size;
+      const r = P.BRACE_SIZES[k!];
+      if (count > 0) out.push({ kind: k!, count, ...(typeof sz === 'number' && Number.isFinite(sz) ? { size: P.clamp(sz, r.min, r.max) } : {}) });
     }
   }
   return out.length ? { extraBraces: out } : {};

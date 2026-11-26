@@ -129,6 +129,7 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
       geo = plate(b.size[0], b.size[2], b.size[1], b.holes.map((o) => ({ ...o, v: -o.v })));
       geo.rotateX(-Math.PI / 2);
     } else if (b.holes?.length) geo = plate(b.size[0], b.size[1], b.size[2], b.holes);
+    else if (b.round) geo = new THREE.CylinderGeometry(b.size[1] / 2, b.size[1] / 2, b.size[0], 20).rotateZ(Math.PI / 2); // a dowel along x (1.33)
     else geo = new THREE.BoxGeometry(...b.size);
     addMesh(geo, hit('boxes', bi) ? CLASH : isPicked(b.band, 'brace', b.brace) ? PICKED : b.kind === 'brace' ? 0xc9a36b : colour(b.band), b.kind === 'panel' ? opacity : 0.9, c, b.tilt ?? 0, b.part, braceTag(b.band, b.brace));
   });

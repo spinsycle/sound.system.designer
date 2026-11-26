@@ -3,6 +3,7 @@ import * as P from '@soundsystemdesigner/physics';
 import { describe, expect, it } from 'vitest';
 import * as B from '../src/build';
 import * as L from '../src/buildlist';
+import * as BR from '../src/brief';
 import * as C from '../src/carsub';
 import * as D from '../src/layout3d';
 import * as LS from '../src/loudspeaker';
@@ -70,19 +71,73 @@ describe('a PA box with a mix of braces', () => {
     expect(lay.boxes.filter((b) => b.kind === 'brace').length - base.boxes.filter((b) => b.kind === 'brace').length).toBe(1 + 4 + 1);
     expect(D.clearances(lay)).toEqual([]);
   });
-  it('every kind draws its count', () => {
+  it('every kind draws its count; corners are triangle prisms, dowels round bars', () => {
     for (const k of P.EXTRA_BRACES.map((b) => b.id)) {
       const n = k === 'magnet' ? 1 : 3;
       const p = pa([{ kind: k, count: n }]);
       const lay = D.layout3d(L.computeBuild(p), p);
-      expect(lay.boxes.filter((b) => b.kind === 'brace')).toHaveLength(n);
+      const boxes = lay.boxes.filter((b) => b.kind === 'brace');
+      const prisms = lay.prisms.filter((q) => q.kind === 'brace');
+      expect(k === 'corner' ? prisms : boxes).toHaveLength(n);
+      expect(k === 'corner' ? boxes : prisms).toHaveLength(0);
+      if (k === 'dowel') expect(boxes.every((b) => b.round === true)).toBe(true);
     }
   });
+  it('a corner prism is a right triangle with the legs given, in the corner of the inside', () => {
+    const p = pa([{ kind: 'corner', count: 1, size: 0.1 }]);
+    const v = L.computeBuild(p);
+    const g = v.bands[0]!.cabinets[0]!.geometry;
+    const q = D.layout3d(v, p).prisms.find((x) => x.kind === 'brace')!;
+    const [c0, , a, b] = q.points;
+    expect(Math.hypot(a![0] - c0![0], a![2] - c0![2])).toBeCloseTo(0.1, 12);
+    expect(Math.hypot(b![0] - c0![0], b![2] - c0![2])).toBeCloseTo(0.1, 12);
+    expect((a![0] - c0![0]) * (b![0] - c0![0]) + (a![2] - c0![2]) * (b![2] - c0![2])).toBeCloseTo(0, 12);
+    expect(q.points[4]![1] - q.points[0]![1]).toBeCloseTo(g.hI, 12);
+    // a point inside the triangle is solid, one past the hypotenuse is air
+    const at = (f: number): [number, number, number] => [c0![0] + (a![0] - c0![0]) * f + (b![0] - c0![0]) * f, c0![1] + g.hI / 2, c0![2] + (a![2] - c0![2]) * f + (b![2] - c0![2]) * f];
+    expect(D.inPrism(q, at(0.3))).toBe(true);
+    expect(D.inPrism(q, at(0.6))).toBe(false);
+  });
+  it('a dowel is round: a point in its square corner is air', () => {
+    const p = pa([{ kind: 'dowel', count: 1, size: 0.04 }]);
+    const bar = D.layout3d(L.computeBuild(p), p).boxes.find((b) => b.kind === 'brace')!;
+    expect(bar.size.slice(1)).toEqual([0.04, 0.04]);
+    const [x, y, z] = bar.center;
+    expect(D.inBox(bar, [x, y + 0.015, z])).toBe(true);
+    expect(D.inBox(bar, [x, y + 0.017, z + 0.017])).toBe(false);
+  });
+});
+
+describe('editable sizes', () => {
+  it('each kind takes its own size in its air, cut list and parts list; out of range is clamped', () => {
+    const w = 0.4, h = 0.6, d = 0.5;
+    expect(P.extraBracesVolume([{ kind: 'rib', count: 2, size: 0.08 }], w, h, d, T)).toBeCloseTo(2 * 0.08 * T * h, 15);
+    expect(P.extraBracesVolume([{ kind: 'shelf', count: 1, size: 0.3 }], w, h, d, T, 0.2)).toBeCloseTo(w * 0.3 * T * 0.7, 15);
+    expect(P.extraBracePanels([{ kind: 'block', count: 1, size: 0.07 }], w, h, d)).toEqual([{ name: 'Block brace', l: 0.07, w: 0.07, qty: 1 }]);
+    expect(B.sanitizeExtraBraces([{ kind: 'dowel', count: 1, size: 1 }]).extraBraces![0]!.size).toBe(P.BRACE_SIZES.dowel.max);
+    expect(B.sanitizeExtraBraces([{ kind: 'dowel', count: 1 }]).extraBraces![0]!.size).toBeUndefined();
+    const v = L.computeBuild(pa([{ kind: 'dowel', count: 2, size: 0.032 }]));
+    expect(v.bom.find((x) => x.item.startsWith('Dowel or rod'))!.item).toContain('32');
+  });
   it('a tapered box is built without them, and says so', () => {
-    const t = band(pa(mix, 'none', 'tower'));
+    const t = band(pa([{ kind: 'dowel', count: 2 }], 'none', 'tower'));
     expect(t.cabinets[0]!.extraBraces).toBeUndefined();
     expect(t.warnings.some((w) => w.includes('built without them'))).toBe(true);
-    expect(plain.warnings.some((w) => w.includes('built without them'))).toBe(false);
+    expect(band(pa()).warnings.some((w) => w.includes('built without them'))).toBe(false);
+  });
+});
+
+describe('the Brief', () => {
+  it('reads the kinds, counts and sizes, and refuses junk', () => {
+    const e: string[] = [];
+    expect(BR.validateBuild({ extraBraces: [{ kind: 'dowel', count: 4, size: 30 }, { kind: 'shelf', count: 1, size: 40 }] }, 'build', e)).toEqual({ extraBraces: [{ kind: 'dowel', count: 4, size: 0.03 }, { kind: 'shelf', count: 1, size: 0.4 }] });
+    expect(e).toEqual([]);
+    const bad: string[] = [];
+    BR.validateBuild({ extraBraces: [{ kind: 'strut', count: 1 }, { kind: 'rib', count: 99 }, { kind: 'block', count: 1 }, { kind: 'block', count: 2 }] }, 'build', bad);
+    expect(bad).toHaveLength(3);
+    expect(JSON.stringify(BR.buildSchema())).toContain('extraBraces');
+    expect(BR.optionalBuild()).toContain('"extraBraces"');
+    expect(BR.WORDS_TO_SETTINGS).toContain('"dowel"');
   });
 });
 
@@ -91,6 +146,10 @@ describe('the car and home speaker pages take them too', () => {
     const car = C.sanitizeCar({ ...C.DEFAULT_CAR, build: { ...C.DEFAULT_CAR.build, extraBraces: [{ kind: 'rib', count: 2 }] } });
     const cab = L.computeBuild(S.sanitizeProject({ ...S.DEFAULT_PROJECT, kind: 'car', car })).bands[0]!.cabinets[0]!;
     expect(cab.panels.find((x) => x.name === 'Rib brace')).toMatchObject({ l: cab.geometry.hI, w: P.RIB_W, qty: 2 });
+    // the box grows by the ribs' air and keeps its designed air
+    const none = L.computeBuild(S.sanitizeProject({ ...S.DEFAULT_PROJECT, kind: 'car', car: C.sanitizeCar({ ...C.DEFAULT_CAR }) })).bands[0]!.cabinets[0]!.geometry;
+    const g = cab.geometry;
+    expect(g.wI * g.hI * g.dI - none.wI * none.hI * none.dI).toBeCloseTo(2 * P.extraBraceVolume('rib', g.wI, g.hI, g.dI, T), 6);
   });
   it('a home speaker', () => {
     const sp = LS.sanitizeLoudspeaker({ extraBraces: [{ kind: 'corner', count: 4 }] });

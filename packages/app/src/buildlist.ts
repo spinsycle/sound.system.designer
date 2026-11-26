@@ -1603,8 +1603,9 @@ export function computeBuild(p: Project): BuildView {
     for (const { qty, port } of tubes.values()) bom.push({ item: `Round port tube, ${fl(port.diameterM, p.units)} inside, ${fl(port.lengthM, p.units)} long`, qty, unit: 'pcs', note: `${bb.name}; cut from longer stock`, key: 'portTubeM', per: port.lengthM });
   }
   // dowel braces (1.33): stock, not sheet; each spans the inside width of its box
-  const dowelM = bands.reduce((a, b) => a + b.count * b.cabinets.reduce((s, c) => s + (c.extraBraces ? P.dowelLengthM(c.extraBraces.items, c.geometry.wI) : 0), 0), 0);
-  if (dowelM > 0) bom.push({ item: `Dowel or rod, ${fl(P.DOWEL_D, p.units)} diameter`, qty: Math.ceil(dowelM * 10 - 1e-9) / 10, unit: 'm', note: 'brace stock: cut each to the inside width and glue it between the sides' });
+  const dowels = new Map<number, number>(); // diameter -> metres
+  for (const b of bands) for (const c of b.cabinets) for (const it of c.extraBraces?.items ?? []) if (it.kind === 'dowel') dowels.set(P.braceSize(it), (dowels.get(P.braceSize(it)) ?? 0) + b.count * it.count * c.geometry.wI);
+  for (const [dia, m] of dowels) bom.push({ item: `Dowel or rod, ${fl(dia, p.units)} diameter`, qty: Math.ceil(m * 10 - 1e-9) / 10, unit: 'm', note: 'brace stock: cut each to the inside width and glue it between the sides' });
   const screws = Math.ceil(jointM / SCREW_SPACING - 1e-9);
   if (raw.length > 0) {
     bom.push({ item: 'Wood screws', qty: screws, unit: 'pcs', note: `one per ${fl(SCREW_SPACING, p.units)} of joint (${fj(jointM, p.units)})`, key: 'screws100', per: 0.01 });
