@@ -7,7 +7,7 @@ driver presets, or enter the Thiele-Small specifications of your actual drivers 
 or measure them with the Driver Probe rig, and use them throughout your enclosure and system designs.
 
 Windows desktop app (also runs in a browser).
-Version 1.21.0.
+Version 1.22.0.
 
 > **Disclaimer:** every number here is a calculated estimate from a simplified model, not a measurement of a real
 > loudspeaker. Use it to explore and compare designs, then check anything you build, or rely on for safety, against real
@@ -180,11 +180,12 @@ Every box type has its own screenshots in [docs/box-types.md](docs/box-types.md)
 - [The Driver Probe](docs/driver-probe.md)
 - [Port air speed, slot ports, the double baffle and horns in their box](docs/port-air-speed-and-double-baffle.md)
 - [Price list and Estimate / Invoice](docs/price-list-and-invoice.md)
+- [The Brief in 1.22](docs/brief-1.22.md)
 - [Changelog](CHANGELOG.md)
 
 ## Install
 
-Run `Sound System Designer_1.21.0_x64-setup.exe` (a per-user installer: no administrator rights, adds a Start menu entry
+Run `Sound System Designer_1.22.0_x64-setup.exe` (a per-user installer: no administrator rights, adds a Start menu entry
 and a desktop shortcut, and an uninstaller in Settings, Apps). It is not code-signed, so Windows SmartScreen will warn on
 the first run: choose More info, Run anyway. It needs the Microsoft WebView2 runtime, which Windows 11 includes.
 
@@ -223,7 +224,7 @@ Limits compared with the desktop app:
    subwoofer**, pick a starting point and press Load it.
 2. **Build** page: choose Millimetres or Inches, wall material, sheet size (fractions like 3/4 or 1 1/2 work in inches), box proportions and bracing; read the cut list; save SVG, DXF or CSV
    files, or print to PDF.
-3. **Brief** (top of every page except Build: PA system, box, Home speaker and Car subwoofer): type what you need, press Design 3 variants, compare the table, Load one.
+3. **Brief** (top of every page except Build: PA system, box, Home speaker, Car subwoofer and Crossover): type what you need, press Design 3 variants, compare the table, Load one.
    Undo last load brings your previous design back.
 4. **Price list** and **Estimate / Invoice** (header): enter your prices and business details once, then print or save a priced
    estimate or invoice for the project, with your own lines, labour and fees.

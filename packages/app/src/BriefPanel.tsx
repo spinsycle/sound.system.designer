@@ -12,6 +12,10 @@ import type { SystemAnswer } from './brief';
 import { type CarAnswer, type CarMetrics, type SpeakerAnswer, type SpeakerMetrics, carMetricsOf, speakerMetricsOf } from './briefhome';
 import type { Loudspeaker } from './loudspeaker';
 import type { CarSub } from './carsub';
+import type { LibDriver } from './brief';
+import type { XoState } from './crossover';
+import { type XoAnswer, xoMetricsOf } from './briefxo';
+import { type XoMetrics, variantLabel, specOf } from './xocompare';
 
 const KEY = 'soundsystemdesigner.ollama.v1';
 
@@ -28,18 +32,19 @@ function loadConfig(): Config {
 type Row =
   | { flavour: string; label: string; state: 'waiting' | 'running' }
   | { flavour: string; label: string; state: 'failed'; errors: string[]; attempts: number }
-  | { flavour: string; label: string; state: 'ok'; name: string; note: string; attempts: number; system?: { project: Project; m: Metrics }; box?: { design: Design; m: BoxMetrics }; speaker?: { sp: Loudspeaker; m: SpeakerMetrics }; car?: { c: CarSub; m: CarMetrics } };
+  | { flavour: string; label: string; state: 'ok'; name: string; note: string; attempts: number; system?: { project: Project; m: Metrics }; box?: { design: Design; m: BoxMetrics }; speaker?: { sp: Loudspeaker; m: SpeakerMetrics }; car?: { c: CarSub; m: CarMetrics }; xo?: { s: XoState; m: XoMetrics } };
 
 const WHAT: Record<BriefMode, { ask: string; example: string; noun: string }> = {
   system: { ask: 'Describe the system you want.', example: 'A two-way PA for a 200-person room: an 18 in ported sub and 12 in tops', noun: 'system' },
   box: { ask: 'Describe the box you want.', example: 'A sealed 12 in box for a studio monitor wedge', noun: 'box' },
   speaker: { ask: 'Describe the home speaker you want.', example: 'A slim floorstanding MTM tower for a living room, ported, about 100 cm tall', noun: 'speaker' },
   car: { ask: 'Describe the car install you want.', example: 'Two 10 in subs in a ported box for a hatchback, about 1000 W, with component door speakers', noun: 'install' },
+  crossover: { ask: 'Describe the crossover you want for these drivers.', example: 'A passive two-way for one amplifier, gentle on the tweeter', noun: 'crossover settings' },
 };
 
 const f1 = (v: number): string => (Number.isFinite(v) ? v.toFixed(1) : 'none');
 
-export function BriefPanel(props: { mode: BriefMode; onLoadSystem: (p: Project) => void; onLoadBox: (d: Design) => void; onLoadSpeaker: (s: Loudspeaker) => void; onLoadCar: (c: CarSub) => void; canUndo: boolean; onUndo: () => void }) {
+export function BriefPanel(props: { mode: BriefMode; onLoadSystem: (p: Project) => void; onLoadBox: (d: Design) => void; onLoadSpeaker: (s: Loudspeaker) => void; onLoadCar: (c: CarSub) => void; onLoadXo?: (xo: XoState) => void; canUndo: boolean; onUndo: () => void; library?: readonly LibDriver[]; xo?: XoState }) {
   const { mode } = props;
   const [cfg, setCfg] = useState<Config>(loadConfig);
   const [models, setModels] = useState<string[]>([]);
@@ -109,7 +114,7 @@ export function BriefPanel(props: { mode: BriefMode; onLoadSystem: (p: Project) 
       for (let i = 0; i < FLAVOURS.length; i++) {
         const f = FLAVOURS[i]!;
         put(i, { flavour: f.id, label: f.label, state: 'running' });
-        const r = await designVariant(mode, brief, f, cfg, await appFetch(), ctl.signal);
+        const r = await designVariant(mode, brief, f, cfg, await appFetch(), ctl.signal, { library: props.library, xo: props.xo });
         if (!r.ok) {
           put(i, { flavour: f.id, label: f.label, state: 'failed', errors: r.errors, attempts: r.attempts });
           continue;
@@ -120,6 +125,9 @@ export function BriefPanel(props: { mode: BriefMode; onLoadSystem: (p: Project) 
         } else if (mode === 'speaker') {
           const v = r.value as SpeakerAnswer;
           put(i, { flavour: f.id, label: f.label, state: 'ok', name: v.label, note: v.note, attempts: r.attempts, speaker: { sp: v.speaker, m: speakerMetricsOf(v.speaker) } });
+        } else if (mode === 'crossover') {
+          const v = r.value as XoAnswer;
+          put(i, { flavour: f.id, label: f.label, state: 'ok', name: v.label, note: v.note, attempts: r.attempts, xo: { s: v.xo, m: xoMetricsOf(v.xo) } });
         } else if (mode === 'car') {
           const v = r.value as CarAnswer;
           put(i, { flavour: f.id, label: f.label, state: 'ok', name: v.label, note: v.note, attempts: r.attempts, car: { c: v.car, m: carMetricsOf(v.car) } });
@@ -211,6 +219,15 @@ export function BriefPanel(props: { mode: BriefMode; onLoadSystem: (p: Project) 
                     <th scope="col">-3 dB, Hz</th>
                     <th scope="col">Air, L</th>
                   </>
+                ) : mode === 'crossover' ? (
+                  <>
+                    <th scope="col" className="left pad">
+                      Filter
+                    </th>
+                    <th scope="col">Sum ripple, dB</th>
+                    <th scope="col">Delay peak, ms</th>
+                    <th scope="col">Stages or parts</th>
+                  </>
                 ) : mode === 'car' ? (
                   <>
                     <th scope="col">Level, dB</th>
@@ -226,7 +243,7 @@ export function BriefPanel(props: { mode: BriefMode; onLoadSystem: (p: Project) 
                     <th scope="col">Volume, L</th>
                   </>
                 )}
-                <th scope="col">Sheets</th>
+                {mode !== 'crossover' && <th scope="col">Sheets</th>}
                 <th scope="col">Warnings</th>
                 <th scope="col" />
               </tr>
@@ -283,6 +300,20 @@ export function BriefPanel(props: { mode: BriefMode; onLoadSystem: (p: Project) 
                       </td>
                     </>
                   )}
+                  {r.state === 'ok' && r.xo && (
+                    <>
+                      <td className="left pad">{variantLabel(specOf(r.xo.s))}</td>
+                      <td>{f1(r.xo.m.rmsFlatDb)}</td>
+                      <td>{f1(r.xo.m.groupDelayPeakMs)}</td>
+                      <td>{r.xo.m.stages ?? r.xo.m.parts ?? 'none'}</td>
+                      <td>{r.xo.m.warnings}</td>
+                      <td>
+                        <button type="button" onClick={() => props.onLoadXo?.(r.xo!.s)}>
+                          Load
+                        </button>
+                      </td>
+                    </>
+                  )}
                   {r.state === 'ok' && r.box && (
                     <>
                       <td className="left pad">{r.box.m.readouts.join('; ')}</td>
@@ -297,14 +328,14 @@ export function BriefPanel(props: { mode: BriefMode; onLoadSystem: (p: Project) 
                     </>
                   )}
                   {r.state !== 'ok' && (
-                    <td colSpan={mode === 'system' || mode === 'speaker' || mode === 'car' ? 7 : 5} className="left pad">
+                    <td colSpan={mode === 'crossover' ? 6 : mode === 'system' || mode === 'speaker' || mode === 'car' ? 7 : 5} className="left pad">
                       {r.state === 'failed' && r.errors[0] === 'stopped' ? 'Stopped' : r.state === 'failed' ? `Refused after ${r.attempts} ${r.attempts === 1 ? 'answer' : 'answers'}: ${r.errors.slice(0, 3).join('; ')}` : r.state === 'running' ? 'Asking the model…' : 'Waiting'}
                     </td>
                   )}
                 </tr>
               ))}
             </tbody>
-            <caption>{mode === 'speaker' ? 'Sensitivity is the average from 300 Hz to 3 kHz at the reference input, 1 m.' : mode === 'car' ? 'Level is the average in the car from 25 to 120 Hz at the reference input.' : 'Level is the average from the lowest frequency played at the listening distance.'} Loading replaces your current {WHAT[mode].noun}; Undo brings it back.</caption>
+            <caption>{mode === 'crossover' ? 'Sum ripple is how far the summed drivers stray from flat across the crossover region; delay peak is the most the sum is delayed.' : mode === 'speaker' ? 'Sensitivity is the average from 300 Hz to 3 kHz at the reference input, 1 m.' : mode === 'car' ? 'Level is the average in the car from 25 to 120 Hz at the reference input.' : 'Level is the average from the lowest frequency played at the listening distance.'} Loading replaces your current {WHAT[mode].noun}; Undo brings it back.</caption>
           </table>
           {ok.length > 0 && (
             <ul className="notes">

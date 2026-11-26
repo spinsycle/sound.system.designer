@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { Field } from './BoxDesigner';
 import { BOX_SHAPES, BRACES, BUILD_RANGES, DEFAULT_TAPER, MATERIALS, SHOP_RANGES, TAPER_RANGE } from './build';
 import type { Range } from './model';
-import { BOOK_PROPORTIONS, type Cabinet, type BuildView as Build, computeBuild, holePositions, outerCabinet } from './buildlist';
+import { BOOK_PROPORTIONS, type Cabinet, type BuildView as Build, computeBuild, holePositions, outerCabinet, usesProportions } from './buildlist';
 import { DoubleBaffleControls } from './LayoutControls';
 import { saveText } from './desktop';
 import { baffleHeight, baffleSvg, foldSvg, panelSvg, ringSvg, sheetDxf, sheetSvg, slug } from './export';
@@ -128,6 +128,9 @@ function Sheet({ v, sheet, p }: { v: Build; sheet: number; p: Project }) {
   );
 }
 
+/** The box already has these proportions (scaled alike: 3.2 : 5.2 : 2 is Thiele too), so its button shows as the current one. */
+const sameRatio = (b: { rw: number; rh: number; rd: number }, r: { rw: number; rh: number; rd: number }): boolean => Math.abs(b.rw / b.rd - r.rw / r.rd) < 0.005 && Math.abs(b.rh / b.rd - r.rh / r.rd) < 0.005;
+
 export function BuildView({ project, onChange }: { project: Project; onChange: (p: Project) => void }) {
   const v = useMemo(() => computeBuild(project), [project]);
   const [copied, setCopied] = useState(false);
@@ -198,16 +201,24 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
               </select>
             </div>
             {(band.build.shape ?? 'box') !== 'box' && <Field id={`taper-${k}`} range={TAPER_RANGE} value={band.build.taper ?? DEFAULT_TAPER} onChange={(x) => setBuild(k, { taper: x })} />}
-            <Field id={`rw-${k}`} range={BUILD_RANGES.rw} value={band.build.rw} onChange={(x) => setBuild(k, { rw: x })} />
-            <Field id={`rh-${k}`} range={BUILD_RANGES.rh} value={band.build.rh} onChange={(x) => setBuild(k, { rh: x })} />
-            <Field id={`rd-${k}`} range={BUILD_RANGES.rd} value={band.build.rd} onChange={(x) => setBuild(k, { rd: x })} />
-            <div className="segmented" aria-label="Cookbook proportions">
-              {BOOK_PROPORTIONS.map((r) => (
-                <button key={r.label} type="button" onClick={() => setBuild(k, { rw: r.rw, rh: r.rh, rd: r.rd })}>
-                  {r.label}
-                </button>
-              ))}
-            </div>
+            {usesProportions(band.design) ? (
+              <>
+                <Field id={`rw-${k}`} range={BUILD_RANGES.rw} value={band.build.rw} onChange={(x) => setBuild(k, { rw: x })} />
+                <Field id={`rh-${k}`} range={BUILD_RANGES.rh} value={band.build.rh} onChange={(x) => setBuild(k, { rh: x })} />
+                <Field id={`rd-${k}`} range={BUILD_RANGES.rd} value={band.build.rd} onChange={(x) => setBuild(k, { rd: x })} />
+                <div className="segmented" aria-label="Cookbook proportions">
+                  {BOOK_PROPORTIONS.map((r) => (
+                    <button key={r.label} type="button" className={sameRatio(band.build, r) ? 'on' : ''} aria-pressed={sameRatio(band.build, r)} onClick={() => setBuild(k, { rw: r.rw, rh: r.rh, rd: r.rd })}>
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="hint">
+                No proportions here: {band.design.type === 'horn' ? "a horn's box follows its flare (its width, the folds and the depth on the box page)" : "a line's box follows the line (its length and areas on the box page)"}.
+              </p>
+            )}
             <div className="field">
               <label htmlFor={`brace-${k}`}>Bracing</label>
               <select id={`brace-${k}`} value={band.build.brace} onChange={(e) => setBuild(k, { brace: e.target.value as Band['build']['brace'] })}>
@@ -220,7 +231,7 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
             </div>
             <DoubleBaffleControls idp={`band-${k}`} on={band.build.doubleBaffle === true} outerMm={band.build.outerMm ?? 0} wallMm={project.shop.thicknessMm} onChange={(patch) => setBuild(k, patch)} />
             <p className="hint">
-              Proportions of the inside, width : height : depth{(band.build.shape ?? 'box') !== 'box' ? ' (the width is the wide end; a tapered box is for sealed, ported and passive-radiator boxes with one driver)' : ''}. {v.bands[k]!.cabinets.map((c) => `${c.title}: ${mm(c.geometry.wI, project.units)} x ${mm(c.geometry.hI, project.units)} x ${mm(c.geometry.dI, project.units)} ${project.units} inside`).join('; ') || 'Horn sections only.'}
+              {usesProportions(band.design) ? 'Proportions of the inside, width : height : depth' : 'Inside size'}{(band.build.shape ?? 'box') !== 'box' ? ' (the width is the wide end; a tapered box is for sealed, ported and passive-radiator boxes with one driver)' : ''}. {v.bands[k]!.cabinets.map((c) => `${c.title}: ${mm(c.geometry.wI, project.units)} x ${mm(c.geometry.hI, project.units)} x ${mm(c.geometry.dI, project.units)} ${project.units} inside`).join('; ') || 'Horn sections only.'}
             </p>
           </section>
         ))}

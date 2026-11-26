@@ -17,6 +17,8 @@ import { DriversView } from './drivers/DriversView';
 import { InvoiceView, PriceListView } from './InvoiceView';
 import { type Catalog, loadCatalog, saveCatalog } from './pricing';
 import { type DriverDb, loadDb, saveDb } from './drivers/library';
+import { snapshotOf } from './drivers/entry';
+import { type LibDriver, MAX_LIBRARY } from './brief';
 import { applyDriver, targetsFor } from './drivers/pick';
 import { type Design, sanitize } from './model';
 import { migrateDesignV1, migrateProjectV1 } from './migrate';
@@ -65,6 +67,16 @@ export function App() {
     setDb(next);
     if (!saveDb(next)) setFileMsg('The drivers could not be remembered: browser storage is unavailable or full. Export the library as a file instead.');
   };
+
+  /** The user's own database drivers the Brief may name (1.22): favourites first, then by name, at most MAX_LIBRARY. */
+  const library: LibDriver[] = db.user
+    .slice()
+    .sort((a, b) => Number(b.favourite) - Number(a.favourite) || a.name.localeCompare(b.name))
+    .flatMap((e) => {
+      const snap = snapshotOf(e);
+      return snap ? [{ name: e.name, kind: e.kind, snap }] : [];
+    })
+    .slice(0, MAX_LIBRARY);
 
   useEffect(() => {
     try {
@@ -194,7 +206,7 @@ export function App() {
         <ProbeView onClose={() => setPage(null)} db={db} onDb={changeDb} onOpenDrivers={() => setPage('drivers')} />
       ) : (
         <>
-      {!build && !xover && <BriefPanel key={speaker ? 'speaker' : car ? 'car' : box ? 'box' : 'system'} mode={speaker ? 'speaker' : car ? 'car' : box ? 'box' : 'system'} onLoadSystem={loadSystem} onLoadBox={loadBox} onLoadSpeaker={loadSpeaker} onLoadCar={loadCar} canUndo={undo !== null} onUndo={() => { if (undo) { setProject(undo); setUndo(null); } }} />}
+      {!build && <BriefPanel key={xover ? 'crossover' : speaker ? 'speaker' : car ? 'car' : box ? 'box' : 'system'} mode={xover ? 'crossover' : speaker ? 'speaker' : car ? 'car' : box ? 'box' : 'system'} library={library} xo={project.xo} onLoadSystem={loadSystem} onLoadBox={loadBox} onLoadSpeaker={loadSpeaker} onLoadCar={loadCar} onLoadXo={(xo) => { setUndo(project); setProject(sanitizeProject({ ...project, xo })); }} canUndo={undo !== null} onUndo={() => { if (undo) { setProject(undo); setUndo(null); } }} />}
 
       {xover ? (
         <CrossoverView project={project} onChange={setProject} onApply={(p) => { setUndo(project); setProject(p); }} canUndo={undo !== null} onUndo={() => { if (undo) { setProject(undo); setUndo(null); } }} />

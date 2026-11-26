@@ -486,6 +486,12 @@ function columnCabinet(col: P.Column, driverHole: Cutout, t: number): Cabinet {
   return { title: 'TQWT column', geometry: g, panels, cutouts: [driverHole], holes, column: col, liningM2: ceilTenth(col.wI * col.lengthM + backArea + sideArea) };
 }
 
+/**
+ * Whether a band's box follows the Width / Height / Depth proportions. A transmission line and a TQWT take their shape from the
+ * line, and every horn from its flare (folded, or straight in its Horn box, 1.20): for those the proportions do nothing.
+ */
+export const usesProportions = (d: Design): boolean => d.type !== 'tline' && d.type !== 'tqwt' && d.type !== 'horn';
+
 /** The Cookbook's interior height : width : depth ratios (p. 113): Thiele's 2.6 : 1.6 : 1, then 2 : 1.44 : 1 and 1.59 : 1.26 : 1. */
 export const BOOK_PROPORTIONS: readonly { label: string; rw: number; rh: number; rd: number }[] = [
   { label: '2.6 : 1.6 : 1 (Thiele)', rw: 1.6, rh: 2.6, rd: 1 },

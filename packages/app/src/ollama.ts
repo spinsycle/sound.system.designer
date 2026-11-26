@@ -18,8 +18,17 @@ import {
 } from './brief';
 import { type CarAnswer, type SpeakerAnswer, carPrompt, carSchema, speakerPrompt, speakerSchema, validateCar, validateSpeaker } from './briefhome';
 import type { Design } from './model';
+import { type XoAnswer, validateXo, xoPrompt, xoSchema } from './briefxo';
+import { DEFAULT_XO, type XoState } from './crossover';
+import type { LibDriver } from './brief';
 
-export type BriefValue = (Design & Partial<DesignMeta>) | SystemAnswer | SpeakerAnswer | CarAnswer;
+export type BriefValue = (Design & Partial<DesignMeta>) | SystemAnswer | SpeakerAnswer | CarAnswer | XoAnswer;
+
+/** What a brief may draw on besides the text (1.22): the user's database drivers, and the Crossover page's current state. */
+export interface BriefCtx {
+  library?: readonly LibDriver[];
+  xo?: XoState;
+}
 
 export const DEFAULT_URL = 'http://localhost:11434';
 export const DEFAULT_MODEL = 'llama3.1:8b';
@@ -110,16 +119,17 @@ export interface Failure {
 }
 
 /** Parse and check one reply; a reply that is not JSON at all is one error. */
-function check(mode: BriefMode, reply: string): Validated<BriefValue> {
+function check(mode: BriefMode, reply: string, ctx: BriefCtx): Validated<BriefValue> {
   let raw: unknown;
   try {
     raw = JSON.parse(reply.trim());
   } catch {
     return { ok: false, value: null, errors: ['the reply is not valid JSON: return one JSON object and nothing else'] };
   }
-  if (mode === 'speaker') return validateSpeaker(raw);
-  if (mode === 'car') return validateCar(raw);
-  return mode === 'system' ? validateSystem(raw) : validateDesign(raw, '$', true);
+  if (mode === 'speaker') return validateSpeaker(raw, ctx.library);
+  if (mode === 'car') return validateCar(raw, ctx.library);
+  if (mode === 'crossover') return validateXo(raw, ctx.xo ?? DEFAULT_XO);
+  return mode === 'system' ? validateSystem(raw, ctx.library) : validateDesign(raw, '$', true, { library: ctx.library });
 }
 
 /** One variant: ask, validate, and on rejection ask again with the validator's errors, up to MAX_ATTEMPTS answers. */
@@ -130,16 +140,19 @@ export async function designVariant(
   cfg: Config,
   fetchFn: FetchFn = fetch,
   signal?: AbortSignal,
+  ctx: BriefCtx = {},
 ): Promise<Success<BriefValue> | Failure> {
-  const schema = mode === 'system' ? systemSchema() : mode === 'speaker' ? speakerSchema() : mode === 'car' ? carSchema() : designSchema(true);
+  const lib = ctx.library;
+  const xo = ctx.xo ?? DEFAULT_XO;
+  const schema = mode === 'system' ? systemSchema(lib) : mode === 'speaker' ? speakerSchema(lib) : mode === 'car' ? carSchema(lib) : mode === 'crossover' ? xoSchema(xo) : designSchema(true, { library: lib });
   const messages: Message[] = [
-    { role: 'system', content: mode === 'speaker' ? speakerPrompt() : mode === 'car' ? carPrompt() : systemPrompt(mode) },
+    { role: 'system', content: mode === 'speaker' ? speakerPrompt(lib) : mode === 'car' ? carPrompt(lib) : mode === 'crossover' ? xoPrompt(xo) : systemPrompt(mode, lib) },
     { role: 'user', content: userPrompt(brief, flavour) },
   ];
   let errors: string[] = [];
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const reply = await chatJson(cfg, messages, schema, fetchFn, signal);
-    const v = check(mode, reply);
+    const v = check(mode, reply, ctx);
     if (v.ok && v.value) return { ok: true, value: v.value, attempts: attempt };
     errors = v.errors;
     messages.push({ role: 'assistant', content: reply }, { role: 'user', content: retryPrompt(errors) });

@@ -442,3 +442,16 @@ describe('closing the second 1.20 mutation pass', () => {
     expect(D.clearances(D.layout3d(v, p))).toEqual([]);
   });
 });
+
+describe('which boxes take the proportions (1.22 fix)', () => {
+  it('usesProportions is true exactly for the box types whose build changes with Width / Height / Depth', () => {
+    for (const k of M.BOX_KINDS) {
+      const d = M.sanitize({ ...M.DEFAULT_DESIGN, type: k.id, driverClass: 2, volumeL: 100, tuneHz: 40 });
+      const size = (rw: number, rh: number): string => {
+        const c = L.computeBuild(project([band(d, { build: { ...B.DEFAULT_BUILD, rw, rh, rd: 1 } })])).bands[0]!.cabinets;
+        return c.map((x) => [x.geometry.wO, x.geometry.hO, x.geometry.dO].map((v) => v.toFixed(4)).join('x')).join('|');
+      };
+      expect(size(1.6, 2.6) !== size(1.26, 1.59), k.id).toBe(L.usesProportions(d));
+    }
+  });
+});

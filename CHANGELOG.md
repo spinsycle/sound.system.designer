@@ -2,6 +2,15 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.22.0 (2026-11-25)
+
+- **The Brief learns everything since 1.4**, every new setting optional (a brief that does not ask is answered as before): port shape (round, rectangular, slot along a wall) and air-speed sizing, box losses, fibre fill, driver layout (columns, magnet out, push-pull, firing down), passive-radiator area, compliance and mass, transmission line and TQWT kind, stuffing and length, horn folds (legs, depth, style), build options (bracing, trapezoid or tower shape and taper, double baffle) per PA band, per speaker and for a car box, and the crossover alignment and order. The prompts say which words mean which setting.
+- **Your database drivers in the Brief:** the model may name them (favourites first, at most 40, filtered by kind for each page: speaker woofer and tweeter groups, car sub and fronts).
+- **A Brief on the Crossover page:** active or passive, alignment, order, topology, E-series and points for the page's own drivers; impossible combinations refused; compare and load with Undo.
+- Build page fix (found checking 1.22): a horn, transmission line or TQWT band no longer shows Width / Height / Depth and the Cookbook proportion buttons, which did nothing for them (their box follows the flare or the line); a note says so. The Cookbook proportion button matching the box's current proportions now shows as selected (new boxes start at Thiele 2.6 : 1.6 : 1, so clicking that one changes nothing).
+- The Brief no longer accepts a "custom" driver (its schema never offered one): the validator now agrees with the schema.
+- Real-model check on llama3.1:8b: before 1.22 the 24 fixed briefs gave 63 of 72 answers first try; see the iteration log for the 1.22 run and the 12 new briefs.
+
 ## 1.21.0 (2026-11-25)
 
 - **Price list** (header button): one list for every project, kept on this computer, exported and imported as a `.ssd-prices.json` file. Currency symbol and default sales tax; your business name, address, contact and a logo (image up to 500 KB); sheet goods per sheet by thickness and size (thinner stock bought by area priced per m2 from the sheet of its thickness); port tube per m, terminal cups, speaker wire per m, screws per 100, glue, damping, stuffing, gasket, wall damping sheet, car cable per m, fuse and holder, and crossover capacitors, inductors, resistors, op-amps and the board. The app ships no prices. A database driver is priced from its own Price on the Drivers page.

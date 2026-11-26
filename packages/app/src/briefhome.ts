@@ -3,7 +3,8 @@
 // Brief to design for a home speaker and a car install: the schema a local language model fills, a strict validator, the prompts
 // and the comparison metrics. Same rules as brief.ts: the model names parts and sizes only, the app's calculators judge the result.
 import * as P from '@soundsystemdesigner/physics';
-import { type DesignOpts, type Validated, designSchema, fmtNum, isObj, num, range, text, unit, validateDesign } from './brief';
+import { type DesignOpts, type LibDriver, OPTIONAL_DESIGN, OPTIONAL_SHAPE, WORDS_TO_SETTINGS, type Validated, buildSchema, designSchema, fmtNum, isObj, libraryFor, libraryTable, num, optionalBuild, range, shapeProperties, text, unit, validateBuild, validateDesign, validateShape } from './brief';
+import { DEFAULT_BUILD } from './build';
 import { computeBuild } from './buildlist';
 import { FRONT_COAX_CLASSES, FRONT_COMPONENT_CLASSES, FRONT_RANGES, FRONT_TWEETER_CLASSES, MOUNT_DEFAULTS, sanitizeFront } from './carfront';
 import {
@@ -47,6 +48,12 @@ export const SPEAKER_TWEETERS: readonly string[] = ['0.75 in dome', '1 in dome',
 
 const DRIVER_OPTS: DesignOpts = { classes: SPEAKER_DRIVERS, types: ['sealed', 'ported', 'passive'] };
 const TWEETER_OPTS: DesignOpts = { classes: SPEAKER_TWEETERS, types: ['sealed'] };
+/** Database driver kinds a speaker's woofer or midrange group may use, and its tweeter group (1.22). */
+const SPEAKER_LIB_KINDS = ['woofer', 'midrange', 'fullrange', 'coaxial'];
+const TWEETER_LIB_KINDS = ['tweeter'];
+/** A car sub may be a database subwoofer or woofer; a front woofer a woofer, midrange or full-range, a coaxial a coaxial, a tweeter a tweeter. */
+const SUB_LIB_KINDS = ['subwoofer', 'woofer'];
+const FRONT_WOOFER_KINDS = ['woofer', 'midrange', 'fullrange'];
 
 export interface SpeakerAnswer {
   speaker: Loudspeaker;
@@ -55,7 +62,7 @@ export interface SpeakerAnswer {
 }
 
 /** Strict check of a home speaker; on success it is levelled the same way a starting point is. */
-export function validateSpeaker(raw: unknown): Validated<SpeakerAnswer> {
+export function validateSpeaker(raw: unknown, library?: readonly LibDriver[]): Validated<SpeakerAnswer> {
   const errors: string[] = [];
   if (!isObj(raw)) return { ok: false, value: null, errors: ['expected an object'] };
   const label = text(raw.label, 'label', 40, errors);
@@ -91,7 +98,7 @@ export function validateSpeaker(raw: unknown): Validated<SpeakerAnswer> {
         errors.push(`${at}: expected an object`);
         return;
       }
-      const d = validateDesign(s, at, false, role === 'tweeter' ? TWEETER_OPTS : DRIVER_OPTS);
+      const d = validateDesign(s, at, false, role === 'tweeter' ? { ...TWEETER_OPTS, library: libraryFor(library, TWEETER_LIB_KINDS) } : { ...DRIVER_OPTS, library: libraryFor(library, SPEAKER_LIB_KINDS) });
       if (!d.ok && arr) errors.push(`${at}: this is the ${arr.slots[k] ? slotName(arr.slots[k]!.role, arr.slots[k]!.count) : 'extra'} group (group ${k + 1} of ${arr.slots.length} for a ${arr.label}): ${role === 'tweeter' ? 'use a tweeter class' : 'use a woofer or midrange class, never a tweeter'}`);
       errors.push(...d.errors);
       if (typeof s.open !== 'boolean') errors.push(`${at}.open: expected true or false`);
@@ -100,6 +107,8 @@ export function validateSpeaker(raw: unknown): Validated<SpeakerAnswer> {
     });
   }
 
+  const build = validateBuild(raw.build, 'build', errors);
+  const shape = validateShape(raw, errors);
   if (errors.length > 0 || !arr || width === null || height === null || quantity === null) return { ok: false, value: null, errors };
   const base = defaultSpeaker(arr.id);
   const speaker = levelSpeaker(
@@ -112,14 +121,20 @@ export function validateSpeaker(raw: unknown): Validated<SpeakerAnswer> {
       chambers: raw.chambers,
       baffleStep: raw.baffleStep,
       quantity,
+      ...(build?.brace ? { brace: build.brace } : {}),
+      ...(build?.shape ? { boxShape: build.shape } : {}),
+      ...(build?.taper !== undefined ? { taper: build.taper } : {}),
+      ...(build?.doubleBaffle !== undefined ? { doubleBaffle: build.doubleBaffle } : {}),
+      ...(shape ? { shape } : {}),
     }),
   );
   return { ok: true, value: { speaker, label, note }, errors };
 }
 
-export function speakerSchema(): Record<string, unknown> {
+export function speakerSchema(library?: readonly LibDriver[]): Record<string, unknown> {
   const slot = designSchema(false, DRIVER_OPTS) as { properties: Record<string, unknown>; required: string[] };
-  const item = { type: 'object', properties: { ...slot.properties, driver: { type: 'string', enum: [...SPEAKER_DRIVERS, ...SPEAKER_TWEETERS] }, type: { type: 'string', enum: ['sealed', 'ported', 'passive'] }, open: { type: 'boolean' } }, required: [...slot.required, 'open'] };
+  const lib = [...libraryFor(library, SPEAKER_LIB_KINDS), ...libraryFor(library, TWEETER_LIB_KINDS)].map((l) => l.name);
+  const item = { type: 'object', properties: { ...slot.properties, driver: { type: 'string', enum: [...SPEAKER_DRIVERS, ...SPEAKER_TWEETERS, ...lib] }, type: { type: 'string', enum: ['sealed', 'ported', 'passive'] }, open: { type: 'boolean' } }, required: [...slot.required, 'open'] };
   return {
     type: 'object',
     properties: {
@@ -133,6 +148,8 @@ export function speakerSchema(): Record<string, unknown> {
       baffleStep: { type: 'boolean' },
       quantity: { type: 'integer', minimum: QUANTITY_RANGE.min, maximum: QUANTITY_RANGE.max },
       slots: { type: 'array', items: item, maxItems: 3 },
+      build: buildSchema(),
+      ...shapeProperties(),
     },
     required: ['label', 'note', 'arrangement', 'baffleWidthCm', 'baffleHeightCm', 'xoverHz', 'chambers', 'baffleStep', 'quantity', 'slots'],
   };
@@ -146,10 +163,10 @@ const classRows = (names: readonly string[]): string =>
 
 const COMMON = `You design loudspeakers for a design program. You choose parts and sizes only: the program does all the acoustics, so never calculate or claim measured results. Reply with one JSON object and nothing else. Use only the numbers, units and options listed here, and keep every number inside its range. "label" is a name of at most 40 characters; "note" is one or two sentences saying why you chose this.`;
 
-export function speakerPrompt(): string {
+export function speakerPrompt(library?: readonly LibDriver[]): string {
   const arrs = ARRANGEMENTS.map((a) => `- "${a.id}" (${a.label}): ${a.description} Slots, lowest first: ${a.slots.map((s, k) => `slots[${k}] = ${s.count > 1 ? `${s.count} x ` : ''}${s.name ?? s.role}`).join(', ')} (${a.slots.length} slots in all). ${a.xover.length} crossover ${a.xover.length === 1 ? 'frequency' : 'frequencies'}. Starting baffle ${a.baffleCm[0]} x ${a.baffleCm[1]} cm.`).join('\n');
   const example = '{"label":"Example","note":"Format example only, not a recommendation.","arrangement":"two-way","baffleWidthCm":20,"baffleHeightCm":34,"xoverHz":[2500],"chambers":"shared","baffleStep":true,"quantity":2,"slots":[{"driver":"5.25 in","type":"sealed","volumeL":8,"tuneHz":50,"portDiameterCm":5,"open":false},{"driver":"1 in dome","type":"sealed","volumeL":0.5,"tuneHz":50,"portDiameterCm":5,"open":false}]}';
-  return `${COMMON}\n\nDesign ONE home stereo loudspeaker: several drivers in one cabinet behind an active crossover. The object has "label", "note", "arrangement" (one of the ids below), "baffleWidthCm" (${unit(SPEAKER_RANGES.baffleWidthCm)}) and "baffleHeightCm" (${unit(SPEAKER_RANGES.baffleHeightCm)}): the outside front of the cabinet, "xoverHz" (the crossover frequencies in rising order, each ${unit(SPEAKER_XOVER_RANGE)} and at least 1.2 times apart; as many as the arrangement says), "chambers" ("shared" or "separate": whether the drivers of one group share a chamber), "baffleStep" (true for a free-standing speaker, false for one built into a wall), "quantity" (${unit(QUANTITY_RANGE)}: identical speakers to build; 2 is a stereo pair) and "slots": a list with one object per driver group, lowest first, in the order the arrangement lists them: ONE slot per driver group, never one per driver (an MTM has 2 slots: the pair of midranges as one, then the tweeter; a WTW 2: the woofer pair, then the tweeter; a 2.5-way 3). Each slot has "driver" (a class name below), "type" ("sealed", "ported" or "passive": a sealed box with a passive radiator in place of a port, one radiator for each driver of the group), "volumeL" (${unit({ label: '', unit: 'L', min: 0.1, max: 1000 })}: the TOTAL air for all the drivers of that group; tweeters 0.2 to 1 L), "tuneHz" and "portDiameterCm" (ALWAYS include both; the port tuning and width of a ported box, or the box tuning of a passive-radiator box (width ignored, give 5); ignored when sealed, then give 50 and 5) and "open" (true only for a tweeter without a box, such as a planar; otherwise false).\n\nArrangements:\n${arrs}\n\nWoofers and midranges (generic, invented values; use these names exactly):\n${classRows(SPEAKER_DRIVERS)}\n\nTweeters (a tweeter group uses these only, always "sealed"):\n${classRows(SPEAKER_TWEETERS)}\n\nSizing rules: a sealed box wants about 0.5 to 1.5 times the driver's Vas per driver, a ported box 1 to 2 times, tuned at or a little below Fs (a bigger box tunes lower) with a port wide enough to stay short: 4 to 6 cm for a 5.25 in, 6 to 8 cm for an 8 in, 8 to 10 cm for 10 in and larger. A passive-radiator box wants about 1 to 2 times the driver's Vas per driver and is tuned 1.3 to 2 times Fs: it suits a woofer with a low Qts (under about 0.45) in a small cabinet where a port would be too long. A midrange is always sealed and small (1 to 3 L). The baffle is at least the widest cone plus 4 cm; narrow baffles lose bass at a higher frequency (the baffle step), so a floorstander is 20 to 30 cm wide and 80 to 110 cm tall, a bookshelf 16 to 24 cm wide and 25 to 40 cm tall, a desktop speaker 12 to 16 cm wide. Cross the tweeter at least 2 times the woofer's Fs and below where the woofer's cone narrows its beam (a 5.25 in at about 3 kHz, an 8 in at about 2 kHz, a 10 in at about 1.2 kHz); a dome tweeter's own resonance is its Fs, so cross it at least twice that. A three-way crosses the woofer to the midrange at 250 to 500 Hz.\n\nFormat example (a different brief needs different numbers): ${example}`;
+  return `${COMMON}\n\nDesign ONE home stereo loudspeaker: several drivers in one cabinet behind an active crossover. The object has "label", "note", "arrangement" (one of the ids below), "baffleWidthCm" (${unit(SPEAKER_RANGES.baffleWidthCm)}) and "baffleHeightCm" (${unit(SPEAKER_RANGES.baffleHeightCm)}): the outside front of the cabinet, "xoverHz" (the crossover frequencies in rising order, each ${unit(SPEAKER_XOVER_RANGE)} and at least 1.2 times apart; as many as the arrangement says), "chambers" ("shared" or "separate": whether the drivers of one group share a chamber), "baffleStep" (true for a free-standing speaker, false for one built into a wall), "quantity" (${unit(QUANTITY_RANGE)}: identical speakers to build; 2 is a stereo pair) and "slots": a list with one object per driver group, lowest first, in the order the arrangement lists them: ONE slot per driver group, never one per driver (an MTM has 2 slots: the pair of midranges as one, then the tweeter; a WTW 2: the woofer pair, then the tweeter; a 2.5-way 3). Each slot has "driver" (a class name below), "type" ("sealed", "ported" or "passive": a sealed box with a passive radiator in place of a port, one radiator for each driver of the group), "volumeL" (${unit({ label: '', unit: 'L', min: 0.1, max: 1000 })}: the TOTAL air for all the drivers of that group; tweeters 0.2 to 1 L), "tuneHz" and "portDiameterCm" (ALWAYS include both; the port tuning and width of a ported box, or the box tuning of a passive-radiator box (width ignored, give 5); ignored when sealed, then give 50 and 5) and "open" (true only for a tweeter without a box, such as a planar; otherwise false).\n\nArrangements:\n${arrs}\n\nWoofers and midranges (generic, invented values; use these names exactly):\n${classRows(SPEAKER_DRIVERS)}\n\nTweeters (a tweeter group uses these only, always "sealed"):\n${classRows(SPEAKER_TWEETERS)}${libraryTable([...libraryFor(library, SPEAKER_LIB_KINDS), ...libraryFor(library, TWEETER_LIB_KINDS)])}\n\n${OPTIONAL_DESIGN} (In a slot: only portShape, portAuto, qL, fillPct and pr apply.)\n${optionalBuild()} Here "build" is one object for the whole cabinet; a trapezoid or tower takes one column of drivers facing front.\n${OPTIONAL_SHAPE}\n${WORDS_TO_SETTINGS} For a speaker, "build" is at the top level of the object, next to "slots", for example "build": {"shape": "tower", "doubleBaffle": true}.\n\nSizing rules: a sealed box wants about 0.5 to 1.5 times the driver's Vas per driver, a ported box 1 to 2 times, tuned at or a little below Fs (a bigger box tunes lower) with a port wide enough to stay short: 4 to 6 cm for a 5.25 in, 6 to 8 cm for an 8 in, 8 to 10 cm for 10 in and larger. A passive-radiator box wants about 1 to 2 times the driver's Vas per driver and is tuned 1.3 to 2 times Fs: it suits a woofer with a low Qts (under about 0.45) in a small cabinet where a port would be too long. A midrange is always sealed and small (1 to 3 L). The baffle is at least the widest cone plus 4 cm; narrow baffles lose bass at a higher frequency (the baffle step), so a floorstander is 20 to 30 cm wide and 80 to 110 cm tall, a bookshelf 16 to 24 cm wide and 25 to 40 cm tall, a desktop speaker 12 to 16 cm wide. Cross the tweeter at least 2 times the woofer's Fs and below where the woofer's cone narrows its beam (a 5.25 in at about 3 kHz, an 8 in at about 2 kHz, a 10 in at about 1.2 kHz); a dome tweeter's own resonance is its Fs, so cross it at least twice that. A three-way crosses the woofer to the midrange at 250 to 500 Hz.\n\nFormat example (a different brief needs different numbers): ${example}`;
 }
 
 export interface SpeakerMetrics {
@@ -198,7 +215,7 @@ const section = (raw: Record<string, unknown>, key: string, errors: string[]): R
 };
 
 /** Strict check of a car install; on success the fronts are levelled to the sub like a starting point. */
-export function validateCar(raw: unknown): Validated<CarAnswer> {
+export function validateCar(raw: unknown, library?: readonly LibDriver[]): Validated<CarAnswer> {
   const errors: string[] = [];
   if (!isObj(raw)) return { ok: false, value: null, errors: ['expected an object'] };
   const label = text(raw.label, 'label', 40, errors);
@@ -213,7 +230,7 @@ export function validateCar(raw: unknown): Validated<CarAnswer> {
   let coils = 2;
   let coilSeries = 1;
   if (sub) {
-    const d = validateDesign(sub, 'sub', false, SUB_OPTS);
+    const d = validateDesign(sub, 'sub', false, { ...SUB_OPTS, library: libraryFor(library, SUB_LIB_KINDS) });
     errors.push(...d.errors);
     if (d.ok) design = sanitize({ ...d.value, plotRange: 'low' });
     const c = num(sub.count, CAR_COUNT_RANGE, 'sub.count', errors);
@@ -287,13 +304,17 @@ export function validateCar(raw: unknown): Validated<CarAnswer> {
       else {
         f.type = fr.type;
         const woofers = fr.type === 'coaxial' ? FRONT_COAX_CLASSES : FRONT_COMPONENT_CLASSES;
-        if (typeof fr.woofer !== 'string' || !woofers.includes(fr.woofer)) errors.push(`front.woofer: for a ${fr.type} expected one of ${woofers.map((n) => `"${n}"`).join(', ')}`);
+        const libW = libraryFor(library, fr.type === 'coaxial' ? ['coaxial'] : FRONT_WOOFER_KINDS).find((l) => l.name === fr.woofer);
+        if (libW) f.wooferDriver = libW.snap;
+        else if (typeof fr.woofer !== 'string' || !woofers.includes(fr.woofer)) errors.push(`front.woofer: for a ${fr.type} expected one of ${[...woofers, ...libraryFor(library, fr.type === 'coaxial' ? ['coaxial'] : FRONT_WOOFER_KINDS).map((l) => l.name)].map((n) => `"${n}"`).join(', ')}`);
         else f.wooferClass = classIdx(fr.woofer);
       }
       if (typeof fr.mount !== 'string' || !MOUNTS.includes(fr.mount)) errors.push(`front.mount: expected one of ${MOUNTS.map((m) => `"${m}"`).join(', ')}`);
       else f.mount = fr.mount;
       if (fr.type === 'component') {
-        if (typeof fr.tweeter !== 'string' || !FRONT_TWEETER_CLASSES.includes(fr.tweeter)) errors.push(`front.tweeter: expected one of ${FRONT_TWEETER_CLASSES.map((n) => `"${n}"`).join(', ')}`);
+        const libT = libraryFor(library, TWEETER_LIB_KINDS).find((l) => l.name === fr.tweeter);
+        if (libT) f.tweeterDriver = libT.snap;
+        else if (typeof fr.tweeter !== 'string' || !FRONT_TWEETER_CLASSES.includes(fr.tweeter)) errors.push(`front.tweeter: expected one of ${[...FRONT_TWEETER_CLASSES, ...libraryFor(library, TWEETER_LIB_KINDS).map((l) => l.name)].map((n) => `"${n}"`).join(', ')}`);
         else f.tweeterClass = classIdx(fr.tweeter);
         f.xoverTweeterHz = num(fr.xoverTweeterHz, FRONT_RANGES.xoverTweeterHz, 'front.xoverTweeterHz', errors);
       }
@@ -302,6 +323,7 @@ export function validateCar(raw: unknown): Validated<CarAnswer> {
     }
   }
 
+  const build = validateBuild(raw.build, 'build', errors);
   if (errors.length > 0 || !design) return { ok: false, value: null, errors };
   // a 6th- or 8th-order box was sized for ONE sub: the install's air is the box times the count
   if ((design.type === 'bandpass6' || design.type === 'bandpass8') && count > 1) {
@@ -325,14 +347,15 @@ export function validateCar(raw: unknown): Validated<CarAnswer> {
     shape,
     taper,
     front: sanitizeFront(front),
+    ...(build ? { build: { ...DEFAULT_BUILD, rw: 1.8, rh: 1, rd: 1, ...(build.brace ? { brace: build.brace } : {}), ...(build.doubleBaffle !== undefined ? { doubleBaffle: build.doubleBaffle } : {}) } } : {}),
   });
   if (car.front.enabled) car = levelFront(car);
   return { ok: true, value: { car, label, note }, errors };
 }
 
-export function carSchema(): Record<string, unknown> {
+export function carSchema(library?: readonly LibDriver[]): Record<string, unknown> {
   const obj = (properties: Record<string, unknown>, required: string[]): Record<string, unknown> => ({ type: 'object', properties, required });
-  const subDesign = designSchema(false, SUB_OPTS) as { properties: Record<string, unknown>; required: string[] };
+  const subDesign = designSchema(false, { ...SUB_OPTS, library: libraryFor(library, SUB_LIB_KINDS) }) as { properties: Record<string, unknown>; required: string[] };
   return obj(
     {
       label: { type: 'string', maxLength: 40 },
@@ -386,8 +409,8 @@ export function carSchema(): Record<string, unknown> {
           enabled: { type: 'boolean' },
           type: { type: 'string', enum: ['component', 'coaxial'] },
           mount: { type: 'string', enum: MOUNTS },
-          woofer: { type: 'string', enum: [...FRONT_COMPONENT_CLASSES, ...FRONT_COAX_CLASSES] },
-          tweeter: { type: 'string', enum: [...FRONT_TWEETER_CLASSES] },
+          woofer: { type: 'string', enum: [...FRONT_COMPONENT_CLASSES, ...FRONT_COAX_CLASSES, ...libraryFor(library, [...FRONT_WOOFER_KINDS, 'coaxial']).map((l) => l.name)] },
+          tweeter: { type: 'string', enum: [...FRONT_TWEETER_CLASSES, ...libraryFor(library, TWEETER_LIB_KINDS).map((l) => l.name)] },
           airL: range(FRONT_RANGES.airL),
           depthCm: range(FRONT_RANGES.depthCm),
           openingCm: range(FRONT_RANGES.openingCm),
@@ -397,17 +420,18 @@ export function carSchema(): Record<string, unknown> {
         },
         ['enabled'],
       ),
+      build: { type: 'object', properties: { brace: (buildSchema() as { properties: Record<string, unknown> }).properties.brace, doubleBaffle: { type: 'boolean' } } },
     },
     ['label', 'note', 'cabin', 'sub', 'amp', 'supply', 'space', 'front'],
   );
 }
 
-export function carPrompt(): string {
+export function carPrompt(library?: readonly LibDriver[]): string {
   const cabins = P.CABIN_TYPES.map((c) => `"${c.id}" (${c.label})`).join(', ');
   const spaces = SPACES.map((s) => `"${s.id}" (${s.label}${s.id === 'custom' ? '' : s.wCm ? `, ${s.wCm} x ${s.hCm} x ${s.dCm} cm` : ''})`).join(', ');
   const mounts = Object.entries(MOUNT_DEFAULTS).map(([k, m]) => `"${k}" (${m.label}: about ${m.airL} L of air and ${m.depthCm} cm of depth)`).join(', ');
   const example = '{"label":"Example","note":"Format example only, not a recommendation.","cabin":"sedan","sub":{"driver":"12 in car sub","type":"sealed","volumeL":40,"tuneHz":40,"portDiameterCm":10,"frontVolumeL":20,"passbandLoHz":30,"passbandHiHz":60,"layout":"vented","count":1,"series":1,"coils":2,"coilSeries":1},"amp":{"powerW":500,"loadOhm":1,"minLoadOhm":1,"bridged":false,"class":"d","subsonicHz":25},"supply":{"supplyV":13.8,"cableAwg":4,"cableM":5,"duty":0.125,"alternatorA":120,"otherLoadsA":40},"space":{"id":"trunk-compact","shape":"box","taper":0.5},"front":{"enabled":false}}';
-  return `${COMMON}\n\nDesign ONE car audio install: one to four identical subwoofers in a shared box, the amplifier for them, the 12 V supply, the space in the car and, if the brief asks for it, front speakers. The object has "label", "note", "cabin" (${cabins}), and these groups.\n"sub": the box design with "driver" (a class below), "type" ("sealed", "ported", "passive", "bandpass", "bandpass6" or "bandpass8"), "volumeL" (${unit({ label: '', unit: 'L', min: 0.1, max: 1000 })}: the air of the WHOLE enclosure, shared by all the subs; for a band-pass the sealed rear chamber; for a passive-radiator box the whole box, tuned 1.3 to 2 times Fs by tuneHz), "tuneHz" (${unit({ label: '', unit: 'Hz', min: 10, max: 200 })}), "portDiameterCm" (${unit({ label: '', unit: 'cm', min: 2, max: 40 })}) and "frontVolumeL" (${unit({ label: '', unit: 'L', min: 1, max: 1000 })}): ALWAYS include all three; they are the port tuning, the port width and the front chamber, ignored for a sealed box (there give 40, 10 and 20); and "passbandLoHz" (${unit({ label: '', unit: 'Hz', min: 15, max: 150 })}), "passbandHiHz" (${unit({ label: '', unit: 'Hz', min: 20, max: 300 })}, at least 1.2 times the low edge) and "layout" ("vented", "chain" or "sealed"): ALWAYS include all three; for "bandpass6" and "bandpass8" boxes they say where the box plays (the program sizes one box for each sub, chambers, tunings and ports, for that passband; 30 to 60 Hz is an SPL box, 35 to 80 Hz a punchier one; "bandpass8" only when the brief asks for the steepest sides, layout "vented" unless told otherwise); ignored for every other type (there give 30, 60 and "vented"); plus "count" (${unit(CAR_COUNT_RANGE)}), "series" (subs per series string, must divide count; 1 is all parallel), "coils" (1 or 2 voice coils per sub) and "coilSeries" (1: a dual-coil sub's coils in parallel, 2: in series; 2 only with coils 2).\n"amp": "powerW" (${unit(CAR_RANGES.ampPowerW)}: rated power per channel, or per channel when bridged), "loadOhm" (one of ${CAR_AMP_LOADS.join(', ')}: the load that power is rated into), "minLoadOhm" (one of ${CAR_AMP_MIN_LOADS.join(', ')}: the lowest load the amp accepts), "bridged" (two channels bridged into one load), "class" ("d" or "ab") and "subsonicHz" (${unit(CAR_RANGES.subsonicHz)}).\n"supply": "supplyV" (${unit(CAR_RANGES.supplyV)}), "cableAwg" (one of ${CABLE_AWGS.join(', ')}: the power cable gauge), "cableM" (${unit(CAR_RANGES.cableM)}: its length), "duty" (one of ${MUSIC_DUTIES.map((m) => m.value).join(', ')}: average-to-rated power on music, 0.25 loud, 0.125 typical, 0.0625 dynamic), "alternatorA" (${unit(CAR_RANGES.alternatorA)}) and "otherLoadsA" (${unit(CAR_RANGES.otherLoadsA)}: the car's own load).\n"space": "id" (${spaces}; for "custom" also "wCm", "hCm" and "dCm", the largest outside size in cm), "shape" ("box" or "wedge": a wedge slopes to lean against a seat back or hatch) and "taper" (${unit(CAR_RANGES.taper)}: top depth over bottom depth of a wedge; ignored for a box, give 0.5).\n"front": "enabled" (false when the brief has no front speakers: then give nothing else) and, when true: "type" ("component" or "coaxial"), "mount" (${mounts}), "woofer" (a front class below; component classes for a component set, coax classes for a coaxial), "tweeter" (a dome class below; used by a component set only), "airL" (${unit(FRONT_RANGES.airL)}: sealed air behind each front woofer), "depthCm" (${unit(FRONT_RANGES.depthCm)}), "openingCm" (${unit(FRONT_RANGES.openingCm)}: the hole in the panel, about 1 cm wider than the driver's cut-out), "ringCm" (${unit(FRONT_RANGES.ringCm)}: adapter ring thickness), "xoverSubHz" (${unit(FRONT_RANGES.xoverSubHz)}: where the sub hands over to the fronts, 80 to 100 Hz usual) and "xoverTweeterHz" (${unit(FRONT_RANGES.xoverTweeterHz)}: woofer to tweeter, about 2400 Hz for a 6.5 in).\n\nSubwoofer classes (generic, invented values; each coil is ${P.ALL_DRIVER_CLASSES[classIdx('12 in car sub')]!.re} ohm):\n${classRows(CAR_SUB_CLASSES)}\n\nFront woofer classes: ${[...FRONT_COMPONENT_CLASSES, ...FRONT_COAX_CLASSES].map((n) => `"${n}"`).join(', ')}. Front tweeter classes: ${FRONT_TWEETER_CLASSES.map((n) => `"${n}"`).join(', ')}.\n\nSizing rules: a sealed box wants about 0.5 to 1 times the Vas of ONE sub, times the number of subs for the shared box; a ported box about 1 to 1.5 times that, tuned at 32 to 45 Hz with a port wide enough to stay short (8 to 15 cm). The amplifier should match the subs: about the subs' combined rated power, into a load the amp accepts. A dual-coil sub's coils in parallel are half one coil's resistance, in series twice one coil's; subs in series strings add, in parallel divide. The box must fit the space (width x height x depth; a trunk takes a box of 60 to 100 L, a seat space only a shallow sub in under 20 L). The cable must carry the amp's peak current with under 3 percent drop: 4 AWG to about 100 A over 5 m, 2 AWG to about 200 A, 0 AWG above. The alternator should cover the music-average current plus the car's own load.\n\nFormat example (a different brief needs different numbers): ${example}`;
+  return `${COMMON}\n\nDesign ONE car audio install: one to four identical subwoofers in a shared box, the amplifier for them, the 12 V supply, the space in the car and, if the brief asks for it, front speakers. The object has "label", "note", "cabin" (${cabins}), and these groups.\n"sub": the box design with "driver" (a class below), "type" ("sealed", "ported", "passive", "bandpass", "bandpass6" or "bandpass8"), "volumeL" (${unit({ label: '', unit: 'L', min: 0.1, max: 1000 })}: the air of the WHOLE enclosure, shared by all the subs; for a band-pass the sealed rear chamber; for a passive-radiator box the whole box, tuned 1.3 to 2 times Fs by tuneHz), "tuneHz" (${unit({ label: '', unit: 'Hz', min: 10, max: 200 })}), "portDiameterCm" (${unit({ label: '', unit: 'cm', min: 2, max: 40 })}) and "frontVolumeL" (${unit({ label: '', unit: 'L', min: 1, max: 1000 })}): ALWAYS include all three; they are the port tuning, the port width and the front chamber, ignored for a sealed box (there give 40, 10 and 20); and "passbandLoHz" (${unit({ label: '', unit: 'Hz', min: 15, max: 150 })}), "passbandHiHz" (${unit({ label: '', unit: 'Hz', min: 20, max: 300 })}, at least 1.2 times the low edge) and "layout" ("vented", "chain" or "sealed"): ALWAYS include all three; for "bandpass6" and "bandpass8" boxes they say where the box plays (the program sizes one box for each sub, chambers, tunings and ports, for that passband; 30 to 60 Hz is an SPL box, 35 to 80 Hz a punchier one; "bandpass8" only when the brief asks for the steepest sides, layout "vented" unless told otherwise); ignored for every other type (there give 30, 60 and "vented"); plus "count" (${unit(CAR_COUNT_RANGE)}), "series" (subs per series string, must divide count; 1 is all parallel), "coils" (1 or 2 voice coils per sub) and "coilSeries" (1: a dual-coil sub's coils in parallel, 2: in series; 2 only with coils 2).\n"amp": "powerW" (${unit(CAR_RANGES.ampPowerW)}: rated power per channel, or per channel when bridged), "loadOhm" (one of ${CAR_AMP_LOADS.join(', ')}: the load that power is rated into), "minLoadOhm" (one of ${CAR_AMP_MIN_LOADS.join(', ')}: the lowest load the amp accepts), "bridged" (two channels bridged into one load), "class" ("d" or "ab") and "subsonicHz" (${unit(CAR_RANGES.subsonicHz)}).\n"supply": "supplyV" (${unit(CAR_RANGES.supplyV)}), "cableAwg" (one of ${CABLE_AWGS.join(', ')}: the power cable gauge), "cableM" (${unit(CAR_RANGES.cableM)}: its length), "duty" (one of ${MUSIC_DUTIES.map((m) => m.value).join(', ')}: average-to-rated power on music, 0.25 loud, 0.125 typical, 0.0625 dynamic), "alternatorA" (${unit(CAR_RANGES.alternatorA)}) and "otherLoadsA" (${unit(CAR_RANGES.otherLoadsA)}: the car's own load).\n"space": "id" (${spaces}; for "custom" also "wCm", "hCm" and "dCm", the largest outside size in cm), "shape" ("box" or "wedge": a wedge slopes to lean against a seat back or hatch) and "taper" (${unit(CAR_RANGES.taper)}: top depth over bottom depth of a wedge; ignored for a box, give 0.5).\n"front": "enabled" (false when the brief has no front speakers: then give nothing else) and, when true: "type" ("component" or "coaxial"), "mount" (${mounts}), "woofer" (a front class below; component classes for a component set, coax classes for a coaxial), "tweeter" (a dome class below; used by a component set only), "airL" (${unit(FRONT_RANGES.airL)}: sealed air behind each front woofer), "depthCm" (${unit(FRONT_RANGES.depthCm)}), "openingCm" (${unit(FRONT_RANGES.openingCm)}: the hole in the panel, about 1 cm wider than the driver's cut-out), "ringCm" (${unit(FRONT_RANGES.ringCm)}: adapter ring thickness), "xoverSubHz" (${unit(FRONT_RANGES.xoverSubHz)}: where the sub hands over to the fronts, 80 to 100 Hz usual) and "xoverTweeterHz" (${unit(FRONT_RANGES.xoverTweeterHz)}: woofer to tweeter, about 2400 Hz for a 6.5 in).\n\nSubwoofer classes (generic, invented values; each coil is ${P.ALL_DRIVER_CLASSES[classIdx('12 in car sub')]!.re} ohm):\n${classRows(CAR_SUB_CLASSES)}\n\nFront woofer classes: ${[...FRONT_COMPONENT_CLASSES, ...FRONT_COAX_CLASSES].map((n) => `"${n}"`).join(', ')}. Front tweeter classes: ${FRONT_TWEETER_CLASSES.map((n) => `"${n}"`).join(', ')}.${libraryTable([...libraryFor(library, SUB_LIB_KINDS), ...libraryFor(library, [...FRONT_WOOFER_KINDS, 'coaxial']), ...libraryFor(library, TWEETER_LIB_KINDS)])}${libraryFor(library).length ? ' A database subwoofer or woofer can be the sub; a database woofer, midrange or coaxial the front woofer; a database tweeter the front tweeter.' : ''}\n\n${OPTIONAL_DESIGN} (For the sub only portShape, portAuto, qL, fillPct, driverLayout and pr apply.) Optional "build" object (leave it out unless asked): "brace" and "doubleBaffle" (true: the subs sit flush in a second front baffle). ${WORDS_TO_SETTINGS}\n\nSizing rules: a sealed box wants about 0.5 to 1 times the Vas of ONE sub, times the number of subs for the shared box; a ported box about 1 to 1.5 times that, tuned at 32 to 45 Hz with a port wide enough to stay short (8 to 15 cm). The amplifier should match the subs: about the subs' combined rated power, into a load the amp accepts. A dual-coil sub's coils in parallel are half one coil's resistance, in series twice one coil's; subs in series strings add, in parallel divide. The box must fit the space (width x height x depth; a trunk takes a box of 60 to 100 L, a seat space only a shallow sub in under 20 L). The cable must carry the amp's peak current with under 3 percent drop: 4 AWG to about 100 A over 5 m, 2 AWG to about 200 A, 0 AWG above. The alternator should cover the music-average current plus the car's own load.\n\nFormat example (a different brief needs different numbers): ${example}`;
 }
 
 export interface CarMetrics {

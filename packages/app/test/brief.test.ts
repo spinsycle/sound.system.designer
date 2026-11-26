@@ -36,12 +36,8 @@ describe('a valid design', () => {
     expect(M.compute(v.value!).warnings.some((w) => w.includes('cannot tune'))).toBe(false);
   });
 
-  it('every driver class name maps to its index, and a custom driver carries its values', () => {
+  it('every driver class name maps to its index', () => {
     P.DRIVER_CLASSES.forEach((d, i) => expect(B.validateDesign({ ...tops, driver: d.name }, '$', false).value!.driverClass).toBe(i));
-    const c = { fsHz: 40, qts: 0.4, qms: 5, vasL: 80, sdCm2: 300, reOhm: 6, xmaxMm: 8, powerW: 300 };
-    const v = B.validateDesign({ ...tops, driver: 'custom', custom: c }, '$', false);
-    expect(v.value!.driverClass).toBe(M.CUSTOM_CLASS);
-    expect(v.value!.custom).toEqual(c);
   });
 
   it('a horn answer keeps its flare, loading and areas, and picks the high plot range for a high cutoff', () => {
@@ -91,12 +87,10 @@ describe('design rules, one at a time', () => {
     });
   }
 
-  it('a custom driver must carry all its values in range', () => {
-    const base = { fsHz: 40, qts: 0.4, qms: 5, vasL: 80, sdCm2: 300, reOhm: 6, xmaxMm: 8, powerW: 300 };
-    expect(B.validateDesign({ ...tops, driver: 'custom' }, '$', false).errors[0]).toContain('custom: required');
-    expect(B.validateDesign({ ...tops, driver: 'custom', custom: { ...base, qts: 5 } }, '$', false).errors.some((e) => e.includes('custom.qts: 5 is above'))).toBe(true);
-    const { fsHz: _f, ...missing } = base;
-    expect(B.validateDesign({ ...tops, driver: 'custom', custom: missing }, '$', false).errors.some((e) => e.includes('custom.fsHz'))).toBe(true);
+  it('"custom" is refused, as the schema never offers it (1.22): the model may not invent a driver', () => {
+    const v = B.validateDesign({ ...tops, driver: 'custom', custom: { fsHz: 40, qts: 0.4, qms: 5, vasL: 80, sdCm2: 300, reOhm: 6, xmaxMm: 8, powerW: 300 } }, '$', false);
+    expect(v.ok).toBe(false);
+    expect(v.errors[0]).toContain('driver: expected one of');
   });
 
   it('a sealed box or a horn may carry a tuneHz, which changes nothing', () => {
