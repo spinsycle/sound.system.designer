@@ -9,8 +9,8 @@ import { type Picked, Scene3D } from './Scene3D';
 import { Section } from './ui';
 import type { Project } from './system';
 import { Field } from './BoxDesigner';
-import { moveBrace, placeBrace, withBraceAt, withPortAt } from './braceedit';
-import { fromMm, parseLength, toMm } from './units';
+import { moveBrace, parseOffset, placeBrace, withBraceAt, withPortAt } from './braceedit';
+import { fromMm, toMm } from './units';
 
 /**
  * `focusBand`: open on that band's cabinet instead of the whole system. Without `build`, it is worked out from the project. With
@@ -60,16 +60,13 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
       range={{ label, unit: u, min: fromMm(minM * 1000, u), max: fromMm(maxM * 1000, u) }}
       value={Math.round(fromMm(valueM * 1000, u) * 100) / 100}
       onChange={(v) => set(toMm(v, u) / 1000)}
-      parse={(t) => {
-        const m = parseLength(t, u);
-        return m === null ? null : fromMm(m, u);
-      }}
+      parse={(t) => parseOffset(t, u)}
     />
   );
   // a drag in the scene: a brace moves along the depth, a port across its baffle (y up in the scene is up the baffle, so down is -y)
   const onMove = (pk: Picked, d: { x: number; y: number; z: number }): void => {
     if (pk.what === 'brace' && ref) putBraces(pk.band, moveBrace(ref, pk.k, d.z));
-    if (pk.what === 'port' && port) putPort(pk.band, pk.k, port.dx + d.x, port.dy - d.y);
+    if (pk.what === 'port' && port) putPort(pk.band, pk.k, port.dx + (port.rear ? -d.x : d.x), port.dy - d.y);
   };
   // from the latest set, so clicks in quick succession all count
   const toggle = (w: Wall): void =>
@@ -113,8 +110,8 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
       </div>
       {onChange && port && picked && (
         <div className="brace-edit" role="group" aria-label="Picked port">
-          {port.slide !== 'y' && lengthField('port-dx', `Port ${port.k + 1}: across, right of where the app puts it`, port.dx, -5, 5, (m) => putPort(picked.band, port.k, m, port.dy))}
-          {port.slide !== 'x' && lengthField('port-dy', `Port ${port.k + 1}: down from where the app puts it`, port.dy, -5, 5, (m) => putPort(picked.band, port.k, port.dx, m))}
+          {port.slide !== 'y' && lengthField('port-dx', `Port ${port.k + 1}${port.rear ? ' (back wall, as seen from behind)' : ''}: across, right of where the app puts it`, port.dx, -5, 5, (m) => putPort(picked.band, port.k, m, port.dy))}
+          {port.slide !== 'x' && lengthField('port-dy', `Port ${port.k + 1}${port.rear ? ' (back wall)' : ''}: down from where the app puts it`, port.dy, -5, 5, (m) => putPort(picked.band, port.k, port.dx, m))}
           <p className="hint keep">
             {port.slide ? `A slot along a wall slides along it only. ` : ''}
             {port.drag ? 'Drag the arrows, or type. ' : 'Type the distance (this baffle slopes or faces down, so there is no drag handle). '}

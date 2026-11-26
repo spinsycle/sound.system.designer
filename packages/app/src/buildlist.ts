@@ -285,7 +285,11 @@ export interface HolePos {
 const holePos = (h: Cutout, cx: number, cy: number): HolePos => ({ kind: h.kind, cx, cy, r: h.diameterM / 2, shape: h.shape === 'rect' ? 'rect' : 'round', w: h.shape === 'rect' ? h.wM! : h.diameterM, h: h.shape === 'rect' ? h.hM! : h.diameterM, ...(h.magnetOut === undefined ? {} : { magnetOut: h.magnetOut }), ...(h.mount ? { mount: h.mount } : {}) });
 
 export function holePositions(c: Cabinet, rear = false): HolePos[] {
-  if (rear) return (c.rearHoles ?? []).map((h) => holePos(h, h.cx, h.cy));
+  if (rear) {
+    const back = (c.rearHoles ?? []).map((h) => holePos(h, h.cx, h.cy));
+    // the back wall's ports take the offsets after the front's (1.27)
+    return c.portShift && c.rearHoles ? shiftPorts(c, c.rearHoles, back, frontPortCount(c), true) : back;
+  }
   const src: readonly Cutout[] = c.holes ?? c.cutouts;
   let base: HolePos[];
   if (c.holes) base = c.holes.map((h) => holePos(h, h.cx, h.cy));
@@ -304,11 +308,18 @@ export function holePositions(c: Cabinet, rear = false): HolePos[] {
   return c.portShift ? shiftPorts(c, src, base) : base;
 }
 
-/** The baffle's width and height (the slope of a wedge, the depth of a baffle facing down), and the wall thickness, m. */
-export function baffleSize(c: Cabinet): { w: number; h: number; t: number } {
+/**
+ * The baffle's width and height (the slope of a wedge, the depth of a baffle facing down), and the wall thickness, m. `rear`: the back
+ * wall (a plan trapezoid's narrow end; a tower's back is as wide as its front at the bottom).
+ */
+export function baffleSize(c: Cabinet, rear = false): { w: number; h: number; t: number } {
   const g = c.geometry;
-  return { w: c.taper ? c.taper.wideO : g.wO, h: c.wedge ? c.wedge.slantO : c.facing === 'down' ? g.dO : g.hO, t: (g.wO - g.wI) / 2 };
+  const w = rear && c.taper?.axis === 'plan' ? c.taper.narrowO : c.taper ? c.taper.wideO : g.wO;
+  return { w, h: rear ? g.hO : c.wedge ? c.wedge.slantO : c.facing === 'down' ? g.dO : g.hO, t: (g.wO - g.wI) / 2 };
 }
+
+/** How many ports the front (or bottom) baffle has: the back wall's are numbered after them. */
+export const frontPortCount = (c: Cabinet): number => (c.holes ?? c.cutouts).filter((h) => h.kind === 'port').length;
 
 /** Which way a slot along a wall may slide: along the bottom (x) when it lies flat, up a side (y) when it stands; absent: any way. */
 export const slotSlide = (h: Cutout): 'x' | 'y' | undefined => (h.onWall ? ((h.hM ?? 0) > (h.wM ?? 0) ? 'y' : 'x') : undefined);
@@ -317,14 +328,15 @@ export const slotSlide = (h: Cutout): 'x' | 'y' | undefined => (h.onWall ? ((h.h
  * Front ports moved by hand (1.26): the k-th port moves by the k-th offset, then is held inside the baffle with its whole opening in front
  * of the air (a wall thickness in from each edge). A slot along a wall only slides along it, so the wall stays one of its sides.
  */
-function shiftPorts(c: Cabinet, src: readonly Cutout[], base: HolePos[]): HolePos[] {
-  const { w: W, h: H, t } = baffleSize(c);
-  let k = 0;
+function shiftPorts(c: Cabinet, src: readonly Cutout[], base: HolePos[], first = 0, rear = false): HolePos[] {
+  const { w: W, h: H, t } = baffleSize(c, rear);
+  let k = first;
   return base.map((p, i) => {
     if (p.kind !== 'port') return p;
     const s = c.portShift![k++];
     if (!s) return p;
-    const slide = slotSlide(src[i]!);
+    // the back wall's ports are not built against a wall, so none of them is held to one direction
+    const slide = rear ? undefined : slotSlide(src[i]!);
     const dx = slide === 'y' ? 0 : s.dx;
     const dy = slide === 'x' ? 0 : s.dy;
     const clamp = (v: number, half: number, size: number): number => Math.min(Math.max(v, t + half), size - t - half);
@@ -338,30 +350,35 @@ function shiftPorts(c: Cabinet, src: readonly Cutout[], base: HolePos[]): HolePo
  * lies along does not count. Callers check only cabinets with moved ports (`portShift`): the app's own placement is checked where it is made.
  */
 export function portGapWarnings(name: string, c: Cabinet, u: Units): string[] {
-  const { w: W, h: H, t } = baffleSize(c);
-  const src = c.holes ?? c.cutouts;
-  const all = holePositions(c);
   const out: string[] = [];
   let k = 0;
+  // the front (or bottom) baffle, then the back wall, numbered on
+  for (const rear of [false, true]) {
+  const { w: W, h: H, t } = baffleSize(c, rear);
+  const src = c.holes ?? c.cutouts;
+  const all = holePositions(c, rear);
   all.forEach((p, i) => {
     if (p.kind !== 'port') return;
     k++;
     const size = Math.min(p.w, p.h);
-    const slide = slotSlide(src[i]!);
+    const slide = rear ? undefined : slotSlide(src[i]!); // walls a back-wall slot is not built against
     const walls: [string, number][] = [
       ['left', p.cx - p.w / 2 - t],
       ['right', W - t - p.cx - p.w / 2],
       ['top', p.cy - p.h / 2 - t],
       ['bottom', H - t - p.cy - p.h / 2],
     ];
+    // on the back wall, seen from behind, left and right swap
+    if (rear) for (const w of walls) w[0] = w[0] === 'left' ? 'right' : w[0] === 'right' ? 'left' : w[0];
     const near = walls.filter(([wall, gap]) => gap < size - 1e-9 && !(slide === 'x' && wall === 'bottom') && !(slide === 'y' && (wall === 'left' || wall === 'right')));
-    for (const [wall, gap] of near) out.push(`${name}: port ${k} is ${fl(Math.max(gap, 0), u)} from the ${wall} wall; keep at least ${fl(size, u)} (its own size) or the air turning into it restricts the flow.`);
+    for (const [wall, gap] of near) out.push(`${name}: port ${k}${rear ? ' (back wall)' : ''} is ${fl(Math.max(gap, 0), u)} from the ${wall} wall; keep at least ${fl(size, u)} (its own size) or the air turning into it restricts the flow.`);
     for (const d of all.filter((x) => x.kind === 'driver')) {
       const gap = Math.hypot(p.cx - d.cx, p.cy - d.cy) - d.r - p.r;
       if (gap < 0) out.push(`${name}: port ${k} overlaps a driver hole; move it clear.`);
       else if (gap < size - 1e-9) out.push(`${name}: port ${k} is ${fl(gap, u)} from a driver hole; keep at least ${fl(size, u)} or the air turning into it restricts the flow.`);
     }
   });
+  }
   return out;
 }
 

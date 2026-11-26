@@ -2261,6 +2261,28 @@ const mutations = [
   [app('build.ts'), "v.length < 1 || v.length > 20", "v.length < 1 || v.length > 30"],
   [app('build.ts'), "...sanitizePortAt(i.portAt),", ""],
   [app('loudspeaker.ts'), "...sanitizePortAt(i.portAt),", ""],
+  // 1.27: ports on the back wall, one port control on a home speaker
+  [app('buildlist.ts'), "return c.portShift && c.rearHoles ? shiftPorts(c, c.rearHoles, back, frontPortCount(c), true) : back;", "return back;"],
+  [app('buildlist.ts'), "shiftPorts(c, c.rearHoles, back, frontPortCount(c), true)", "shiftPorts(c, c.rearHoles, back, frontPortCount(c))"],
+  [app('buildlist.ts'), "const w = rear && c.taper?.axis === 'plan' ? c.taper.narrowO", "const w = false && c.taper?.axis === 'plan' ? c.taper.narrowO"],
+  [app('buildlist.ts'), "h: rear ? g.hO : c.wedge", "h: c.wedge"],
+  [app('buildlist.ts'), "for (const rear of [false, true]) {", "for (const rear of [false]) {"],
+  [app('buildlist.ts'), "if (rear) for (const w of walls) w[0] =", "if (false) for (const w of walls) w[0] ="],
+  [app('buildlist.ts'), "${rear ? ' (back wall)' : ''} is", " is"],
+  [app('layout3d.ts'), "k: rear ? frontPortCount(c) + j : j,", "k: j + 1,"],
+  [app('layout3d.ts'), "...(rear ? { rear: true } : {}),", ""],
+  [app('layout3d.ts'), "const auto = c.portShift ? holePositions({ ...c, portShift: undefined }, rear)", "const auto = c.portShift ? holePositions({ ...c, portShift: undefined })"],
+  [app('layout3d.ts'), "rearTubes(c, b.ports, band, (h) => cx + g.wO / 2 - h, (h) => (down ? lift : 0) + g.hO - h, -g.dO, g.dI, out);", ""],
+  [app('layout3d.ts'), "(h) => cx + g.wO / 2 - h, (h) =>", "(h) => cx - g.wO / 2 + h, (h) =>"],
+  [app('layout3d.ts'), "rearTubes(c, b.ports, band, (h) => cx + rearW / 2 - h, (h) => tp.hO - h, -tp.dO, tp.dI, out);", ""],
+  [app('layout3d.ts'), "forward: true, ...rect });", "...rect });"],
+  [app('layout3d.ts'), "const along = t.axis === 'y' ? q[1] : t.forward ? q[2] : -q[2];", "const along = t.axis === 'y' ? q[1] : -q[2];"],
+  [app('braceedit.ts'), "put(move ? p.speaker : { ...p.speaker, portPos: { ...p.speaker.portPos, dxCm: 0, dyCm: 0 } })", "put(p.speaker)"],
+  [app('braceedit.ts'), "put(move ? p.speaker : {", "put(!move ? p.speaker : {"],
+  [app('buildlist.ts'), "const slide = rear ? undefined : slotSlide(src[i]!);", "const slide = slotSlide(src[i]!);"],
+  [app('layout3d.ts'), "portRef(c, { ...pt, onWall: false }, j, true, true)", "portRef(c, pt, j, true, true)"],
+  [app('braceedit.ts'), "return mm === null ? null : (neg ? -1 : 1) * fromMm(mm, u);", "return mm === null ? null : fromMm(mm, u);"],
+  [app('braceedit.ts'), "const mm = parseLength(neg ? text.replace(", "const mm = parseLength(false ? text.replace("],
 ];
 
 // `check` is the gate without the production build, which no mutation here can affect

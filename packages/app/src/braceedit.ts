@@ -4,6 +4,7 @@
 import type { PortOffset } from './build';
 import type { BraceRef } from './layout3d';
 import { type Project, sanitizeProject } from './system';
+import { type Units, fromMm, parseLength } from './units';
 
 /** The braces' shares of the depth with brace k moved to `fromFrontM` behind the inside of the front. braceSpots keeps them apart and inside. */
 export const placeBrace = (ref: BraceRef, k: number, fromFrontM: number): number[] => ref.at.map((f, i) => (i === k ? fromFrontM / ref.dI : f));
@@ -38,7 +39,15 @@ export function withPortAt(p: Project, band: number, move: { k: number; n: numbe
     const at = Array.from({ length: Math.max(move.n, move.k + 1) }, (_, i) => (i === move.k ? { dxCm: move.dxCm, dyCm: move.dyCm } : (old?.[i] ?? { dxCm: 0, dyCm: 0 })));
     return { ...rest, portAt: at } as T;
   };
-  if (p.kind === 'speaker') return sanitizeProject({ ...p, speaker: put(p.speaker) });
+  // a home speaker's ports used to be nudged together (portPos, before 1.27): Reset takes that back too, so every port is at the app's spot
+  if (p.kind === 'speaker') return sanitizeProject({ ...p, speaker: put(move ? p.speaker : { ...p.speaker, portPos: { ...p.speaker.portPos, dxCm: 0, dyCm: 0 } }) });
   if (p.kind === 'car') return sanitizeProject({ ...p, car: { ...p.car, build: put(p.car.build) } });
   return sanitizeProject({ ...p, bands: p.bands.map((b, i) => (i === band ? { ...b, build: put(b.build) } : b)) });
+}
+
+/** A typed offset in the project's units (fractions in inches), which may be negative (left, or up), unlike a length. Null when unreadable. */
+export function parseOffset(text: string, u: Units): number | null {
+  const neg = /^\s*[-−]/.test(text);
+  const mm = parseLength(neg ? text.replace(/^\s*[-−]/, '') : text, u);
+  return mm === null ? null : (neg ? -1 : 1) * fromMm(mm, u);
 }

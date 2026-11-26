@@ -27,7 +27,6 @@ import {
   applyArrangement,
   arrangementOf,
   computeLoudspeaker,
-  PORT_OFFSET_RANGE,
   type PortPlace,
   sanitizeLoudspeaker,
   slotLabel,
@@ -136,9 +135,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
                   <option value="rear">On the back wall</option>
                 </select>
               </div>
-              <Field id="port-dx" range={PORT_OFFSET_RANGE.dxCm} value={sp.portPos.dxCm} onChange={(v) => set({ portPos: { ...sp.portPos, dxCm: v } })} />
-              <Field id="port-dy" range={PORT_OFFSET_RANGE.dyCm} value={sp.portPos.dyCm} onChange={(v) => set({ portPos: { ...sp.portPos, dyCm: v } })} />
-              <p className="hint">Moves the hole in the cut list, the baffle drawing and the 3D view; the response and the port's length do not change. The offsets nudge the port from the chosen spot (a rear port is measured as seen from behind).</p>
+              <p className="hint">Puts the holes in the cut list, the baffle drawing and the 3D view; the response and the port's length do not change. To move a port from this spot, click it in the 3D view: drag it or type its offset (a port on the back wall is measured as seen from behind).</p>
             </>
           )}
           <h3>Driver layout</h3>

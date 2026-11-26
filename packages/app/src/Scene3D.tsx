@@ -182,7 +182,7 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
       geo = new THREE.CylinderGeometry(t.radius, t.radius, t.length, 24, 1, true);
       if (!up) geo.rotateX(Math.PI / 2); // along z
     }
-    const at = up ? new THREE.Vector3(t.center[0], t.center[1] + t.length / 2, t.center[2]) : new THREE.Vector3(t.center[0], t.center[1], t.center[2] - t.length / 2);
+    const at = up ? new THREE.Vector3(t.center[0], t.center[1] + t.length / 2, t.center[2]) : new THREE.Vector3(t.center[0], t.center[1], t.center[2] + (t.forward ? 1 : -1) * (t.length / 2));
     addMesh(geo, hit('tubes', ti) ? CLASH : isPicked(t.band, 'port', t.port) ? PICKED : 0xd8d6d0, 0.9, at, 0, undefined, t.port ? { band: t.band, what: 'port', ref: t.port } : undefined);
   }
   if (speakers) {
