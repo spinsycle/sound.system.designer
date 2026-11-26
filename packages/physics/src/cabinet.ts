@@ -33,6 +33,30 @@ export function braceCount(kind: Brace, depth: number): number {
   return 0;
 }
 
+/** Where a single brace sits when nobody placed it: off centre, so it does not halve the side panels into two equal halves that ring together (Cookbook ch. 5). */
+export const SINGLE_BRACE_AT = 0.4;
+/** Clear air a placed brace keeps from a wall or from the next brace, besides its own thickness (m). */
+export const BRACE_GAP = 0.01;
+
+/**
+ * Where the braces sit: each one's distance behind the inside of the front, m, front to back. `want` is a placement chosen by hand, as a
+ * share of the interior depth per brace; it is used when it has one entry per brace, sorted, and moved only as far as it takes to keep
+ * BRACE_GAP of air round each brace. Otherwise (or when the depth cannot hold them that way) one brace sits at SINGLE_BRACE_AT of the
+ * depth and several are spread evenly.
+ */
+export function braceSpots(n: number, depth: number, t: number, want?: readonly number[]): number[] {
+  const auto = n === 1 ? [SINGLE_BRACE_AT * depth] : Array.from({ length: n }, (_, k) => (depth * (k + 1)) / (n + 1));
+  if (!want || want.length !== n || n === 0 || !want.every((f) => Number.isFinite(f))) return auto;
+  const step = t + BRACE_GAP;
+  const lo = t / 2 + BRACE_GAP;
+  const hi = depth - t / 2 - BRACE_GAP;
+  if (hi - lo < (n - 1) * step) return auto;
+  const at = [...want].sort((a, b) => a - b).map((f) => Math.min(Math.max(f * depth, lo), hi));
+  for (let k = 1; k < n; k++) at[k] = Math.max(at[k]!, at[k - 1]! + step);
+  for (let k = n - 1; k >= 0; k--) at[k] = Math.min(at[k]!, hi - (n - 1 - k) * step);
+  return at;
+}
+
 /** One frame brace across an interior w x h: bars BRACE_BAR wide, thickness t (solid when the bars would meet). */
 export function braceVolume(w: number, h: number, t: number): number {
   if (w <= 2 * BRACE_BAR || h <= 2 * BRACE_BAR) return w * h * t;
@@ -47,6 +71,8 @@ export interface BoxGeometry {
   hO: number;
   dO: number;
   braces: number;
+  /** Each brace's distance behind the inside of the front, m (absent: the boxes that take no braces). */
+  braceAt?: number[];
   /** Air left after everything inside the box is taken out. */
   netM3: number;
 }
@@ -55,7 +81,7 @@ export interface BoxGeometry {
  * Interior dimensions of a rectangular box holding `vNet` m3 of air after `disp` m3 of fixed displacement, braces and
  * (band-pass) a divider panel. Interior proportions rw:rh:rd. Eight fixed-point passes, because braces depend on the size.
  */
-export function solveBox(vNet: number, disp: number, rw: number, rh: number, rd: number, t: number, brace: Brace, divider: boolean | number): BoxGeometry {
+export function solveBox(vNet: number, disp: number, rw: number, rh: number, rd: number, t: number, brace: Brace, divider: boolean | number, braceFrac?: readonly number[]): BoxGeometry {
   const nDiv = typeof divider === 'number' ? divider : divider ? 1 : 0;
   let braces = 0;
   let n = 0;
@@ -70,7 +96,7 @@ export function solveBox(vNet: number, disp: number, rw: number, rh: number, rd:
     n = braceCount(brace, d);
     braces = n * braceVolume(w, h, t) + nDiv * w * h * t;
   }
-  return { wI: w, hI: h, dI: d, wO: w + 2 * t, hO: h + 2 * t, dO: d + 2 * t, braces: n, netM3: w * h * d - disp - braces };
+  return { wI: w, hI: h, dI: d, wO: w + 2 * t, hO: h + 2 * t, dO: d + 2 * t, braces: n, braceAt: braceSpots(n, d, t, braceFrac), netM3: w * h * d - disp - braces };
 }
 
 export interface Panel {
@@ -170,7 +196,7 @@ export interface TaperGeometry {
   slantI: number;
   /** The lean of a side wall from straight, degrees: the bevel its edges are cut to. */
   angleDeg: number;
-  /** Frame braces across the interior, counted from the depth as in a rectangular box, spread evenly from the front to the back. */
+  /** Frame braces across the interior, counted from the depth as in a rectangular box, placed by braceSpots. */
   braces: number;
   /** Each brace's distance behind the inside of the front, and its interior width (a tower's braces are all the bottom width: they are trapezoids). */
   braceAt: number[];
@@ -190,10 +216,10 @@ export interface TaperGeometry {
  * A box whose width narrows linearly, either front to back (plan) or bottom to top (height): a trapezoidal prism. Interior proportions are
  * wide-end width : height : depth, taper is narrow over wide. The interior volume is (wide + narrow) / 2 x height x depth, so the
  * air of the design is held exactly; disp and the wood of any braces are taken out of it. Walls are t thick, butt joints. Frame braces
- * (`brace`, as for a rectangular box) cross the interior, evenly spaced from the front to the back; the box is sized with eight passes
+ * (`brace`, as for a rectangular box) cross the interior where braceSpots puts them (`braceFrac`: placed by hand); the box is sized with eight passes
  * because the braces depend on the size.
  */
-export function solveTaper(vNet: number, disp: number, rw: number, rh: number, rd: number, taper: number, axis: TaperAxis, t: number, brace: Brace = 'none', shelfFrac: readonly number[] = []): TaperGeometry {
+export function solveTaper(vNet: number, disp: number, rw: number, rh: number, rd: number, taper: number, axis: TaperAxis, t: number, brace: Brace = 'none', shelfFrac: readonly number[] = [], braceFrac?: readonly number[]): TaperGeometry {
   let braceM3 = 0;
   let shelfM3 = 0;
   let shelfAt: number[] = [];
@@ -212,7 +238,7 @@ export function solveTaper(vNet: number, disp: number, rw: number, rh: number, r
     hI = s * rh;
     dI = s * rd;
     braces = braceCount(brace, dI);
-    braceAt = Array.from({ length: braces }, (_, k) => (dI * (k + 1)) / (braces + 1));
+    braceAt = braceSpots(braces, dI, t, braceFrac);
     // a plan trapezoid's brace is as wide as the interior where it sits; a tower's is the whole trapezoid
     braceWidths = braceAt.map((z) => (axis === 'plan' ? wideI - ((wideI - narrowI) * z) / dI : wideI));
     braceM3 = braceWidths.reduce((a, w) => a + (axis === 'plan' ? braceVolume(w, hI, t) : trapezoidBraceVolume(wideI, narrowI, hI, t)), 0);

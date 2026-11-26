@@ -324,11 +324,11 @@ function cabinet(title: string, vNetM3: number, dispM3: number, b: Band, tM: num
   const o = shape ? { ...b.build, ...shape } : b.build;
   const kind = o.shape ?? 'box';
   if (allowTaper && kind !== 'box') {
-    const tg = P.solveTaper(vNetM3, dispM3, o.rw, o.rh, o.rd, o.taper ?? DEFAULT_TAPER, kind === 'trapezoid' ? 'plan' : 'height', tM, o.brace);
-    const bg: P.BoxGeometry = { wI: tg.wideI, hI: tg.hI, dI: tg.dI, wO: tg.wideO, hO: tg.hO, dO: tg.dO, braces: tg.braces, netM3: tg.netM3 };
+    const tg = P.solveTaper(vNetM3, dispM3, o.rw, o.rh, o.rd, o.taper ?? DEFAULT_TAPER, kind === 'trapezoid' ? 'plan' : 'height', tM, o.brace, [], o.braceAt);
+    const bg: P.BoxGeometry = { wI: tg.wideI, hI: tg.hI, dI: tg.dI, wO: tg.wideO, hO: tg.hO, dO: tg.dO, braces: tg.braces, braceAt: tg.braceAt, netM3: tg.netM3 };
     return { title, geometry: bg, panels: P.taperPanels(tg), cutouts, taper: tg, liningM2: taperLining(tg) };
   }
-  const g = P.solveBox(vNetM3, dispM3, o.rw, o.rh, o.rd, tM, o.brace, divider);
+  const g = P.solveBox(vNetM3, dispM3, o.rw, o.rh, o.rd, tM, o.brace, divider, o.braceAt);
   return {
     title,
     geometry: g,
@@ -724,11 +724,11 @@ function bandBuild(b: Band, name: string, shop: Project['shop'], u: Units): Band
  * A tapered box whose baffle (the wide end: wI wide, hI high inside) is fixed: only the depth follows from the air. `solveTaper` scales
  * proportions, so the depth proportion that makes the scale 1 is found by passes (the braces' wood depends on the size).
  */
-function solveTaperFixedBaffle(vNet: number, disp: number, wI: number, hI: number, taper: number, axis: P.TaperAxis, t: number, brace: P.Brace, shelfFrac: readonly number[] = []): P.TaperGeometry {
-  let g = P.solveTaper(vNet, disp, wI, hI, 1, taper, axis, t, brace, shelfFrac);
+function solveTaperFixedBaffle(vNet: number, disp: number, wI: number, hI: number, taper: number, axis: P.TaperAxis, t: number, brace: P.Brace, shelfFrac: readonly number[] = [], braceFrac?: readonly number[]): P.TaperGeometry {
+  let g = P.solveTaper(vNet, disp, wI, hI, 1, taper, axis, t, brace, shelfFrac, braceFrac);
   for (let pass = 0; pass < 8; pass++) {
     const rd = (vNet + disp + g.braceM3 + g.shelfM3) / (((1 + taper) / 2) * wI * hI);
-    g = P.solveTaper(vNet, disp, wI, hI, rd, taper, axis, t, brace, shelfFrac);
+    g = P.solveTaper(vNet, disp, wI, hI, rd, taper, axis, t, brace, shelfFrac, braceFrac);
   }
   return g;
 }
@@ -825,7 +825,7 @@ export function speakerBuild(p: Project): BandBuild {
   const totalAir = chamberAir.reduce((a, b) => a + b, 0);
   let running = 0;
   const shelfFrac = chamberAir.slice(0, -1).map((a) => (running += a) / totalAir);
-  const tg = wantShape !== 'box' && taperOk ? solveTaperFixedBaffle(air, disp, wI, hI, sp.taper, wantShape === 'trapezoid' ? 'plan' : 'height', t, sp.brace, shelfFrac) : undefined;
+  const tg = wantShape !== 'box' && taperOk ? solveTaperFixedBaffle(air, disp, wI, hI, sp.taper, wantShape === 'trapezoid' ? 'plan' : 'height', t, sp.brace, shelfFrac, sp.braceAt) : undefined;
   if (wantShape !== 'box' && !tg) warnings.push(`${name}: the ${wantShape === 'trapezoid' ? 'trapezoid' : 'tapered tower'} shape needs one column of drivers and a baffle facing front; this has ${lay1.cols > 1 ? 'several columns' : 'a baffle facing down'}, so it is built rectangular.`);
   if (tg) {
     dI = tg.dI;
@@ -833,8 +833,8 @@ export function speakerBuild(p: Project): BandBuild {
     warnings.push(`${name}: the ${tg.axis === 'plan' ? 'side walls angle in over the depth' : 'side walls lean in over the height'}: ${fl(tg.wideO, u)} wide at the ${tg.axis === 'plan' ? 'front' : 'bottom'}, ${fl(tg.narrowO, u)} at the ${tg.axis === 'plan' ? 'back' : 'top'}, ${fl(tg.dO, u)} deep, sides at ${tg.angleDeg.toFixed(1)} degrees (bevel the edges). The baffle is the wide end, so its width and height are the ones you asked for.`);
   }
   const g: P.BoxGeometry = tg
-    ? { wI: tg.wideI, hI: tg.hI, dI: tg.dI, wO: tg.wideO, hO: tg.hO, dO: tg.dO, braces: tg.braces, netM3: tg.netM3 }
-    : { wI, hI, dI, wO: wI + 2 * t, hO: hI + 2 * t, dO: dI + 2 * t, braces: nBraces, netM3: wI * hI * dI - disp - braces - partitions * wI * dI * t };
+    ? { wI: tg.wideI, hI: tg.hI, dI: tg.dI, wO: tg.wideO, hO: tg.hO, dO: tg.dO, braces: tg.braces, braceAt: tg.braceAt, netM3: tg.netM3 }
+    : { wI, hI, dI, wO: wI + 2 * t, hO: hI + 2 * t, dO: dI + 2 * t, braces: nBraces, braceAt: P.braceSpots(nBraces, dI, t, sp.braceAt), netM3: wI * hI * dI - disp - braces - partitions * wI * dI * t };
   const panels = tg ? P.taperPanels(tg) : P.boxPanels(g, t, false);
   if (partitions > 0 && !tg) panels.push({ name: 'Chamber partition', l: wI, w: dI, qty: partitions });
   // each shelf sits where the air above it has run out: the interior is shared out in proportion to the chambers' air
@@ -1107,7 +1107,7 @@ export function carBuild(p: Project): BandBuild {
     outside = [w.wO, w.hO, w.dBottomI + 2 * t];
     lining = ceilTenth(w.wI * w.hI + w.wI * w.dBottomI + w.wI * w.dTopI + w.hI * (w.dBottomI + w.dTopI));
   } else {
-    g = P.solveBox(vNet, disp, o.rw, o.rh, o.rd, t, o.brace, false);
+    g = P.solveBox(vNet, disp, o.rw, o.rh, o.rd, t, o.brace, false, o.braceAt);
     panels = P.boxPanels(g, t, false);
     baffleH = g.hO;
     outside = [g.wO, g.hO, g.dO];
@@ -1155,6 +1155,15 @@ export function carBuild(p: Project): BandBuild {
 
 const fmtCm = (v: number): string => (Math.round(v * 10) / 10).toString();
 const fmtL = (v: number): string => (v < 10 ? v.toFixed(1) : v.toFixed(0));
+
+/** Where a brace-frame row's braces go, behind the inside of the front ("Brace frame 2 of 3" is the second one); empty for other rows. */
+export function bracePlaces(c: Cabinet, pn: P.Panel, u: Units): string {
+  if (!pn.name.startsWith('Brace frame')) return '';
+  const at = c.taper?.braceAt ?? c.geometry.braceAt ?? [];
+  const k = /Brace frame (\d+) of/.exec(pn.name);
+  const here = k ? at.slice(Number(k[1]) - 1, Number(k[1])) : at;
+  return here.length ? `${here.map((z) => fl(z, u)).join(', ')} behind the inside of the front` : '';
+}
 
 /** What a cut-list row says about a panel: a window to cut out, a trapezoid's outline, a bevel. */
 export function panelNote(pn: P.Panel, u: Units): string {
@@ -1380,7 +1389,7 @@ export function computeBuild(p: Project): BuildView {
   };
   for (const bb of bands) {
     for (const c of bb.cabinets) {
-      for (const pn of c.panels) add(bb, bb.cabinets.length > 1 ? `${c.title}: ${pn.name}` : pn.name, pn.l, pn.w, pn.qty, panelNote(pn, p.units), pn.poly);
+      for (const pn of c.panels) add(bb, bb.cabinets.length > 1 ? `${c.title}: ${pn.name}` : pn.name, pn.l, pn.w, pn.qty, [panelNote(pn, p.units), bracePlaces(c, pn, p.units)].filter(Boolean).join('; '), pn.poly);
     }
     for (const pt of bb.parts ?? []) add(bb, pt.part, pt.l, pt.w, pt.qty, pt.note);
     // other stock than the walls: in the cut list, but not packed on the wall sheets (the bill of materials buys it by area)

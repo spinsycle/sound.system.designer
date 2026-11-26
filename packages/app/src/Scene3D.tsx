@@ -4,7 +4,8 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { Clash, Hole3, Layout3, Wall } from './layout3d';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import type { BraceRef, Clash, Hole3, Layout3, Wall } from './layout3d';
 import { bodyRadius } from './layout3d';
 
 const BAND_COLOURS = [0x6fb6c9, 0x9ccf7a, 0xd9a6e0, 0xf08a6c];
@@ -20,7 +21,17 @@ interface Rig {
   group: THREE.Group;
   /** The view the camera was last framed for; a new view frames again. */
   framed: string | null;
+  /** The handle that drags the picked brace along the depth. */
+  tc: TransformControls;
 }
+
+/** A brace picked in the 3D view: its band and which brace from the front. */
+export interface PickedBrace {
+  band: number;
+  k: number;
+}
+/** Picked: drawn in this. */
+const PICKED = 0xffb040;
 
 /** Everything in the group is disposed when the scene is rebuilt. */
 function disposeGroup(g: THREE.Group): void {
@@ -70,18 +81,24 @@ interface Look {
   hidden: ReadonlySet<Wall>;
   /** Frames the camera again when it changes (the view picked). */
   frameKey: string;
+  picked: PickedBrace | null;
 }
 
-function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clashes, hidden, frameKey }: Look): void {
+function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clashes, hidden, frameKey, picked }: Look): void {
+  rig.tc.detach();
   disposeGroup(rig.group);
+  let pickedMesh: THREE.Mesh | null = null;
+  const isPicked = (band: number, b?: BraceRef): boolean => !!b && !!picked && picked.band === band && picked.k === b.k;
   const hit = (list: Clash['target']['list'], i: number): boolean => clashes.some((c) => (c.target.list === list && c.target.i === i) || (list === 'drivers' && c.driver === i));
   const [w, h, d] = layout.extent;
   const centre = new THREE.Vector3(w / 2, h / 2, -d / 2);
   const edge = new THREE.LineBasicMaterial({ color: 0x1a1a19 });
-  const addMesh = (geo: THREE.BufferGeometry, col: number, opacity: number, at: THREE.Vector3, tilt = 0, part?: Wall): void => {
+  const addMesh = (geo: THREE.BufferGeometry, col: number, opacity: number, at: THREE.Vector3, tilt = 0, part?: Wall, brace?: { band: number } & BraceRef): void => {
     const mat = new THREE.MeshStandardMaterial({ color: col, transparent: opacity < 1, opacity, roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geo, mat);
     if (part) mesh.userData.part = part;
+    if (brace) mesh.userData.brace = brace;
+    if (brace && isPicked(brace.band, brace)) pickedMesh = mesh;
     mesh.position.copy(at);
     mesh.rotation.x = tilt;
     rig.group.add(mesh);
@@ -105,13 +122,13 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
       geo.rotateX(-Math.PI / 2);
     } else if (b.holes?.length) geo = plate(b.size[0], b.size[1], b.size[2], b.holes);
     else geo = new THREE.BoxGeometry(...b.size);
-    addMesh(geo, hit('boxes', bi) ? CLASH : b.kind === 'brace' ? 0xc9a36b : colour(b.band), b.kind === 'panel' ? opacity : 0.9, c, b.tilt ?? 0, b.part);
+    addMesh(geo, hit('boxes', bi) ? CLASH : isPicked(b.band, b.brace) ? PICKED : b.kind === 'brace' ? 0xc9a36b : colour(b.band), b.kind === 'panel' ? opacity : 0.9, c, b.tilt ?? 0, b.part, b.brace && { band: b.band, ...b.brace });
   });
   for (const [qi, q] of layout.prisms.entries()) {
     if (q.part && hidden.has(q.part)) continue;
     // a horn's flare is inside a solid box: nothing to see until it is see-through, exploded or opened
     if (q.kind === 'horn' && !transparent && explode === 0 && hidden.size === 0) continue;
-    const colourOf = hit('prisms', qi) ? CLASH : q.kind === 'brace' ? 0xc9a36b : q.kind === 'horn' ? 0xe8e4da : colour(q.band);
+    const colourOf = hit('prisms', qi) ? CLASH : isPicked(q.band, q.brace) ? PICKED : q.kind === 'brace' ? 0xc9a36b : q.kind === 'horn' ? 0xe8e4da : colour(q.band);
     const opacityOf = q.kind === 'brace' ? 0.9 : q.kind === 'horn' ? 0.55 : opacity;
     // eight corners: the throat quad then the mouth quad, each in order bottom-left, bottom-right, top-right, top-left
     const p = q.points.flat();
@@ -142,10 +159,10 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
       const pg = outlinePlate(corner.map(([x, y]) => [x - bw / 2, y - bh / 2] as [number, number]), thick, q.holes.map((o) => ({ ...o, u: o.u - bw / 2, v: o.v - bh / 2 })));
       const mid = a0.clone().addScaledVector(exn, bw / 2).addScaledVector(eyn, bh / 2).addScaledVector(ezn, -thick / 2);
       pg.applyMatrix4(new THREE.Matrix4().makeBasis(exn, eyn, ezn).setPosition(mid));
-      addMesh(pg, colourOf, opacityOf, off.clone(), 0, q.part);
+      addMesh(pg, colourOf, opacityOf, off.clone(), 0, q.part, q.brace && { band: q.band, ...q.brace });
       continue;
     }
-    addMesh(geo, colourOf, opacityOf, off.clone(), 0, q.part);
+    addMesh(geo, colourOf, opacityOf, off.clone(), 0, q.part, q.brace && { band: q.band, ...q.brace });
   }
   for (const [ti, t] of layout.tubes.entries()) {
     const up = t.axis === 'y';
@@ -236,6 +253,7 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
     rig.group.add(mesh);
   }
   edge.dispose();
+  if (pickedMesh) rig.tc.attach(pickedMesh);
   if (rig.framed !== frameKey) {
     const r = Math.max(w, h, d, 0.3);
     rig.camera.position.set(centre.x + r * 1.3, centre.y + r * 0.9, r * 1.9 + 0.2);
@@ -256,6 +274,9 @@ export function Scene3D({
   hidden = NO_WALLS,
   frameKey = '',
   onPickWall,
+  picked = null,
+  onPickBrace,
+  onMoveBrace,
 }: {
   layout: Layout3;
   explode: number;
@@ -266,11 +287,23 @@ export function Scene3D({
   frameKey?: string;
   /** A click (not a drag) on a wall. */
   onPickWall?: (w: Wall) => void;
+  /** The brace drawn picked, with the drag handle on it. */
+  picked?: PickedBrace | null;
+  /** A click on a brace (when braces can be moved), or on nothing (null). */
+  onPickBrace?: (b: PickedBrace | null) => void;
+  /** The picked brace dragged: how far it moved towards the front, m (negative: towards the back). */
+  onMoveBrace?: (b: PickedBrace, forwardM: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const rig = useRef<Rig | null>(null);
   const pick = useRef(onPickWall);
   pick.current = onPickWall;
+  const pickBrace = useRef(onPickBrace);
+  pickBrace.current = onPickBrace;
+  const moveBrace = useRef(onMoveBrace);
+  moveBrace.current = onMoveBrace;
+  const seeThrough = useRef(transparent);
+  seeThrough.current = transparent;
 
   useEffect(() => {
     const el = host.current;
@@ -295,20 +328,47 @@ export function Scene3D({
     controls.enableDamping = true;
     const group = new THREE.Group();
     scene.add(group);
-    const r: Rig = { renderer, scene, camera, controls, group, framed: null };
+    // the drag handle: the depth (z) arrow only, 5 mm steps; the orbit stops while it is dragged, and the move is handed over on release
+    const tc = new TransformControls(camera, renderer.domElement);
+    tc.showX = false;
+    tc.showY = false;
+    tc.space = 'world';
+    tc.setTranslationSnap(0.005);
+    tc.setSize(1.2);
+    scene.add(tc.getHelper());
+    let startZ = 0;
+    tc.addEventListener('dragging-changed', (e) => {
+      controls.enabled = !e.value;
+      const obj = tc.object;
+      if (!obj) return;
+      if (e.value) startZ = obj.position.z;
+      else {
+        const b = obj.userData.brace as ({ band: number } & BraceRef) | undefined;
+        const dz = obj.position.z - startZ;
+        if (b && Math.abs(dz) > 1e-6) moveBrace.current?.({ band: b.band, k: b.k }, dz);
+      }
+    });
+    const r: Rig = { renderer, scene, camera, controls, group, framed: null, tc };
     rig.current = r;
 
     // a click that did not orbit picks the nearest wall under the pointer
     const ray = new THREE.Raycaster();
     let down: { x: number; y: number } | null = null;
-    const onDown = (e: PointerEvent): void => void (down = { x: e.clientX, y: e.clientY });
+    // a press on the drag handle is the handle's, not a click on what lies under it
+    const onDown = (e: PointerEvent): void => void (down = tc.axis ? null : { x: e.clientX, y: e.clientY });
     const onUp = (e: PointerEvent): void => {
-      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4 || !pick.current) return;
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
       const box = renderer.domElement.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - box.left) / box.width) * 2 - 1, -((e.clientY - box.top) / box.height) * 2 + 1), camera);
-      const hit = ray.intersectObjects(group.children, false).find((h) => h.object instanceof THREE.Mesh);
+      const hits = ray.intersectObjects(group.children, false).filter((h) => h.object instanceof THREE.Mesh);
+      // see-through walls let a brace behind them be picked
+      const brace = pickBrace.current ? hits.find((h) => h.object.userData.brace) : undefined;
+      const hit = brace && (seeThrough.current || brace === hits[0]) ? brace : hits[0];
+      const b = hit?.object.userData.brace as ({ band: number } & BraceRef) | undefined;
+      if (b && pickBrace.current) return pickBrace.current({ band: b.band, k: b.k });
       const part = hit?.object.userData.part as Wall | undefined;
-      if (part) pick.current(part);
+      if (part && pick.current) return pick.current(part);
+      if (!hit) pickBrace.current?.(null);
     };
     renderer.domElement.addEventListener('pointerdown', onDown);
     renderer.domElement.addEventListener('pointerup', onUp);
@@ -335,6 +395,7 @@ export function Scene3D({
       ro.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onDown);
       renderer.domElement.removeEventListener('pointerup', onUp);
+      tc.dispose();
       controls.dispose();
       disposeGroup(group);
       renderer.dispose();
@@ -344,8 +405,8 @@ export function Scene3D({
   }, []);
 
   useEffect(() => {
-    if (rig.current) build(rig.current, layout, { explode, transparent, speakers, clashes, hidden, frameKey });
-  }, [layout, explode, transparent, speakers, clashes, hidden, frameKey]);
+    if (rig.current) build(rig.current, layout, { explode, transparent, speakers, clashes, hidden, frameKey, picked });
+  }, [layout, explode, transparent, speakers, clashes, hidden, frameKey, picked]);
 
   return <div ref={host} className="scene3d" role="img" aria-label="3D preview of the cabinets. Drag to orbit, scroll to zoom." />;
 }

@@ -235,7 +235,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
       </div>
 
       <div className="charts one">
-        <ViewerDock project={project} focusBand={0} />
+        <ViewerDock project={project} focusBand={0} onChange={onChange} />
         <Chart
           title="Speaker level"
           unit="dB SPL"

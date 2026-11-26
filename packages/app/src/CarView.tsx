@@ -367,7 +367,7 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
       </div>
 
       <div className="charts one">
-        <ViewerDock project={project} focusBand={0} />
+        <ViewerDock project={project} focusBand={0} onChange={onChange} />
         {fr.enabled ? (
           <Chart
             title="In-car level, sub and fronts"

@@ -6,6 +6,7 @@ import type { BuildView, Cabinet, HolePos } from './buildlist';
 import { type Mount, MOTOR_CLEAR_M } from './mount';
 import { type Units, formatLength } from './units';
 import { holePositions, outerHoles } from './buildlist';
+import * as P from '@soundsystemdesigner/physics';
 import { BRACE_BAR } from '@soundsystemdesigner/physics';
 import type { Project } from './system';
 
@@ -31,10 +32,18 @@ export const WALLS: readonly { id: Wall; label: string }[] = [
   { id: 'right', label: 'Right' },
 ];
 
+/** A brace's place in its cabinet, so the 3D view can pick and move it: which brace (from the front), every brace's share of the interior depth, and that depth (m). */
+export interface BraceRef {
+  k: number;
+  at: number[];
+  dI: number;
+}
+
 export interface Box3 {
   band: number;
   kind: 'panel' | 'brace' | 'divider';
   part?: Wall;
+  brace?: BraceRef;
   /** Width, height, depth. */
   size: [number, number, number];
   center: [number, number, number];
@@ -99,6 +108,7 @@ export interface Prism3 {
   /** A brace is drawn brown and only when the box is see-through or exploded; a horn (the flare's air inside its box) shows only then too; absent is a wall. */
   kind?: 'panel' | 'brace' | 'horn';
   part?: Wall;
+  brace?: BraceRef;
 }
 
 export interface Layout3 {
@@ -292,16 +302,18 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
   }
   // frame braces across the interior: a plan trapezoid's are rectangles as wide as the interior where they sit, a tower's are trapezoids; each has a
   // window of bars BRACE_BAR wide (for a trapezoid the window is the narrow end's width, so it fits everywhere)
+  const ref = (k: number): BraceRef => ({ k, at: g.braceAt.map((x) => x / g.dI), dI: g.dI });
   g.braceAt.forEach((d, k) => {
     const zc = -t - d;
     if (g.axis === 'plan') {
       const w = g.braceWidths[k]!;
       const b = box(undefined, [w, g.hI, t], 0, g.hO / 2, zc);
       b.kind = 'brace';
+      b.brace = ref(k);
       if (w > 2 * BRACE_BAR && g.hI > 2 * BRACE_BAR) b.holes = [{ u: 0, v: 0, radius: 0, shape: 'rect', w: w - 2 * BRACE_BAR, h: g.hI - 2 * BRACE_BAR }];
     } else {
       const quad = (z: number): V3[] => [[cx - g.wideI / 2, t, z], [cx + g.wideI / 2, t, z], [cx + g.narrowI / 2, g.hO - t, z], [cx - g.narrowI / 2, g.hO - t, z]];
-      const brace: Prism3 = { band, points: [...quad(zc), ...quad(zc - t)], origin, kind: 'brace' };
+      const brace: Prism3 = { band, points: [...quad(zc), ...quad(zc - t)], origin, kind: 'brace', brace: ref(k) };
       if (g.narrowI > 2 * BRACE_BAR && g.hI > 2 * BRACE_BAR) brace.holes = [{ u: g.wideI / 2, v: g.hI / 2, radius: 0, shape: 'rect', w: g.narrowI - 2 * BRACE_BAR, h: g.hI - 2 * BRACE_BAR }];
       out.prisms.push(brace);
     }
@@ -358,10 +370,13 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
   wall('left', [t, g.hO - 2 * t, g.dO - 2 * t], -g.wO / 2 + t / 2, 0, 0);
   // a window brace is a frame: bars BRACE_BAR wide round an opening (solid when the bars would meet)
   const frame: Hole3[] = g.wI > 2 * BRACE_BAR && g.hI > 2 * BRACE_BAR ? [{ u: 0, v: 0, radius: 0, shape: 'rect', w: g.wI - 2 * BRACE_BAR, h: g.hI - 2 * BRACE_BAR }] : [];
-  for (let k = 1; k <= g.braces; k++) {
-    const b = add('brace', [g.wI, g.hI, t], 0, 0, -g.dI / 2 + (g.dI * k) / (g.braces + 1));
+  const braceAt = g.braceAt ?? P.braceSpots(g.braces, g.dI, t);
+  braceAt.forEach((d, k) => {
+    // braceAt runs back from the inside of the front; the box's z runs forward from its centre
+    const b = add('brace', [g.wI, g.hI, t], 0, 0, g.dI / 2 - d);
+    b.brace = { k, at: braceAt.map((x) => x / g.dI), dI: g.dI };
     if (frame.length) b.holes = frame;
-  }
+  });
   for (const share of dividerShares) add('divider', [g.wI, g.hI, t], 0, 0, -g.dI / 2 + g.dI * share);
   // a speaker's chamber shelves lie flat, wI x dI, at the depth the cut list's air shares put them
   for (const fromTop of c.shelves ?? []) add('divider', [g.wI, t, g.dI], 0, g.hO / 2 - t - fromTop, 0);

@@ -31,12 +31,18 @@ export interface BuildOpts {
    */
   doubleBaffle?: boolean;
   outerMm?: number;
+  /** Braces placed by hand (1.25): each one's share of the interior depth behind the front. Absent, or not one per brace: placed automatically. */
+  braceAt?: number[];
 }
 
 /** Thickness of the outer baffle when it is not the wall's own. */
 export const OUTER_RANGE: Range = { label: 'Outer baffle thickness', unit: 'mm', min: 3, max: 50, linear: true };
 /** The outer baffle's thickness, m: 0 without a double baffle, the wall's when none is set. */
 export const outerOf = (o: { doubleBaffle?: boolean; outerMm?: number }, wallMm: number): number => (o.doubleBaffle ? (o.outerMm || wallMm) / 1000 : 0);
+/** Stored brace places: one to twenty shares of the depth strictly between 0 and 1, else none (placed automatically). */
+export const sanitizeBraceAt = (v: unknown): { braceAt?: number[] } =>
+  Array.isArray(v) && v.length >= 1 && v.length <= 20 && v.every((x) => typeof x === 'number' && x > 0 && x < 1) ? { braceAt: [...(v as number[])] } : {};
+
 /** A stored outer thickness: 0 (the wall's) or a value in range. */
 export const sanitizeOuterMm = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? P.clamp(v, OUTER_RANGE.min, OUTER_RANGE.max) : 0);
 
@@ -95,6 +101,7 @@ export function sanitizeBuild(input: unknown): BuildOpts {
     taper: num(i.taper, TAPER_RANGE, DEFAULT_TAPER),
     doubleBaffle: i.doubleBaffle === true,
     outerMm: sanitizeOuterMm(i.outerMm),
+    ...sanitizeBraceAt(i.braceAt),
   };
 }
 

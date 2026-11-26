@@ -1076,3 +1076,11 @@ section > details:not([open]) > summary h2 {
     display: none !important;
   }
 }
+
+/* 1.25: the picked brace's distance, under the 3D view's buttons */
+.brace-edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}

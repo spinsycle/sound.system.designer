@@ -220,7 +220,7 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
 
         <section className="no-print">
           <h2>3D preview</h2>
-          <Viewer3D project={project} build={v} />
+          <Viewer3D project={project} build={v} onChange={onChange} />
         </section>
 
         <section>
