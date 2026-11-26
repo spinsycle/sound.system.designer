@@ -85,6 +85,25 @@ export function Field(p: { range: Range; value: number; onChange: (v: number) =>
   );
 }
 
+/**
+ * Poly fill (1.31): a switch, and while it is on a percent slider; sealed and ported boxes only. The plots follow the slider as it moves.
+ * Switching on with nothing set starts at half fill.
+ */
+export function FillControl({ design, onChange, idp = 'fill' }: { design: Design; onChange: (patch: Partial<Design>) => void; idp?: string }) {
+  if (design.type !== 'sealed' && design.type !== 'ported') return null;
+  return (
+    <>
+      <div className="checks">
+        <label>
+          <input id={`${idp}-on`} type="checkbox" checked={design.fillOn} onChange={(e) => onChange({ fillOn: e.target.checked, ...(e.target.checked && design.fillPct === 0 ? { fillPct: 50 } : {}) })} />
+          Poly fill
+        </label>
+      </div>
+      {design.fillOn && <Field id={`${idp}-pct`} slider range={EXTRA_RANGES.fillPct} value={design.fillPct} onChange={(v) => onChange({ fillPct: v })} />}
+    </>
+  );
+}
+
 /** `viewer` sits at the top of the plots column, `cabinet` (the band's shape and bracing) after the box settings. */
 export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox, wallM, db = emptyDb(), portPowerW, viewer, cabinet }: { design: Design; onChange: (d: Design) => void; count?: number; perBox?: number; onPerBox?: (n: number) => void; wallM?: number; db?: DriverDb; portPowerW?: number; viewer?: ReactNode; cabinet?: ReactNode }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -255,7 +274,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
               </>
             )}
             {hasQl && <Field slider range={EXTRA_RANGES.qL} value={design.qL} onChange={(v) => set({ qL: v })} />}
-            {design.type === 'sealed' && <Field slider range={EXTRA_RANGES.fillPct} value={design.fillPct} onChange={(v) => set({ fillPct: v })} />}
+            <FillControl design={design} onChange={set} />
             {hasQl && (
               <Choice id="ql-preset" label="Box losses preset" value={design.qL} options={[0, 3, 7, 15].map((q) => ({ id: q, label: q === 0 ? 'Lossless' : `QL ${q}` }))} onPick={(qL) => set({ qL })} other="Typed value" />
             )}

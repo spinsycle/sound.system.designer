@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // "Compare box types": the same driver in other kinds of box, drawn over this one, with the plain figures of each in a table and a
 // button to make one of them the design. Nothing here changes the design until a "Use this" is pressed.
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { Chart, niceScale } from './Chart';
 import { type CompareMetrics, type CompareMode, COMPARE_KINDS, candidateFor, metricsOf } from './compare';
 import { BOX_KINDS, type BoxKind, type Design, compute } from './model';
@@ -12,7 +12,9 @@ const label = (k: BoxKind): string => BOX_KINDS.find((b) => b.id === k)!.label;
 const f0 = (v: number): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(1));
 export const fmtHz = (m: CompareMetrics): string => (m.f3Hz === null ? 'below the plot' : m.hiHz === null ? `${f0(m.f3Hz)} Hz` : `${f0(m.f3Hz)} to ${f0(m.hiHz)} Hz`);
 
-export function ComparePanel(p: { design: Design; wallM?: number; onUse: (d: Design) => void }) {
+export function ComparePanel(props: { design: Design; wallM?: number; onUse: (d: Design) => void }) {
+  // several boxes are worked out on every change: they follow a dragged slider a step behind the plots (1.31)
+  const p = { ...props, design: useDeferredValue(props.design) };
   const [mode, setMode] = useState<CompareMode>('alignment');
   const [picked, setPicked] = useState<BoxKind[]>([]);
   const [hover, setHover] = useState<number | null>(null);

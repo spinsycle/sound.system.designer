@@ -30,7 +30,7 @@ describe('box losses and fill', () => {
   it('full fibre fill lowers a sealed box Qtc and the peak at fc', () => {
     const base = d15({ type: 'sealed', volumeL: 60 });
     const peak = (d: M.Design): number => Math.max(...M.compute(d).curves.responseDb);
-    expect(peak({ ...base, fillPct: 100 })).toBeLessThan(peak(base));
+    expect(peak({ ...base, fillPct: 100, fillOn: true })).toBeLessThan(peak(base));
   });
 });
 

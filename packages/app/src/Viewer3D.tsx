@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The 3D viewer with its controls: which view (the whole system or one cabinet), which walls to leave out, explode,
 // see-through and the drivers.
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { type BuildView, computeBuild, portGapWarnings } from './buildlist';
 import { type Wall, WALLS, clashWarnings, clearances, layout3d, views3d } from './layout3d';
 import { type Picked, Scene3D } from './Scene3D';
@@ -173,9 +173,11 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
 
 /** The viewer docked at the top of a design page's right column: it follows every change made on the page. Folds away. */
 export function ViewerDock({ project, focusBand, onChange }: { project: Project; focusBand?: number; onChange?: (p: Project) => void }) {
+  // the whole build and 3D layout are redone on every change: while a slider drags they catch up behind the plots instead of holding them (1.31)
+  const shown = useDeferredValue(project);
   return (
     <Section title="3D view" className="viewer-dock no-print">
-      <Viewer3D key={focusBand ?? -1} project={project} focusBand={focusBand} onChange={onChange} />
+      <Viewer3D key={focusBand ?? -1} project={shown} focusBand={focusBand} onChange={onChange} />
     </Section>
   );
 }

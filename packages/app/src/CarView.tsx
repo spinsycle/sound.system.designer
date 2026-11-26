@@ -6,7 +6,7 @@ import * as P from '@soundsystemdesigner/physics';
 import { useMemo, useState } from 'react';
 import { DriverPicker } from './drivers/DriverPicker';
 import { type DriverDb, emptyDb } from './drivers/library';
-import { Field } from './BoxDesigner';
+import { Field, FillControl } from './BoxDesigner';
 import { DoubleBaffleControls, LayoutControls, PortControls } from './LayoutControls';
 import { BRACES, BUILD_RANGES } from './build';
 import { computeBuild } from './buildlist';
@@ -221,6 +221,7 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
               <Field id="car-bp6-port" range={BP6_RANGES.rearPortDiameterCm} value={d.bp6.rearPortDiameterCm} onChange={(x) => setDesign({ bp6: { ...d.bp6, rearPortDiameterCm: x } })} />
             </>
           )}
+          <FillControl design={d} onChange={setDesign} idp="car-fill" />
           {(d.type === 'passive' || d.type === 'bandpass6' || d.type === 'bandpass8') && <Field id="car-ql" range={EXTRA_RANGES.qL} value={d.qL} onChange={(x) => setDesign({ qL: x })} />}
           {d.type === 'passive' &&
             (['sdpCm2', 'vapL', 'massG', 'xmaxMm'] as (keyof PassiveDesign)[]).map((k) => <Field key={k} id={`car-pr-${k}`} range={PR_RANGES[k]} value={d.pr[k]} onChange={(x) => setDesign({ pr: { ...d.pr, [k]: x } })} />)}

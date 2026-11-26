@@ -36,6 +36,17 @@ export function sealedFilled(fs: number, qts: number, vas: number, vb: number, f
   return { alpha: p.alpha, fc: p.fc, qtc: 1 / (1 / p.qtc + e.addedInvQ) };
 }
 
+/**
+ * Vented box with fill (1.31): the air looks larger by the same gain, so the same port tunes lower (Fb goes as 1 / sqrt(V)), and the
+ * fill's loss lowers QL: 1/QL' = 1/QL + loss. A lossless box (ql undefined) gets QL' = 1 / loss; no fill changes nothing.
+ * ponytail: the Cookbook gives fill numbers for the sealed box only; this carries its rule over, to check by ear and against Hornresp.
+ */
+export function ventedFilled(vb: number, fb: number, ql: number | undefined, fill: number): { vb: number; fb: number; ql: number | undefined } {
+  const e = fillEffect(fill);
+  if (e.addedInvQ === 0) return { vb, fb, ql };
+  return { vb: vb * e.volumeGain, fb: fb / Math.sqrt(e.volumeGain), ql: 1 / ((ql ? 1 / ql : 0) + e.addedInvQ) };
+}
+
 // ---------------------------------------------------------------- reference efficiency and output
 
 /** Reference efficiency eta0 (fraction): 9.64e-10 fs^3 Vas / Qes^3 with Vas in litres (Cookbook pp. 37, 75). */

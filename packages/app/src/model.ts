@@ -241,8 +241,10 @@ export interface Design {
   layout: DriverLayout;
   /** Box leakage Q of a ported, band-pass or passive-radiator box (Cookbook: design at 7). 0 is lossless, the plugin's model. */
   qL: number;
-  /** Fibre fill of a sealed box, percent of full fill (Small and Margolis, Cookbook p. 41). 0 is none. */
+  /** Poly (fibre) fill of a sealed or ported box, percent of full fill (Small and Margolis, Cookbook p. 41), used while `fillOn`. */
   fillPct: number;
+  /** Poly fill switched on (1.31): off keeps the percentage but fills nothing. */
+  fillOn: boolean;
   pr: PassiveDesign;
   tl: TlDesign;
   bp6: Bp6Design;
@@ -278,7 +280,7 @@ export type BoxField = 'volumeL' | 'tuneHz' | 'frontVolumeL' | 'portDiameterCm' 
 export type ExtraField = 'qL' | 'fillPct';
 export const EXTRA_RANGES: Record<ExtraField, Range> = {
   qL: { label: 'Box losses QL (0 = lossless)', unit: '', min: 0, max: 50, linear: true },
-  fillPct: { label: 'Fibre fill', unit: '%', min: 0, max: 100, linear: true },
+  fillPct: { label: 'Poly fill', unit: '%', min: 0, max: 100, linear: true },
 };
 export const PR_RANGES: Record<keyof PassiveDesign, Range> = {
   sdpCm2: { label: 'Radiator area (0 = same as driver)', unit: 'cm²', min: 0, max: 5000, linear: true },
@@ -356,6 +358,7 @@ export const DEFAULT_DESIGN: Design = {
   layout: DEFAULT_LAYOUT,
   qL: 7,
   fillPct: 0,
+  fillOn: false,
   pr: { sdpCm2: 0, vapL: 0, massG: 0, xmaxMm: 12 },
   tl: tlSettingsFor(P.ALL_DRIVER_CLASSES[3]!, 'taper', 'extended', 'acousta'),
   bp6: { rearTuneHz: 45, rearPortDiameterCm: 12, loHz: 40, hiHz: 80 },
@@ -436,6 +439,8 @@ export function sanitize(input: unknown): Design {
   for (const k of Object.keys(BOX_RANGES) as BoxField[]) out[k] = num(i[k], BOX_RANGES[k], d[k]);
   // a stored design with no box-loss field was made before 1.8.0 and stays lossless; a new design starts at the Cookbook's QL = 7
   for (const k of Object.keys(EXTRA_RANGES) as ExtraField[]) out[k] = num(i[k], EXTRA_RANGES[k], k === 'qL' && Object.keys(i).length > 0 && !('qL' in i) ? 0 : d[k]);
+  // a file from before 1.31 has no switch: its fill was on whenever it had some
+  out.fillOn = typeof i.fillOn === 'boolean' ? i.fillOn : out.fillPct > 0;
   const pr = obj(i.pr);
   out.pr = { ...d.pr };
   for (const k of Object.keys(PR_RANGES) as (keyof PassiveDesign)[]) out.pr[k] = num(pr[k], PR_RANGES[k], d.pr[k]);
@@ -656,12 +661,23 @@ function tlRaw(d: Design): (f: number) => Raw {
   return (f) => P.tlSystem(driver, geo, f);
 }
 
-/** Sealed box with fibre fill: the same response with the effective volume and the added loss of the Cookbook's fill rule. */
+/** The fill a design's response uses, 0 to 1 (1.31): only while switched on, and only sealed and ported boxes model it. */
+export const fillOf = (d: Design): number => (d.fillOn && (d.type === 'sealed' || d.type === 'ported') ? d.fillPct / 100 : 0);
+
+/** A ported box as its filled air behaves (1.31): bigger, the same port tuned lower, more loss. Unchanged with no fill. */
+function ventedAsFilled(d: Design): Design {
+  const fill = fillOf(d);
+  if (fill === 0) return d;
+  const v = P.ventedFilled(d.volumeL, d.tuneHz, d.qL > 0 ? d.qL : undefined, fill);
+  return { ...d, volumeL: v.vb, tuneHz: v.fb, qL: v.ql ?? 0 };
+}
+
+/** Sealed box with poly fill: the same response with the effective volume and the added loss of the Cookbook's fill rule. */
 function sealedFilledRaw(d: Design): (f: number) => Raw {
   const driver = driverOf(d);
   const r = P.deriveDriver(driver);
   const vb = Math.max(d.volumeL, 0.01) / 1000;
-  const fill = d.fillPct / 100;
+  const fill = fillOf(d);
   const s = P.sealedFilled(driver.fs, r.qts, driver.vasM3, vb, fill);
   const vEff = vb * P.fillEffect(fill).volumeGain;
   return (f) => {
@@ -792,7 +808,8 @@ function directRaw(d: Design): (f: number) => Raw {
   if (d.type === 'bandpass6') return bandpass6Raw(d);
   if (d.type === 'passive') return passiveRaw(d);
   if (d.type === 'tline' || d.type === 'tqwt') return tlRaw(d);
-  if (d.type === 'sealed' && d.fillPct > 0) return sealedFilledRaw(d);
+  if (d.type === 'sealed' && fillOf(d) > 0) return sealedFilledRaw(d);
+  if (d.type === 'ported') d = ventedAsFilled(d);
   const box: P.BoxParams = { driver: driverOf(d), type: d.type === 'horn' ? 'sealed' : (d.type as P.BoxType), volumeL: d.volumeL, tuneHz: d.tuneHz, frontVolumeL: d.frontVolumeL, hornThroatCm2: 600, hornMouthCm2: 4000, hornLengthM: 1, ...(d.qL > 0 ? { qL: d.qL } : {}) };
   return (f) => ({ g: P.boxResponse(box, f), x: P.boxDisplacement(box, f), z: P.boxImpedance(box, f) });
 }
@@ -947,6 +964,7 @@ export function compute(input: Design, wallM = DEFAULT_WALL_M, portPowerW = inpu
   const notes: string[] = [];
   const markers: Computed['markers'] = [];
   const overlays: Computed['overlays'] = {};
+  if (d.fillOn && d.fillPct > 0 && fillOf(d) === 0 && d.type !== 'horn') notes.push('Poly fill is modelled in sealed and ported boxes only: this box is simulated without it.');
   const vb = d.volumeL / 1000;
   let curves: Record<keyof Point, number[]>;
   let horn: HornView | null = null;
@@ -1043,12 +1061,14 @@ export function compute(input: Design, wallM = DEFAULT_WALL_M, portPowerW = inpu
     const raw = directRaw(d);
     curves = curvesOf(freqs.map((f) => toPoint(raw, d, f)));
     if (d.type === 'sealed') {
-      const s = P.sealedParams(driver.fs, derived.qts, driver.vasM3, vb);
+      const s = P.sealedFilled(driver.fs, derived.qts, driver.vasM3, vb, fillOf(d));
       readouts.push({ label: 'Box resonance fc', value: `${fmt(s.fc)} Hz` }, { label: 'Qtc', value: s.qtc.toFixed(3) }, { label: 'F3', value: `${fmt(P.sealedF3(s.fc, s.qtc))} Hz` });
       markers.push({ f: s.fc, label: 'fc' });
     } else if (d.type === 'ported') {
-      const f3 = P.ventedF3(driver.fs, derived.qts, driver.vasM3 / vb, d.tuneHz, d.qL > 0 ? d.qL : undefined);
+      const vf = P.ventedFilled(vb, d.tuneHz, d.qL > 0 ? d.qL : undefined, fillOf(d));
+      const f3 = P.ventedF3(driver.fs, derived.qts, driver.vasM3 / vf.vb, vf.fb, vf.ql);
       readouts.push({ label: 'F3', value: f3 > 0 ? `${fmt(f3)} Hz` : 'none below 4 Fs' });
+      if (fillOf(d) > 0) readouts.push({ label: 'Tuning with the fill', value: `${fmt(vf.fb)} Hz (QL ${vf.ql!.toFixed(1)})` });
       port(d.volumeL);
       const ps = portSpeedOf(d, portPowerW)!;
       extras.push({ label: `Port air speed at ${fmt(portPowerW)} W`, value: `${fmt(ps.speedMs)} m/s${ps.limited ? ' (cone held at Xmax)' : ''}` });
@@ -1153,7 +1173,7 @@ export function compute(input: Design, wallM = DEFAULT_WALL_M, portPowerW = inpu
     extras.push({ label: 'Reference efficiency', value: `${fmt(eta0 * 100, 2)} % (about ${fmt(P.referenceSpl(eta0))} dB at 1 W, 1 m)` });
     const f3 = f3Of(freqs, curves.responseDb);
     if (f3 > 0 && d.type !== 'passive') {
-      const kp = d.type === 'sealed' ? P.closedKp(P.sealedParams(driver.fs, derived.qts, driver.vasM3, vb).qtc) : P.VENTED_KP;
+      const kp = d.type === 'sealed' ? P.closedKp(P.sealedFilled(driver.fs, derived.qts, driver.vasM3, vb, fillOf(d)).qtc) : P.VENTED_KP;
       const par = P.maxAcousticPower(f3, P.displacementVolume(driver), kp);
       const per = P.electricalPowerFor(par, eta0);
       extras.push({ label: 'Displacement-limited output (Par)', value: `${fmt(par, 2)} W acoustic, ${fmt(P.powerSpl(par))} dB at 1 m` }, { label: 'Input that reaches it (Per)', value: `${fmt(per, 0)} W against ${fmt(driver.pe, 0)} W rated` });

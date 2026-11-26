@@ -2313,6 +2313,19 @@ const mutations = [
   [bl, "return Math.min((back * w.slantO) / w.hO,", "return Math.min(back,"],
   [bl, "delta > 1e-12 ? ((y - t) * w.slantO) / delta : Infinity);", "Infinity);"],
   [bl, "const bevel = slopeDeg !== undefined && !x.vertical ?", "const bevel = false ?"],
+  // 1.31: poly fill switch, ported fill, readouts with the fill
+  [src('alignments.ts'), "return { vb: vb * e.volumeGain, fb: fb / Math.sqrt(e.volumeGain),", "return { vb: vb * e.volumeGain, fb,"],
+  [src('alignments.ts'), "fb: fb / Math.sqrt(e.volumeGain), ql: 1 / ((ql ? 1 / ql : 0) + e.addedInvQ) };", "fb: fb / Math.sqrt(e.volumeGain), ql };"],
+  [src('alignments.ts'), "return { vb: vb * e.volumeGain,", "return { vb,"],
+  [src('alignments.ts'), "if (e.addedInvQ === 0) return { vb, fb, ql };", "if (e.addedInvQ === 0) return { vb, fb, ql: 7 };"],
+  [app('model.ts'), "export const fillOf = (d: Design): number => (d.fillOn &&", "export const fillOf = (d: Design): number => (true &&"],
+  [app('model.ts'), "(d.type === 'sealed' || d.type === 'ported') ? d.fillPct / 100 : 0);", "(d.type === 'sealed' || d.type === 'ported' || d.type === 'passive') ? d.fillPct / 100 : 0);"],
+  [app('model.ts'), "out.fillOn = typeof i.fillOn === 'boolean' ? i.fillOn : out.fillPct > 0;", "out.fillOn = typeof i.fillOn === 'boolean' ? i.fillOn : false;"],
+  [app('model.ts'), "if (d.type === 'ported') d = ventedAsFilled(d);", "if (false) d = ventedAsFilled(d);"],
+  [app('model.ts'), "const s = P.sealedFilled(driver.fs, derived.qts, driver.vasM3, vb, fillOf(d));", "const s = P.sealedFilled(driver.fs, derived.qts, driver.vasM3, vb, 0);"],
+  [app('model.ts'), "const f3 = P.ventedF3(driver.fs, derived.qts, driver.vasM3 / vf.vb, vf.fb, vf.ql);", "const f3 = P.ventedF3(driver.fs, derived.qts, driver.vasM3 / vb, d.tuneHz, vf.ql);"],
+  [app('model.ts'), "if (fillOf(d) > 0) readouts.push({ label: 'Tuning with the fill'", "if (false) readouts.push({ label: 'Tuning with the fill'"],
+  [app('model.ts'), "if (d.fillOn && d.fillPct > 0 && fillOf(d) === 0 && d.type !== 'horn') notes.push(", "if (false) notes.push("],
 ];
 
 // `check` is the gate without the production build, which no mutation here can affect
