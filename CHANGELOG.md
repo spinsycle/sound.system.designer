@@ -2,6 +2,13 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.35.0 (2026-11-26)
+
+- **Library of saved designs** (header button): keep a PA box (the band's box and cabinet build), a home speaker, a car sub, a PA system (bands, boxes, amps, crossover points) or a crossover on its own and use it again in any project. Search, filter by kind, rename, notes, delete (asks first), save one as a file, export and import the whole library. Kept on this computer, shared by every project.
+- **A save/load bar on every design page:** save the design shown, load a saved one of that kind, open a saved file. The System page also puts a saved PA box into any band and applies a saved crossover (the ways must match the bands). Every load can be undone.
+- Using a saved design copies it in: later changes in the library do not touch projects that used it.
+- Files: `.ssd-box.json`, `.ssd-speaker.json`, `.ssd-car.json`, `.ssd-system.json`, `.ssd-xo.json`, and `.ssd-library.json` for a whole library; read back through the same sanitiser as project files. Project file unchanged (version 5).
+
 ## 1.22.0 (2026-11-25)
 
 - **The Brief learns everything since 1.4**, every new setting optional (a brief that does not ask is answered as before): port shape (round, rectangular, slot along a wall) and air-speed sizing, box losses, fibre fill, driver layout (columns, magnet out, push-pull, firing down), passive-radiator area, compliance and mass, transmission line and TQWT kind, stuffing and length, horn folds (legs, depth, style), build options (bracing, trapezoid or tower shape and taper, double baffle) per PA band, per speaker and for a car box, and the crossover alignment and order. The prompts say which words mean which setting.
