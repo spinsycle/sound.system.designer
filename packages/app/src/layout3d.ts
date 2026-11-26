@@ -85,8 +85,18 @@ export interface Driver3 {
   mount?: Mount;
 }
 
+/** A front port's place, so the 3D view can pick and move it: which port, its offset now (m, x right, y down the baffle), the one way a slot along a wall may slide, and whether the baffle is flat and upright (a drag maps straight onto it). */
+export interface PortRef {
+  k: number;
+  dx: number;
+  dy: number;
+  slide?: 'x' | 'y';
+  drag: boolean;
+}
+
 export interface Tube3 {
   band: number;
+  port?: PortRef;
   /** Front end of the tube (at the baffle), radius and length back into the box. */
   center: [number, number, number];
   radius: number;
@@ -125,6 +135,19 @@ const mountOf3 = (h: HolePos): Pick<Driver3, 'mount'> => (h.mount ? { mount: h.m
 /** A cabinet's outer-baffle holes on a plate, u and v from the plate's centre (or, `fromCorner`, from its bottom left corner). */
 const outerHoles3 = (c: Cabinet, wO: number, hO: number, fromCorner = false): Hole3[] =>
   outerHoles(c).map((h) => ({ u: fromCorner ? h.cx : h.cx - wO / 2, v: fromCorner ? hO - h.cy : hO / 2 - h.cy, radius: h.diameterM / 2, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.wM!, h: h.hM! } : {}) }));
+
+/** The PortRef of front port j of a cabinet: its offset as it lands (after being held inside the baffle), not as typed. */
+function portRef(c: Cabinet, pt: { onWall?: boolean; vertical?: boolean }, j: number, drag: boolean): PortRef {
+  const at = holePositions(c).filter((h) => h.kind === 'port')[j];
+  const auto = c.portShift ? holePositions({ ...c, portShift: undefined }).filter((h) => h.kind === 'port')[j] : at;
+  return {
+    k: j,
+    dx: at && auto ? at.cx - auto.cx : 0,
+    dy: at && auto ? at.cy - auto.cy : 0,
+    ...(pt.onWall ? { slide: pt.vertical ? ('y' as const) : ('x' as const) } : {}),
+    drag,
+  };
+}
 
 const holeOf = (h: ReturnType<typeof holePositions>[number], u: number, v: number): Hole3 => ({ u, v, radius: h.r, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.w, h: h.h } : {}) });
 
@@ -528,7 +551,7 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
             const port = holes[j];
             if (!port) return;
             const rect = pt.shape === 'rect' ? { rect: { w: port.w, h: port.h } } : {};
-            out.tubes.push({ band, center: [cx + port.cx - c.taper!.wideO / 2, c.taper!.hO - port.cy, 0], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, c.taper!.dI), ...rect });
+            out.tubes.push({ band, port: portRef(c, pt, j, true), center: [cx + port.cx - c.taper!.wideO / 2, c.taper!.hO - port.cy, 0], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, c.taper!.dI), ...rect });
           });
         }
         x += c.taper.wideO;
@@ -546,7 +569,7 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
             const port = slope[j];
             if (!port) return;
             const delta = c.wedge!.dBottomI - c.wedge!.dTopI;
-            out.tubes.push({ band, center: [cx + port.cx - g.wO / 2, c.wedge!.hO - (port.cy * c.wedge!.hO) / len, -delta + (port.cy * delta) / len], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, c.wedge!.dTopI) });
+            out.tubes.push({ band, port: portRef(c, pt, j, false), center: [cx + port.cx - g.wO / 2, c.wedge!.hO - (port.cy * c.wedge!.hO) / len, -delta + (port.cy * delta) / len], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, c.wedge!.dTopI) });
           });
         }
         x += g.wO;
@@ -572,8 +595,8 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
           if (!port) return;
           const rect = pt.shape === 'rect' ? { rect: { w: port.w, h: port.h } } : {};
           const length = Math.min(pt.lengthM, down ? g.hI : g.dI);
-          if (down) out.tubes.push({ band, center: [cx + port.cx - g.wO / 2, lift, -port.cy], radius: pt.diameterM / 2, length, axis: 'y', ...rect });
-          else out.tubes.push({ band, center: [cx + port.cx - g.wO / 2, g.hO - port.cy, 0], radius: pt.diameterM / 2, length, ...rect });
+          if (down) out.tubes.push({ band, port: portRef(c, pt, j, false), center: [cx + port.cx - g.wO / 2, lift, -port.cy], radius: pt.diameterM / 2, length, axis: 'y', ...rect });
+          else out.tubes.push({ band, port: portRef(c, pt, j, true), center: [cx + port.cx - g.wO / 2, g.hO - port.cy, 0], radius: pt.diameterM / 2, length, ...rect });
         });
       }
       x += g.wO;

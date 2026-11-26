@@ -100,6 +100,8 @@ export interface Cabinet {
   liningM2: number;
   /** A double baffle's outer layer in front of this cabinet's baffle, m thick (1.20). */
   outerM?: number;
+  /** Front ports moved by hand (1.26): each one's offset from its automatic place, m (x right, y down the baffle). holePositions applies it. */
+  portShift?: { dx: number; dy: number }[];
   /**
    * A straight horn inside its box (1.20): the flare runs back from the mouth in the front baffle, a gap (the throat chamber), the
    * driver board with the driver facing forward into the throat, and the sealed rear chamber behind it, m.
@@ -284,17 +286,83 @@ const holePos = (h: Cutout, cx: number, cy: number): HolePos => ({ kind: h.kind,
 
 export function holePositions(c: Cabinet, rear = false): HolePos[] {
   if (rear) return (c.rearHoles ?? []).map((h) => holePos(h, h.cx, h.cy));
-  if (c.holes) return c.holes.map((h) => holePos(h, h.cx, h.cy));
-  // the centred stack: only round holes reach it (a rectangular or slot port makes a band lay its holes out with gridHoles)
-  const gap = 0.02;
-  const room = (h: Cutout): number => h.diameterM + 2 * frameRing(h);
-  const total = c.cutouts.reduce((a, h) => a + room(h), 0) + gap * Math.max(c.cutouts.length - 1, 0);
-  let y = (c.geometry.hO - total) / 2;
-  return c.cutouts.map((h) => {
-    const cy = y + room(h) / 2;
-    y += room(h) + gap;
-    return holePos(h, c.geometry.wO / 2, cy);
+  const src: readonly Cutout[] = c.holes ?? c.cutouts;
+  let base: HolePos[];
+  if (c.holes) base = c.holes.map((h) => holePos(h, h.cx, h.cy));
+  else {
+    // the centred stack: only round holes reach it (a rectangular or slot port makes a band lay its holes out with gridHoles)
+    const gap = 0.02;
+    const room = (h: Cutout): number => h.diameterM + 2 * frameRing(h);
+    const total = c.cutouts.reduce((a, h) => a + room(h), 0) + gap * Math.max(c.cutouts.length - 1, 0);
+    let y = (c.geometry.hO - total) / 2;
+    base = c.cutouts.map((h) => {
+      const cy = y + room(h) / 2;
+      y += room(h) + gap;
+      return holePos(h, c.geometry.wO / 2, cy);
+    });
+  }
+  return c.portShift ? shiftPorts(c, src, base) : base;
+}
+
+/** The baffle's width and height (the slope of a wedge, the depth of a baffle facing down), and the wall thickness, m. */
+export function baffleSize(c: Cabinet): { w: number; h: number; t: number } {
+  const g = c.geometry;
+  return { w: c.taper ? c.taper.wideO : g.wO, h: c.wedge ? c.wedge.slantO : c.facing === 'down' ? g.dO : g.hO, t: (g.wO - g.wI) / 2 };
+}
+
+/** Which way a slot along a wall may slide: along the bottom (x) when it lies flat, up a side (y) when it stands; absent: any way. */
+export const slotSlide = (h: Cutout): 'x' | 'y' | undefined => (h.onWall ? ((h.hM ?? 0) > (h.wM ?? 0) ? 'y' : 'x') : undefined);
+
+/**
+ * Front ports moved by hand (1.26): the k-th port moves by the k-th offset, then is held inside the baffle with its whole opening in front
+ * of the air (a wall thickness in from each edge). A slot along a wall only slides along it, so the wall stays one of its sides.
+ */
+function shiftPorts(c: Cabinet, src: readonly Cutout[], base: HolePos[]): HolePos[] {
+  const { w: W, h: H, t } = baffleSize(c);
+  let k = 0;
+  return base.map((p, i) => {
+    if (p.kind !== 'port') return p;
+    const s = c.portShift![k++];
+    if (!s) return p;
+    const slide = slotSlide(src[i]!);
+    const dx = slide === 'y' ? 0 : s.dx;
+    const dy = slide === 'x' ? 0 : s.dy;
+    const clamp = (v: number, half: number, size: number): number => Math.min(Math.max(v, t + half), size - t - half);
+    return { ...p, cx: clamp(p.cx + dx, p.w / 2, W), cy: clamp(p.cy + dy, p.h / 2, H) };
   });
+}
+
+/**
+ * Ports moved by hand too close to a wall or a driver (1.26): air that has to turn hard into a port's mouth restricts it, so each port
+ * keeps a gap at least its own size (diameter, or a slot's height) to the inside of every wall and to every driver's hole. The wall a slot
+ * lies along does not count. Callers check only cabinets with moved ports (`portShift`): the app's own placement is checked where it is made.
+ */
+export function portGapWarnings(name: string, c: Cabinet, u: Units): string[] {
+  const { w: W, h: H, t } = baffleSize(c);
+  const src = c.holes ?? c.cutouts;
+  const all = holePositions(c);
+  const out: string[] = [];
+  let k = 0;
+  all.forEach((p, i) => {
+    if (p.kind !== 'port') return;
+    k++;
+    const size = Math.min(p.w, p.h);
+    const slide = slotSlide(src[i]!);
+    const walls: [string, number][] = [
+      ['left', p.cx - p.w / 2 - t],
+      ['right', W - t - p.cx - p.w / 2],
+      ['top', p.cy - p.h / 2 - t],
+      ['bottom', H - t - p.cy - p.h / 2],
+    ];
+    const near = walls.filter(([wall, gap]) => gap < size - 1e-9 && !(slide === 'x' && wall === 'bottom') && !(slide === 'y' && (wall === 'left' || wall === 'right')));
+    for (const [wall, gap] of near) out.push(`${name}: port ${k} is ${fl(Math.max(gap, 0), u)} from the ${wall} wall; keep at least ${fl(size, u)} (its own size) or the air turning into it restricts the flow.`);
+    for (const d of all.filter((x) => x.kind === 'driver')) {
+      const gap = Math.hypot(p.cx - d.cx, p.cy - d.cy) - d.r - p.r;
+      if (gap < 0) out.push(`${name}: port ${k} overlaps a driver hole; move it clear.`);
+      else if (gap < size - 1e-9) out.push(`${name}: port ${k} is ${fl(gap, u)} from a driver hole; keep at least ${fl(size, u)} or the air turning into it restricts the flow.`);
+    }
+  });
+  return out;
 }
 
 /** Width of a tapered box's baffle at a distance below its top edge, m: the whole front for a trapezoid, narrowing towards the top of a tower. */
@@ -1376,6 +1444,16 @@ export function computeBuild(p: Project): BuildView {
   const wallM = p.shop.thicknessMm / 1000;
   const bands0 = p.kind === 'speaker' ? [fitSpeaker(p)] : p.kind === 'car' ? [fitCar(p)] : p.bands.slice(0, p.nBands).map((b, k) => fitBand(b, bandName(p.nBands, k), p.shop, p.units));
   const bands = bands0;
+  // ports moved by hand (1.26): every cabinet of the band, before anything reads the holes
+  const portAt = p.kind === 'speaker' ? [p.speaker.portAt] : p.kind === 'car' ? [p.car.build.portAt] : p.bands.slice(0, p.nBands).map((b) => b.build.portAt);
+  bands.forEach((bb, k) => {
+    const at = portAt[k];
+    if (!at?.length) return;
+    for (const c of bb.cabinets) {
+      c.portShift = at.map((s) => ({ dx: s.dxCm / 100, dy: s.dyCm / 100 }));
+      bb.warnings.push(...portGapWarnings(bb.name, c, p.units));
+    }
+  });
   if (p.kind === 'speaker') applyDoubleBaffle(bands[0]!, outerOf(p.speaker, p.shop.thicknessMm), wallM, p.units);
   else if (p.kind === 'car') applyDoubleBaffle(bands[0]!, outerOf(p.car.build, p.shop.thicknessMm), wallM, p.units);
   else bands.forEach((bb, k) => applyDoubleBaffle(bb, outerOf(p.bands[k]!.build, p.shop.thicknessMm), wallM, p.units));

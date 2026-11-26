@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import type { BraceRef, Clash, Hole3, Layout3, Wall } from './layout3d';
+import type { BraceRef, Clash, Hole3, Layout3, PortRef, Wall } from './layout3d';
 import { bodyRadius } from './layout3d';
 
 const BAND_COLOURS = [0x6fb6c9, 0x9ccf7a, 0xd9a6e0, 0xf08a6c];
@@ -21,15 +21,18 @@ interface Rig {
   group: THREE.Group;
   /** The view the camera was last framed for; a new view frames again. */
   framed: string | null;
-  /** The handle that drags the picked brace along the depth. */
+  /** The handle that drags the picked brace along the depth, or the picked port across its baffle. */
   tc: TransformControls;
 }
 
-/** A brace picked in the 3D view: its band and which brace from the front. */
-export interface PickedBrace {
+/** A brace or a front port picked in the 3D view: its band, which one (from the front, or in the baffle's order) and which kind. */
+export interface Picked {
   band: number;
   k: number;
+  what: 'brace' | 'port';
 }
+/** What a pickable mesh carries. */
+type PickTag = { band: number } & ({ what: 'brace'; ref: BraceRef } | { what: 'port'; ref: PortRef });
 /** Picked: drawn in this. */
 const PICKED = 0xffb040;
 
@@ -81,24 +84,29 @@ interface Look {
   hidden: ReadonlySet<Wall>;
   /** Frames the camera again when it changes (the view picked). */
   frameKey: string;
-  picked: PickedBrace | null;
+  picked: Picked | null;
 }
 
 function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clashes, hidden, frameKey, picked }: Look): void {
   rig.tc.detach();
   disposeGroup(rig.group);
   let pickedMesh: THREE.Mesh | null = null;
-  const isPicked = (band: number, b?: BraceRef): boolean => !!b && !!picked && picked.band === band && picked.k === b.k;
+  let pickedTag: PickTag | null = null;
+  const isPicked = (band: number, what: Picked['what'], r?: { k: number }): boolean => !!r && !!picked && picked.what === what && picked.band === band && picked.k === r.k;
+  const braceTag = (band: number, ref?: BraceRef): PickTag | undefined => (ref ? { band, what: 'brace', ref } : undefined);
   const hit = (list: Clash['target']['list'], i: number): boolean => clashes.some((c) => (c.target.list === list && c.target.i === i) || (list === 'drivers' && c.driver === i));
   const [w, h, d] = layout.extent;
   const centre = new THREE.Vector3(w / 2, h / 2, -d / 2);
   const edge = new THREE.LineBasicMaterial({ color: 0x1a1a19 });
-  const addMesh = (geo: THREE.BufferGeometry, col: number, opacity: number, at: THREE.Vector3, tilt = 0, part?: Wall, brace?: { band: number } & BraceRef): void => {
+  const addMesh = (geo: THREE.BufferGeometry, col: number, opacity: number, at: THREE.Vector3, tilt = 0, part?: Wall, tag?: PickTag): void => {
     const mat = new THREE.MeshStandardMaterial({ color: col, transparent: opacity < 1, opacity, roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geo, mat);
     if (part) mesh.userData.part = part;
-    if (brace) mesh.userData.brace = brace;
-    if (brace && isPicked(brace.band, brace)) pickedMesh = mesh;
+    if (tag) mesh.userData.pick = tag;
+    if (tag && isPicked(tag.band, tag.what, tag.ref)) {
+      pickedMesh = mesh;
+      pickedTag = tag;
+    }
     mesh.position.copy(at);
     mesh.rotation.x = tilt;
     rig.group.add(mesh);
@@ -122,13 +130,13 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
       geo.rotateX(-Math.PI / 2);
     } else if (b.holes?.length) geo = plate(b.size[0], b.size[1], b.size[2], b.holes);
     else geo = new THREE.BoxGeometry(...b.size);
-    addMesh(geo, hit('boxes', bi) ? CLASH : isPicked(b.band, b.brace) ? PICKED : b.kind === 'brace' ? 0xc9a36b : colour(b.band), b.kind === 'panel' ? opacity : 0.9, c, b.tilt ?? 0, b.part, b.brace && { band: b.band, ...b.brace });
+    addMesh(geo, hit('boxes', bi) ? CLASH : isPicked(b.band, 'brace', b.brace) ? PICKED : b.kind === 'brace' ? 0xc9a36b : colour(b.band), b.kind === 'panel' ? opacity : 0.9, c, b.tilt ?? 0, b.part, braceTag(b.band, b.brace));
   });
   for (const [qi, q] of layout.prisms.entries()) {
     if (q.part && hidden.has(q.part)) continue;
     // a horn's flare is inside a solid box: nothing to see until it is see-through, exploded or opened
     if (q.kind === 'horn' && !transparent && explode === 0 && hidden.size === 0) continue;
-    const colourOf = hit('prisms', qi) ? CLASH : isPicked(q.band, q.brace) ? PICKED : q.kind === 'brace' ? 0xc9a36b : q.kind === 'horn' ? 0xe8e4da : colour(q.band);
+    const colourOf = hit('prisms', qi) ? CLASH : isPicked(q.band, 'brace', q.brace) ? PICKED : q.kind === 'brace' ? 0xc9a36b : q.kind === 'horn' ? 0xe8e4da : colour(q.band);
     const opacityOf = q.kind === 'brace' ? 0.9 : q.kind === 'horn' ? 0.55 : opacity;
     // eight corners: the throat quad then the mouth quad, each in order bottom-left, bottom-right, top-right, top-left
     const p = q.points.flat();
@@ -159,10 +167,10 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
       const pg = outlinePlate(corner.map(([x, y]) => [x - bw / 2, y - bh / 2] as [number, number]), thick, q.holes.map((o) => ({ ...o, u: o.u - bw / 2, v: o.v - bh / 2 })));
       const mid = a0.clone().addScaledVector(exn, bw / 2).addScaledVector(eyn, bh / 2).addScaledVector(ezn, -thick / 2);
       pg.applyMatrix4(new THREE.Matrix4().makeBasis(exn, eyn, ezn).setPosition(mid));
-      addMesh(pg, colourOf, opacityOf, off.clone(), 0, q.part, q.brace && { band: q.band, ...q.brace });
+      addMesh(pg, colourOf, opacityOf, off.clone(), 0, q.part, braceTag(q.band, q.brace));
       continue;
     }
-    addMesh(geo, colourOf, opacityOf, off.clone(), 0, q.part, q.brace && { band: q.band, ...q.brace });
+    addMesh(geo, colourOf, opacityOf, off.clone(), 0, q.part, braceTag(q.band, q.brace));
   }
   for (const [ti, t] of layout.tubes.entries()) {
     const up = t.axis === 'y';
@@ -175,7 +183,7 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
       if (!up) geo.rotateX(Math.PI / 2); // along z
     }
     const at = up ? new THREE.Vector3(t.center[0], t.center[1] + t.length / 2, t.center[2]) : new THREE.Vector3(t.center[0], t.center[1], t.center[2] - t.length / 2);
-    addMesh(geo, hit('tubes', ti) ? CLASH : 0xd8d6d0, 0.9, at);
+    addMesh(geo, hit('tubes', ti) ? CLASH : isPicked(t.band, 'port', t.port) ? PICKED : 0xd8d6d0, 0.9, at, 0, undefined, t.port ? { band: t.band, what: 'port', ref: t.port } : undefined);
   }
   if (speakers) {
     // each driver: a flange ring, a cone dish narrowing away from the flange and a motor behind it, along the driver's direction
@@ -253,7 +261,14 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
     rig.group.add(mesh);
   }
   edge.dispose();
-  if (pickedMesh) rig.tc.attach(pickedMesh);
+  // the handle: a brace along the depth; a port across its baffle (one way for a slot along a wall), only where the baffle is flat and upright
+  const tag = pickedTag as PickTag | null;
+  if (pickedMesh && tag && (tag.what === 'brace' || tag.ref.drag)) {
+    rig.tc.showZ = tag.what === 'brace';
+    rig.tc.showX = tag.what === 'port' && tag.ref.slide !== 'y';
+    rig.tc.showY = tag.what === 'port' && tag.ref.slide !== 'x';
+    rig.tc.attach(pickedMesh);
+  }
   if (rig.framed !== frameKey) {
     const r = Math.max(w, h, d, 0.3);
     rig.camera.position.set(centre.x + r * 1.3, centre.y + r * 0.9, r * 1.9 + 0.2);
@@ -275,8 +290,8 @@ export function Scene3D({
   frameKey = '',
   onPickWall,
   picked = null,
-  onPickBrace,
-  onMoveBrace,
+  onPick,
+  onMove,
 }: {
   layout: Layout3;
   explode: number;
@@ -287,21 +302,21 @@ export function Scene3D({
   frameKey?: string;
   /** A click (not a drag) on a wall. */
   onPickWall?: (w: Wall) => void;
-  /** The brace drawn picked, with the drag handle on it. */
-  picked?: PickedBrace | null;
-  /** A click on a brace (when braces can be moved), or on nothing (null). */
-  onPickBrace?: (b: PickedBrace | null) => void;
-  /** The picked brace dragged: how far it moved towards the front, m (negative: towards the back). */
-  onMoveBrace?: (b: PickedBrace, forwardM: number) => void;
+  /** The brace or port drawn picked, with the drag handle on it. */
+  picked?: Picked | null;
+  /** A click on a brace or a front port (when they can be moved), or on nothing (null). */
+  onPick?: (p: Picked | null) => void;
+  /** The picked one dragged: how far it moved, m, in the scene's axes (x right, y up, z towards the front). */
+  onMove?: (p: Picked, d: { x: number; y: number; z: number }) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const rig = useRef<Rig | null>(null);
   const pick = useRef(onPickWall);
   pick.current = onPickWall;
-  const pickBrace = useRef(onPickBrace);
-  pickBrace.current = onPickBrace;
-  const moveBrace = useRef(onMoveBrace);
-  moveBrace.current = onMoveBrace;
+  const pickOne = useRef(onPick);
+  pickOne.current = onPick;
+  const moveOne = useRef(onMove);
+  moveOne.current = onMove;
   const seeThrough = useRef(transparent);
   seeThrough.current = transparent;
 
@@ -336,16 +351,16 @@ export function Scene3D({
     tc.setTranslationSnap(0.005);
     tc.setSize(1.2);
     scene.add(tc.getHelper());
-    let startZ = 0;
+    const start = new THREE.Vector3();
     tc.addEventListener('dragging-changed', (e) => {
       controls.enabled = !e.value;
       const obj = tc.object;
       if (!obj) return;
-      if (e.value) startZ = obj.position.z;
+      if (e.value) start.copy(obj.position);
       else {
-        const b = obj.userData.brace as ({ band: number } & BraceRef) | undefined;
-        const dz = obj.position.z - startZ;
-        if (b && Math.abs(dz) > 1e-6) moveBrace.current?.({ band: b.band, k: b.k }, dz);
+        const tag = obj.userData.pick as PickTag | undefined;
+        const d = obj.position.clone().sub(start);
+        if (tag && d.length() > 1e-6) moveOne.current?.({ band: tag.band, k: tag.ref.k, what: tag.what }, { x: d.x, y: d.y, z: d.z });
       }
     });
     const r: Rig = { renderer, scene, camera, controls, group, framed: null, tc };
@@ -361,14 +376,14 @@ export function Scene3D({
       const box = renderer.domElement.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - box.left) / box.width) * 2 - 1, -((e.clientY - box.top) / box.height) * 2 + 1), camera);
       const hits = ray.intersectObjects(group.children, false).filter((h) => h.object instanceof THREE.Mesh);
-      // see-through walls let a brace behind them be picked
-      const brace = pickBrace.current ? hits.find((h) => h.object.userData.brace) : undefined;
-      const hit = brace && (seeThrough.current || brace === hits[0]) ? brace : hits[0];
-      const b = hit?.object.userData.brace as ({ band: number } & BraceRef) | undefined;
-      if (b && pickBrace.current) return pickBrace.current({ band: b.band, k: b.k });
+      // see-through walls let a brace or port behind them be picked
+      const one = pickOne.current ? hits.find((h) => h.object.userData.pick) : undefined;
+      const hit = one && (seeThrough.current || one === hits[0]) ? one : hits[0];
+      const tag = hit?.object.userData.pick as PickTag | undefined;
+      if (tag && pickOne.current) return pickOne.current({ band: tag.band, k: tag.ref.k, what: tag.what });
       const part = hit?.object.userData.part as Wall | undefined;
       if (part && pick.current) return pick.current(part);
-      if (!hit) pickBrace.current?.(null);
+      if (!hit) pickOne.current?.(null);
     };
     renderer.domElement.addEventListener('pointerdown', onDown);
     renderer.domElement.addEventListener('pointerup', onUp);

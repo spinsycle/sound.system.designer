@@ -33,6 +33,14 @@ export interface BuildOpts {
   outerMm?: number;
   /** Braces placed by hand (1.25): each one's share of the interior depth behind the front. Absent, or not one per brace: placed automatically. */
   braceAt?: number[];
+  /** Ports moved by hand (1.26): each front port's offset from where the app puts it, cm (across to the right, down the baffle). */
+  portAt?: PortOffset[];
+}
+
+/** A port moved by hand: cm across (right) and down the baffle from its automatic place. */
+export interface PortOffset {
+  dxCm: number;
+  dyCm: number;
 }
 
 /** Thickness of the outer baffle when it is not the wall's own. */
@@ -42,6 +50,14 @@ export const outerOf = (o: { doubleBaffle?: boolean; outerMm?: number }, wallMm:
 /** Stored brace places: one to twenty shares of the depth strictly between 0 and 1, else none (placed automatically). */
 export const sanitizeBraceAt = (v: unknown): { braceAt?: number[] } =>
   Array.isArray(v) && v.length >= 1 && v.length <= 20 && v.every((x) => typeof x === 'number' && x > 0 && x < 1) ? { braceAt: [...(v as number[])] } : {};
+
+/** Stored port offsets: one to twenty, each two numbers within 5 m, else none (every port where the app puts it). */
+export const sanitizePortAt = (v: unknown): { portAt?: PortOffset[] } => {
+  const ok = (x: unknown): x is number => typeof x === 'number' && Math.abs(x) <= 500;
+  if (!Array.isArray(v) || v.length < 1 || v.length > 20) return {};
+  const out = v.map((o) => (o && typeof o === 'object' && ok((o as PortOffset).dxCm) && ok((o as PortOffset).dyCm) ? { dxCm: (o as PortOffset).dxCm, dyCm: (o as PortOffset).dyCm } : null));
+  return out.every((o) => o !== null) ? { portAt: out as PortOffset[] } : {};
+};
 
 /** A stored outer thickness: 0 (the wall's) or a value in range. */
 export const sanitizeOuterMm = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? P.clamp(v, OUTER_RANGE.min, OUTER_RANGE.max) : 0);
@@ -102,6 +118,7 @@ export function sanitizeBuild(input: unknown): BuildOpts {
     doubleBaffle: i.doubleBaffle === true,
     outerMm: sanitizeOuterMm(i.outerMm),
     ...sanitizeBraceAt(i.braceAt),
+    ...sanitizePortAt(i.portAt),
   };
 }
 

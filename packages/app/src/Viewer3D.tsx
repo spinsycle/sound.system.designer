@@ -3,18 +3,18 @@
 // The 3D viewer with its controls: which view (the whole system or one cabinet), which walls to leave out, explode,
 // see-through and the drivers.
 import { useMemo, useState } from 'react';
-import { type BuildView, computeBuild } from './buildlist';
-import { type Wall, WALLS, clearances, layout3d, views3d } from './layout3d';
-import { type PickedBrace, Scene3D } from './Scene3D';
+import { type BuildView, computeBuild, portGapWarnings } from './buildlist';
+import { type Wall, WALLS, clashWarnings, clearances, layout3d, views3d } from './layout3d';
+import { type Picked, Scene3D } from './Scene3D';
 import { Section } from './ui';
 import type { Project } from './system';
 import { Field } from './BoxDesigner';
-import { moveBrace, placeBrace, withBraceAt } from './braceedit';
+import { moveBrace, placeBrace, withBraceAt, withPortAt } from './braceedit';
 import { fromMm, parseLength, toMm } from './units';
 
 /**
  * `focusBand`: open on that band's cabinet instead of the whole system. Without `build`, it is worked out from the project. With
- * `onChange`, braces can be picked and moved (1.25).
+ * `onChange`, braces (1.25) and front ports (1.26) can be picked and moved.
  */
 export function Viewer3D({ project, build: given, focusBand, onChange }: { project: Project; build?: BuildView; focusBand?: number; onChange?: (p: Project) => void }) {
   const build = useMemo(() => given ?? computeBuild(project), [given, project]);
@@ -33,16 +33,44 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
     for (const x of [...layout.boxes, ...layout.prisms]) if (x.part) has.add(x.part);
     return WALLS.filter((w) => has.has(w.id));
   }, [layout]);
-  const [picked, setPicked] = useState<PickedBrace | null>(null);
-  // the picked brace as the layout has it now (it is gone when bracing is turned off or the view changes)
+  const [picked, setPicked] = useState<Picked | null>(null);
+  // the picked brace or port as the layout has it now (gone when bracing is turned off, the port removed or the view changed)
   const ref = useMemo(() => {
-    if (!picked) return null;
+    if (picked?.what !== 'brace') return null;
     for (const x of [...layout.boxes, ...layout.prisms]) if (x.band === picked.band && x.brace?.k === picked.k) return x.brace;
     return null;
   }, [layout, picked]);
+  const port = useMemo(() => (picked?.what === 'port' ? (layout.tubes.find((t) => t.band === picked.band && t.port?.k === picked.k)?.port ?? null) : null), [layout, picked]);
+  const nPorts = picked ? layout.tubes.filter((t) => t.band === picked.band && t.port).length : 0;
+  // what moving a part can break, shown under the view as you move it: moved ports too close, and driver clashes
+  const moveWarnings = useMemo(() => {
+    const bands = build.bands.map((b, k) => ({ b, k })).filter(({ k }) => view.band === undefined || view.band === k);
+    const ports = bands.flatMap(({ b }) => b.cabinets.filter((c) => c.portShift).flatMap((c) => portGapWarnings(b.name, c, project.units)));
+    return [...ports, ...clashWarnings(clashes, layout, build.bands.map((b) => b.name), project.units)];
+  }, [build, view, clashes, layout, project.units]);
   const hasBraces = layout.boxes.some((b) => b.brace) || layout.prisms.some((q) => q.brace);
+  const hasPorts = layout.tubes.some((t) => t.port);
   const u = project.units;
   const putBraces = (band: number, at: number[] | undefined): void => onChange?.(withBraceAt(project, band, at));
+  const putPort = (band: number, k: number, dxM: number, dyM: number): void => onChange?.(withPortAt(project, band, { k, n: nPorts, dxCm: Math.round(dxM * 1000) / 10, dyCm: Math.round(dyM * 1000) / 10 }));
+  /** A length typed in the project's units, as m. */
+  const lengthField = (id: string, label: string, valueM: number, minM: number, maxM: number, set: (m: number) => void) => (
+    <Field
+      id={id}
+      range={{ label, unit: u, min: fromMm(minM * 1000, u), max: fromMm(maxM * 1000, u) }}
+      value={Math.round(fromMm(valueM * 1000, u) * 100) / 100}
+      onChange={(v) => set(toMm(v, u) / 1000)}
+      parse={(t) => {
+        const m = parseLength(t, u);
+        return m === null ? null : fromMm(m, u);
+      }}
+    />
+  );
+  // a drag in the scene: a brace moves along the depth, a port across its baffle (y up in the scene is up the baffle, so down is -y)
+  const onMove = (pk: Picked, d: { x: number; y: number; z: number }): void => {
+    if (pk.what === 'brace' && ref) putBraces(pk.band, moveBrace(ref, pk.k, d.z));
+    if (pk.what === 'port' && port) putPort(pk.band, pk.k, port.dx + d.x, port.dy - d.y);
+  };
   // from the latest set, so clicks in quick succession all count
   const toggle = (w: Wall): void =>
     setHidden((prev) => {
@@ -83,18 +111,28 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
           Show all
         </button>
       </div>
+      {onChange && port && picked && (
+        <div className="brace-edit" role="group" aria-label="Picked port">
+          {port.slide !== 'y' && lengthField('port-dx', `Port ${port.k + 1}: across, right of where the app puts it`, port.dx, -5, 5, (m) => putPort(picked.band, port.k, m, port.dy))}
+          {port.slide !== 'x' && lengthField('port-dy', `Port ${port.k + 1}: down from where the app puts it`, port.dy, -5, 5, (m) => putPort(picked.band, port.k, port.dx, m))}
+          <p className="hint keep">
+            {port.slide ? `A slot along a wall slides along it only. ` : ''}
+            {port.drag ? 'Drag the arrows, or type. ' : 'Type the distance (this baffle slopes or faces down, so there is no drag handle). '}
+            It stops a wall thickness in from the edge; warnings say when it is closer than its own size to a wall or a driver.
+          </p>
+          <div className="actions">
+            <button type="button" onClick={() => onChange(withPortAt(project, picked.band, undefined))}>
+              Reset ports
+            </button>
+            <button type="button" onClick={() => setPicked(null)}>
+              Done
+            </button>
+          </div>
+        </div>
+      )}
       {onChange && ref && picked && (
         <div className="brace-edit" role="group" aria-label="Picked brace">
-          <Field
-            id="brace-at"
-            range={{ label: `Brace ${ref.k + 1} of ${ref.at.length}, behind the inside of the front`, unit: u, min: 0, max: fromMm(ref.dI * 1000, u) }}
-            value={Math.round(fromMm(ref.at[ref.k]! * ref.dI * 1000, u) * 100) / 100}
-            onChange={(v) => putBraces(picked.band, placeBrace(ref, ref.k, toMm(v, u) / 1000))}
-            parse={(t) => {
-              const m = parseLength(t, u);
-              return m === null ? null : fromMm(m, u);
-            }}
-          />
+          {lengthField('brace-at', `Brace ${ref.k + 1} of ${ref.at.length}, behind the inside of the front`, ref.at[ref.k]! * ref.dI, 0, ref.dI, (m) => putBraces(picked.band, placeBrace(ref, ref.k, m)))}
           <div className="actions">
             <button type="button" onClick={() => putBraces(picked.band, undefined)}>
               Reset braces
@@ -114,10 +152,19 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
         hidden={hidden}
         frameKey={view.id}
         onPickWall={toggle}
-        picked={ref ? picked : null}
-        {...(onChange ? { onPickBrace: setPicked, onMoveBrace: (b: PickedBrace, dz: number) => ref && putBraces(b.band, moveBrace(ref, b.k, dz)) } : {})}
+        picked={ref || port ? picked : null}
+        {...(onChange ? { onPick: setPicked, onMove } : {})}
       />
-      {onChange && hasBraces && !ref && <p className="hint keep">Click a brace to move it: drag its arrow along the depth or type the distance. Hide a wall first to reach it, or turn on See through.</p>}
+      {onChange && moveWarnings.length > 0 && (
+        <ul className="warnings keep">
+          {moveWarnings.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      )}
+      {onChange && (hasBraces || hasPorts) && !ref && !port && (
+        <p className="hint keep">Click a brace or a port to move it: drag its arrow or type the distance. Ports can be clicked through their opening; hide a wall to reach a brace, or turn on See through.</p>
+      )}
       <p className="hint">
         Drag to orbit, scroll or pinch to zoom. Click a wall to hide it, or use the Walls buttons; Show all puts them back. Pick one cabinet from View to see it on its own: identical cabinets are shown once, with how many the system has. Braces (window frames) are drawn whenever bracing is on; open a wall to see them. Dividers and horn flares show when see-through, exploded or a wall is hidden. With Show speakers off the driver hole is amber and the port blue; with it on the drivers are drawn installed, to the outside diameter, cut-out and depth from the driver database (silver frame) or to an estimate from the cone (grey frame). A driver that hits a wall, brace, divider, port or another driver, and what it hits, are drawn red and listed in the warnings.
       </p>

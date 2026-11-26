@@ -5,7 +5,7 @@
 // sum as complex pressure and the baffle step multiplies the sum. Pure functions; the page draws what computeLoudspeaker
 // returns. Spec: "Loudspeaker cabinets" (v0.11).
 import * as P from '@soundsystemdesigner/physics';
-import { BOX_SHAPES, type BoxShape, DEFAULT_TAPER, TAPER_RANGE, sanitizeBraceAt, sanitizeOuterMm } from './build';
+import { BOX_SHAPES, type BoxShape, DEFAULT_TAPER, TAPER_RANGE, type PortOffset, sanitizeBraceAt, sanitizeOuterMm, sanitizePortAt } from './build';
 import { DEFAULT_SHAPE, type XoShape, sanitizeShape, shapeBands, shapeLow, shapeNotes } from './crossover';
 import { BOX_RANGES, DEFAULT_DESIGN, type Design, type Range, REF_VOLTS, driverOf, rawEvaluator, sanitize } from './model';
 
@@ -83,6 +83,8 @@ export interface Loudspeaker {
   brace: P.Brace;
   /** Braces placed by hand (1.25), as in a band's build options. */
   braceAt?: number[];
+  /** Front ports moved by hand (1.26), on top of `portPos`, as in a band's build options. */
+  portAt?: PortOffset[];
   /** The cabinet's shape: a rectangle, or a trapezoid or tower with the baffle at the wide end (one column of drivers, facing front). */
   boxShape: BoxShape;
   /** Narrow end over wide end of a trapezoid or tower. */
@@ -178,6 +180,7 @@ export function sanitizeLoudspeaker(input: unknown): Loudspeaker {
     quantity: Math.round(num(i.quantity, QUANTITY_RANGE, d.quantity)),
     brace: i.brace === 'single' || i.brace === 'window' ? i.brace : 'none',
     ...sanitizeBraceAt(i.braceAt),
+    ...sanitizePortAt(i.portAt),
     boxShape: BOX_SHAPES.some((b) => b.id === i.boxShape) ? (i.boxShape as BoxShape) : 'box',
     taper: num(i.taper, TAPER_RANGE, DEFAULT_TAPER),
     doubleBaffle: i.doubleBaffle === true,
