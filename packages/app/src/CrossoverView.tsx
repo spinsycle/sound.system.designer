@@ -5,6 +5,7 @@
 // warnings. Spec: "Crossover filters" to "Crossover optimiser".
 import * as P from '@soundsystemdesigner/physics';
 import { useMemo, useState } from 'react';
+import { shows } from './boxwizard';
 import { Field } from './BoxDesigner';
 import { Chart } from './Chart';
 import {
@@ -54,7 +55,9 @@ function Select<T extends string>({ id, label, value, options, onPick }: { id: s
 const ALIGN_LABEL: Record<P.Alignment, string> = { butterworth: 'Butterworth', 'linkwitz-riley': 'Linkwitz-Riley', bessel: 'Bessel', chebyshev: 'Chebyshev' };
 const TOPOLOGY_LABEL: Record<P.Topology, string> = { 'sk-equal': 'Sallen-Key, equal parts', 'sk-unity': 'Sallen-Key, unity gain', mfb: 'Multiple feedback', 'state-variable': 'State-variable' };
 
-export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: { project: Project; onChange: (p: Project) => void; onApply: (p: Project) => void; canUndo: boolean; onUndo: () => void }) {
+export function CrossoverView({ project, onChange, onApply, canUndo, onUndo, wiz }: { project: Project; onChange: (p: Project) => void; onApply: (p: Project) => void; canUndo: boolean; onUndo: () => void; wiz?: string }) {
+  /** In the Crossover wizard, only this step's parts show (1.37). */
+  const v = (part: string): boolean => shows('crossover', wiz, part);
   const [hover, setHover] = useState<number | null>(null);
   const [msg, setMsg] = useState('');
   const [open, setOpen] = useState(0);
@@ -106,8 +109,11 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
     <>
     <main>
       <div className="controls">
+        {(v('ways') || v('points') || v('align') || v('circuit')) && (
         <section>
           <h2>Crossover</h2>
+          {v('ways') && (
+          <>
           <Choice id="xo-mode" label="Active or passive" value={xo.mode} options={[{ id: 'active', label: 'Active circuits' }, { id: 'passive', label: 'Passive networks' }]} onPick={(mode) => set({ mode })} />
           <Choice id="xo-ways" label="Number of ways" value={xo.ways} options={[2, 3, 4].map((n) => ({ id: n, label: `${n}-way` }))} onPick={(n) => setXo(startingPoint(xo, n))} />
           <div className="actions">
@@ -129,12 +135,20 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
               </ul>
             </Notes>
           )}
+          </>
+          )}
+          {v('align') && (
+          <>
           <Select id="xo-align" label="Alignment" value={xo.alignment} options={P.ALIGNMENTS.map((a) => ({ id: a, label: ALIGN_LABEL[a] }))} onPick={(alignment) => set({ alignment })} />
           <Field id="xo-order" range={XO_RANGES.order} value={xo.order} onChange={(v) => set({ order: Math.round(v) })} />
           {xo.alignment === 'chebyshev' && <Field id="xo-ripple" range={XO_RANGES.rippleDb} value={xo.rippleDb} onChange={(v) => set({ rippleDb: v })} />}
-          {used.map((f, k) => (
+          </>
+          )}
+          {v('points') && used.map((f, k) => (
             <Field key={k} id={`xo-x${k}`} slider range={{ ...XO_RANGES.xover, label: `Crossover ${k + 1} (${xo.drivers[k]!.name} to ${xo.drivers[k + 1]!.name})` }} value={f} onChange={(v) => set({ xover: xo.xover.map((x, i) => (i === k ? v : x)) })} />
           ))}
+          {v('circuit') && (
+          <>
           <Select id="xo-series" label="Standard values" value={xo.series} options={SERIES.map((s) => ({ id: s, label: s === 'none' ? 'Exact values' : s }))} onPick={(series) => set({ series })} />
           {!passive ? (
             <>
@@ -168,13 +182,17 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
               </Notes>
             </>
           )}
+          </>
+          )}
           {msg && (
             <p className="hint" role="status">
               {msg}
             </p>
           )}
         </section>
+        )}
 
+        {v('apply') && (
         <section className="no-print">
           <h2>Apply to the design</h2>
           <p className="hint">Writes this alignment, order and crossover frequencies into the page you choose (it never adds a band or a driver, so the number of ways must match).</p>
@@ -209,7 +227,9 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
             </Notes>
           )}
         </section>
+        )}
 
+        {v('drivers') && (
         <section>
           <h2>Drivers</h2>
           <button type="button" onClick={levelDown}>
@@ -260,18 +280,20 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
             </details>
           ))}
         </section>
+        )}
       </div>
 
       <div className="charts one">
         <div className="charts no-print">
-        <Chart title="Summed level, with each driver" unit="dB SPL" freqs={c.freqs} values={c.sumDb} overlays={ways} yMin={sumMax - 60} yMax={sumMax} yStep={10} vLines={vLines} hover={hover} onHover={setHover} />
-        <Chart title="Each way's filter, and their sum" unit="dB" freqs={c.freqs} values={c.filterSumDb} overlays={filters} yMin={-60} yMax={6} yStep={6} vLines={vLines} hover={hover} onHover={setHover} />
-          <Chart title="Summed phase" unit="deg" freqs={c.freqs} values={c.sumPhaseDeg} yMin={-180} yMax={180} yStep={60} vLines={vLines} hover={hover} onHover={setHover} />
-          <Chart title="Summed group delay" unit="ms" freqs={c.freqs} values={c.sumDelayMs.map((x) => Math.max(-5, Math.min(20, x)))} yMin={-5} yMax={20} yStep={5} vLines={vLines} hover={hover} onHover={setHover} />
-          {c.zAmp && <Chart title="Impedance the amplifier sees" unit="Ω" freqs={c.freqs} values={c.zAmp} yMin={0} yMax={Math.max(zMax, 5)} yStep={Math.max(zMax, 5) / 5} hLine={{ y: xo.ampMinLoadOhm, label: 'amp minimum' }} vLines={vLines} hover={hover} onHover={setHover} />}
+        {v('sum') && <Chart title="Summed level, with each driver" unit="dB SPL" freqs={c.freqs} values={c.sumDb} overlays={ways} yMin={sumMax - 60} yMax={sumMax} yStep={10} vLines={vLines} hover={hover} onHover={setHover} />}
+        {v('filters') && <Chart title="Each way's filter, and their sum" unit="dB" freqs={c.freqs} values={c.filterSumDb} overlays={filters} yMin={-60} yMax={6} yStep={6} vLines={vLines} hover={hover} onHover={setHover} />}
+          {v('phase') && <Chart title="Summed phase" unit="deg" freqs={c.freqs} values={c.sumPhaseDeg} yMin={-180} yMax={180} yStep={60} vLines={vLines} hover={hover} onHover={setHover} />}
+          {v('delay') && <Chart title="Summed group delay" unit="ms" freqs={c.freqs} values={c.sumDelayMs.map((x) => Math.max(-5, Math.min(20, x)))} yMin={-5} yMax={20} yStep={5} vLines={vLines} hover={hover} onHover={setHover} />}
+          {v('zamp') && c.zAmp && <Chart title="Impedance the amplifier sees" unit="Ω" freqs={c.freqs} values={c.zAmp} yMin={0} yMax={Math.max(zMax, 5)} yStep={Math.max(zMax, 5) / 5} hLine={{ y: xo.ampMinLoadOhm, label: 'amp minimum' }} vLines={vLines} hover={hover} onHover={setHover} />}
         </div>
 
         <div className="bandcards">
+        {v('polarity') && (
         <section>
           <h2>Polarity and timing</h2>
           <table>
@@ -300,8 +322,9 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
             {c.advice.map((a) => `${a.upper} ${a.invertUpper ? 'reversed' : 'normal'} relative to ${a.lower}`).join('; ')}. Summed shape error over the crossover region: {fmt(c.rmsFlatDb, 2)} dB rms.
           </p>
         </section>
+        )}
 
-        {c.active && (
+        {v('circuits') && c.active && (
           <section>
             <h2>Circuits</h2>
             {c.active.map((a) => (
@@ -335,7 +358,7 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
           </section>
         )}
 
-        {c.passive && (
+        {v('circuits') && c.passive && (
           <section>
             <h2>Networks</h2>
             {c.passive.map((w, k) => (
@@ -376,6 +399,7 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
         )}
         </div>
 
+        {v('parts') && (
         <section>
           <h2>Schematic, parts and bill of materials</h2>
           <div className="actions no-print">
@@ -455,8 +479,9 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
             </>
           )}
         </section>
+        )}
 
-        {(c.warnings.length > 0 || c.notes.length > 0) && (
+        {v('check') && (c.warnings.length > 0 || c.notes.length > 0) && (
           <section>
             <h2>Check</h2>
             {c.warnings.length > 0 && (
@@ -475,7 +500,7 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
             </Notes>
           </section>
         )}
-        <XoComparePanel xo={xo} onUse={setXo} />
+        {v('compare') && <XoComparePanel xo={xo} onUse={setXo} />}
       </div>
     </main>
     </>

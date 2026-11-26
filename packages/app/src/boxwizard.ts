@@ -5,7 +5,7 @@
 import { type Project, DEFAULT_PROJECT, bandName, sanitizeProject } from './system';
 import { type ItemType, type SavedItem, applyItem, makeItem } from './saved';
 
-export type BoxWizKind = 'box' | 'speaker' | 'car';
+export type BoxWizKind = 'box' | 'speaker' | 'car' | 'crossover';
 export interface WizStep {
   id: string;
   label: string;
@@ -47,6 +47,16 @@ export const BOX_STEPS: Record<BoxWizKind, readonly WizStep[]> = {
     { id: 'check', label: 'Check', hint: 'How loud it goes, the 12 V supply and the in-car level.' },
     FINISH,
   ],
+  crossover: [
+    { ...START, hint: 'Start from what is on the Crossover page now or from a fresh default.' },
+    { id: 'ways', label: 'Ways', hint: 'Active circuits or passive networks, how many ways (or a sub split), or take the drivers and points from one of your designs.' },
+    { id: 'drivers', label: 'Drivers', hint: 'Each driver: kind, impedance, voice coil, Fs and Q, sensitivity, usable top, set-back; measured impedance and response files if you have them.' },
+    { id: 'points', label: 'Crossover points', hint: 'Where each driver hands over. Keep each point well inside both drivers: above the lower one’s usable top is too high.' },
+    { id: 'align', label: 'Alignment', hint: 'Filter shape and order. Compare alignments draws others over this one; Use this makes one the draft.' },
+    { id: 'circuit', label: 'Circuit', hint: 'Standard values, then the active circuit, or for passive the Zobel, amplifier and Optimise the parts.' },
+    { id: 'check', label: 'Check', hint: 'Schematic, parts and bill of materials, polarity and timing, warnings.' },
+    { ...FINISH, hint: 'Name it, then save it to the library, put it on the Crossover page, or apply it to a design.' },
+  ],
 };
 
 /** The parts of a page each step shows. A part not listed for the step is hidden; no step shows every part. */
@@ -66,6 +76,13 @@ const PARTS: Record<string, readonly string[]> = {
   'car/driver': ['sub', 'level'],
   'car/enclosure': ['enclosure', 'viewer', 'level'],
   'car/check': ['loud', 'supply', 'level', 'viewer'],
+  // crossover page
+  'crossover/ways': ['ways', 'sum'],
+  'crossover/drivers': ['drivers', 'sum'],
+  'crossover/points': ['points', 'sum', 'filters'],
+  'crossover/align': ['align', 'compare', 'sum', 'filters', 'phase', 'delay'],
+  'crossover/circuit': ['circuit', 'circuits', 'polarity', 'sum', 'zamp'],
+  'crossover/check': ['parts', 'check', 'polarity', 'sum', 'filters', 'phase', 'delay', 'zamp'],
 };
 
 /** Whether a page part shows in a wizard step; true outside the wizard. */
@@ -89,10 +106,12 @@ export function startDraft(p: Project, kind: BoxWizKind, band: number, fresh: bo
       ? { ...p, bands: p.bands.map((b, i) => (i === k ? { ...b, design: d.bands[0]!.design, build: d.bands[0]!.build, perBox: 1 } : b)) }
       : kind === 'speaker'
         ? { ...p, speaker: d.speaker }
-        : { ...p, car: d.car }
+        : kind === 'car'
+          ? { ...p, car: d.car }
+          : { ...p, xo: d.xo }
     : p;
   const project = sanitizeProject({ ...base, kind: kind === 'box' ? 'system' : kind, view: kind === 'box' ? 'box' : 'system', selected: k });
-  return { kind, band: k, name: kind === 'box' ? `${bandName(p.nBands, k)} box` : kind === 'speaker' ? 'Home speaker' : 'Car sub', project };
+  return { kind, band: k, name: kind === 'box' ? `${bandName(p.nBands, k)} box` : { speaker: 'Home speaker', car: 'Car sub', crossover: 'Crossover' }[kind], project };
 }
 
 /** Why Next is not allowed on this step, or '' when it is. */
@@ -102,7 +121,7 @@ export function blocker(draft: BoxDraft, step: string): string {
   return '';
 }
 
-const ITEM_OF: Record<BoxWizKind, ItemType> = { box: 'box', speaker: 'speaker', car: 'car' };
+const ITEM_OF: Record<BoxWizKind, ItemType> = { box: 'box', speaker: 'speaker', car: 'car', crossover: 'crossover' };
 
 /** The finished draft as a library item. */
 export const draftItem = (draft: BoxDraft, now: string, mint?: () => string): SavedItem => makeItem({ ...draft.project, selected: draft.band }, ITEM_OF[draft.kind], draft.name.trim(), now, mint);

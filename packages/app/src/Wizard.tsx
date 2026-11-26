@@ -7,6 +7,8 @@ import { type ReactNode, useState } from 'react';
 import { BoxDesigner } from './BoxDesigner';
 import { BandBuildControls } from './BandBuild';
 import { CarView } from './CarView';
+import { CrossoverView } from './CrossoverView';
+import { TARGET_LABEL, applyToDesign } from './crossoverapply';
 import { SpeakerView } from './SpeakerView';
 import { ViewerDock } from './Viewer3D';
 import { type BoxDraft, type BoxWizKind, BOX_STEPS, WIZ_KINDS, type WizStep, applyDraft, blocker, draftItem, startDraft } from './boxwizard';
@@ -66,8 +68,10 @@ export function WizardFrame(p: { title: string; steps: readonly WizStep[]; at: n
   );
 }
 
-export function BoxWizard(p: { project: Project; db: DriverDb; items: SavedItem[]; onItems: (i: SavedItem[]) => void; onLoad: (p: Project, message: string) => void; onClose: () => void }) {
-  const [kind, setKind] = useState<BoxWizKind>(p.project.kind === 'speaker' || p.project.kind === 'car' ? p.project.kind : 'box');
+/** The Box wizard (box, home speaker, car sub) and, with kinds ['crossover'], the Crossover wizard (1.37). */
+export function BoxWizard(p: { title?: string; kinds?: readonly BoxWizKind[]; project: Project; db: DriverDb; items: SavedItem[]; onItems: (i: SavedItem[]) => void; onLoad: (p: Project, message: string) => void; onClose: () => void }) {
+  const kinds = p.kinds ?? (['box', 'speaker', 'car'] as const);
+  const [kind, setKind] = useState<BoxWizKind>(kinds.includes(p.project.kind as BoxWizKind) ? (p.project.kind as BoxWizKind) : kinds[0]!);
   const [band, setBand] = useState(Math.min(p.project.selected, p.project.nBands - 1));
   const [fresh, setFresh] = useState(false);
   const [draft, setDraft] = useState<BoxDraft | null>(null);
@@ -109,14 +113,16 @@ export function BoxWizard(p: { project: Project; db: DriverDb; items: SavedItem[
     if (step.id === 'start' || !draft) {
       return (
         <div className="controls wizard-start">
+          {kinds.length > 1 && (
           <fieldset>
             <legend>What are you building?</legend>
-            {WIZ_KINDS.map((k) => (
+            {WIZ_KINDS.filter((k) => kinds.includes(k.id)).map((k) => (
               <label key={k.id} className="block">
                 <input type="radio" name="wiz-kind" checked={kind === k.id} onChange={() => setKind(k.id)} /> {k.label}
               </label>
             ))}
           </fieldset>
+          )}
           {kind === 'box' && (
             <div className="field">
               <label htmlFor="wiz-band">For which band</label>
@@ -162,6 +168,7 @@ export function BoxWizard(p: { project: Project; db: DriverDb; items: SavedItem[
     const pr = draft.project;
     if (draft.kind === 'speaker') return <SpeakerView db={p.db} project={pr} onChange={setProject} wiz={step.id} />;
     if (draft.kind === 'car') return <CarView db={p.db} project={pr} onChange={setProject} wiz={step.id} />;
+    if (draft.kind === 'crossover') return <CrossoverView project={pr} onChange={setProject} onApply={setProject} canUndo={false} onUndo={() => undefined} wiz={step.id} />;
     const k = draft.band;
     const b = pr.bands[k]!;
     const setBandOf = (patch: Partial<typeof b>): void => setProject({ ...pr, bands: pr.bands.map((x, i) => (i === k ? { ...x, ...patch } : x)) });
@@ -186,7 +193,7 @@ export function BoxWizard(p: { project: Project; db: DriverDb; items: SavedItem[
   const blocked = draft ? blocker(draft, step.id) : '';
   return (
     <WizardFrame
-      title="Box wizard"
+      title={p.title ?? 'Box wizard'}
       steps={steps}
       at={at}
       onAt={go}
@@ -198,11 +205,26 @@ export function BoxWizard(p: { project: Project; db: DriverDb; items: SavedItem[
             Save to library
           </button>
           <button type="button" disabled={blocked !== ''} onClick={() => finish(true, false)}>
-            Use in the design
+            {draft?.kind === 'crossover' ? 'Put on the Crossover page' : 'Use in the design'}
           </button>
           <button type="button" className="on" disabled={blocked !== ''} onClick={() => finish(true, true)}>
             Save and use
           </button>
+          {draft?.kind === 'crossover' &&
+            (['system', 'speaker', 'car'] as const).map((t) => {
+              const r = applyToDesign({ ...p.project, xo: draft.project.xo }, t);
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  disabled={blocked !== '' || !r.ok}
+                  title={r.ok ? '' : r.reason}
+                  onClick={() => r.ok && p.onLoad(r.project, r.message)}
+                >
+                  Apply to the {TARGET_LABEL[t]}
+                </button>
+              );
+            })}
         </>
       }
     >

@@ -9,7 +9,7 @@ const NOW = '2026-11-26';
 
 describe('steps', () => {
   it('every kind starts with What and ends with Finish, ids unique', () => {
-    for (const kind of ['box', 'speaker', 'car'] as const) {
+    for (const kind of ['box', 'speaker', 'car', 'crossover'] as const) {
       const ids = W.BOX_STEPS[kind].map((s) => s.id);
       expect(ids[0]).toBe('start');
       expect(ids.at(-1)).toBe('finish');
@@ -30,9 +30,9 @@ describe('steps', () => {
   });
 
   it('every middle step of every kind shows something', () => {
-    for (const kind of ['box', 'speaker', 'car'] as const)
+    for (const kind of ['box', 'speaker', 'car', 'crossover'] as const)
       for (const s of W.BOX_STEPS[kind].slice(1, -1)) {
-        const any = ['driver', 'boxtype', 'boxfields', 'cabinet', 'result', 'speaker', 'slots', 'readouts', 'install', 'sub', 'enclosure', 'loud'].some((part) => W.shows(kind, s.id, part));
+        const any = ['driver', 'boxtype', 'boxfields', 'cabinet', 'result', 'speaker', 'slots', 'readouts', 'install', 'sub', 'enclosure', 'loud', 'ways', 'drivers', 'points', 'align', 'circuit', 'parts'].some((part) => W.shows(kind, s.id, part));
         expect(any, `${kind}/${s.id}`).toBe(true);
       }
   });
@@ -81,5 +81,28 @@ describe('drafts', () => {
   it('a speaker or car draft lands on its own page', () => {
     expect(W.applyDraft(roots, W.startDraft(roots, 'speaker', 0, false), NOW).kind).toBe('speaker');
     expect(W.applyDraft(roots, W.startDraft(roots, 'car', 0, false), NOW).kind).toBe('car');
+  });
+});
+
+describe('crossover wizard (1.37)', () => {
+  const p = { ...roots, xo: { ...roots.xo, ways: 3, order: 2 } };
+
+  it('the Apply to the design section never shows in a step, only outside the wizard', () => {
+    for (const s of W.BOX_STEPS.crossover) expect(W.shows('crossover', s.id, 'apply')).toBe(false);
+    expect(W.shows('crossover', undefined, 'apply')).toBe(true);
+  });
+
+  it('a draft keeps the crossover, or starts fresh, and nothing else changes', () => {
+    expect(W.startDraft(p, 'crossover', 0, false).project.xo).toEqual(p.xo);
+    const f = W.startDraft(p, 'crossover', 0, true);
+    expect(f.project.xo).toEqual(S.DEFAULT_PROJECT.xo);
+    expect([f.project.bands, f.project.speaker, f.name]).toEqual([p.bands, p.speaker, 'Crossover']);
+  });
+
+  it('using it puts the crossover on the Crossover page; the item is a crossover', () => {
+    const d = W.startDraft(p, 'crossover', 0, false);
+    const q = W.applyDraft(S.DEFAULT_PROJECT, d, NOW);
+    expect([q.kind, q.xo]).toEqual(['crossover', p.xo]);
+    expect(W.draftItem(d, NOW, () => 'x').type).toBe('crossover');
   });
 });
