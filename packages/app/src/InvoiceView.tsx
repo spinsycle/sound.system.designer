@@ -13,6 +13,7 @@ import {
   addDays, crossoverPriced, invoiceCsv, invoiceLines, money, parseCatalogFile, parseMoney, sanitizeCatalog, serializeCatalog, totals, validLogo,
 } from './pricing';
 import { type Project, sanitizeProject } from './system';
+import { Choice } from './ui';
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 const newId = (): string => `x${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -297,13 +298,7 @@ export function InvoiceView(p: { project: Project; onChange: (p: Project) => voi
         </p>
         {unpriced > 0 && <p className="hint">{unpriced} shown {unpriced === 1 ? 'line has' : 'lines have'} no price: add it to the price list (or a driver's Price on the Drivers page), or type one here.</p>}
 
-        <div className="segmented" role="radiogroup" aria-label="Estimate or invoice">
-          {(['estimate', 'invoice'] as const).map((k) => (
-            <button key={k} type="button" role="radio" aria-checked={inv.kind === k} className={inv.kind === k ? 'on' : ''} onClick={() => set({ kind: k })}>
-              {k === 'estimate' ? 'Estimate' : 'Invoice'}
-            </button>
-          ))}
-        </div>
+        <Choice id="inv-kind" label="Estimate or invoice" value={inv.kind} options={[{ id: 'estimate', label: 'Estimate' }, { id: 'invoice', label: 'Invoice' }]} onPick={(kind) => set({ kind })} />
         <div className="actions">
           <label>
             Number <input type="text" size={10} value={inv.number} onChange={(e) => set({ number: e.target.value })} />

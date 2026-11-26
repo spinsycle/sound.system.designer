@@ -4,18 +4,18 @@
 // and the bill of materials.
 import { useMemo, useState } from 'react';
 import { Field } from './BoxDesigner';
-import { BOX_SHAPES, BRACES, BUILD_RANGES, DEFAULT_TAPER, MATERIALS, SHOP_RANGES, TAPER_RANGE } from './build';
+import { MATERIALS, SHOP_RANGES } from './build';
 import type { Range } from './model';
-import { BOOK_PROPORTIONS, type Cabinet, type BuildView as Build, computeBuild, holePositions, outerCabinet, usesProportions } from './buildlist';
-import { DoubleBaffleControls } from './LayoutControls';
+import { type Cabinet, type BuildView as Build, computeBuild, holePositions, outerCabinet } from './buildlist';
 import { saveText } from './desktop';
 import { baffleHeight, baffleSvg, foldSvg, panelSvg, ringSvg, sheetDxf, sheetSvg, slug } from './export';
 import { type FrontRing, RING_SCREW_CM, ringScrews } from './carfront';
 import { clashWarnings, clearances, layout3d } from './layout3d';
 import { Viewer3D } from './Viewer3D';
-import type { Band, Project } from './system';
+import type { Project } from './system';
 import { sanitizeProject } from './system';
 import { MATERIALS_IN, type Units, UNITS, formatDecimal, formatLength, fromMm, parseLength, swapShopDefaults, toMm } from './units';
+import { Choice } from './ui';
 
 /** A length in metres, as text in the chosen unit. */
 const mm = (m: number, u: Units): string => formatLength(m * 1000, u);
@@ -128,9 +128,6 @@ function Sheet({ v, sheet, p }: { v: Build; sheet: number; p: Project }) {
   );
 }
 
-/** The box already has these proportions (scaled alike: 3.2 : 5.2 : 2 is Thiele too), so its button shows as the current one. */
-const sameRatio = (b: { rw: number; rh: number; rd: number }, r: { rw: number; rh: number; rd: number }): boolean => Math.abs(b.rw / b.rd - r.rw / r.rd) < 0.005 && Math.abs(b.rh / b.rd - r.rh / r.rd) < 0.005;
-
 export function BuildView({ project, onChange }: { project: Project; onChange: (p: Project) => void }) {
   const v = useMemo(() => computeBuild(project), [project]);
   const [copied, setCopied] = useState(false);
@@ -145,7 +142,6 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
   const base = slug(project.name);
   const set = (patch: Partial<Project>): void => onChange(sanitizeProject({ ...project, ...patch }));
   const setShop = (patch: Partial<Project['shop']>): void => set({ shop: { ...project.shop, ...patch } });
-  const setBuild = (k: number, patch: Partial<Band['build']>): void => set({ bands: project.bands.map((b, i) => (i === k ? { ...b, build: { ...b.build, ...patch } } : b)) });
   const copy = (): void => {
     navigator.clipboard.writeText(csv(v, project.units)).then(
       () => setCopied(true),
@@ -158,20 +154,8 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
       <div className="controls">
         <section>
           <h2>Walls and sheets</h2>
-          <div className="segmented" role="radiogroup" aria-label="Units">
-            {UNITS.map((x) => (
-              <button key={x.id} type="button" role="radio" aria-checked={project.units === x.id} className={project.units === x.id ? 'on' : ''} onClick={() => set({ units: x.id, shop: swapShopDefaults(project.shop, x.id) })}>
-                {x.label}
-              </button>
-            ))}
-          </div>
-          <div className="segmented" role="radiogroup" aria-label="Wall material">
-            {(project.units === 'in' ? MATERIALS_IN : MATERIALS).map((m) => (
-              <button key={m.label} type="button" role="radio" aria-checked={project.shop.thicknessMm === m.thicknessMm} className={project.shop.thicknessMm === m.thicknessMm ? 'on' : ''} onClick={() => setShop({ thicknessMm: m.thicknessMm })}>
-                {m.label}
-              </button>
-            ))}
-          </div>
+          <Choice id="units" label="Units" value={project.units} options={UNITS} onPick={(units) => set({ units, shop: swapShopDefaults(project.shop, units) })} />
+          <Choice id="material" label="Wall material" value={project.shop.thicknessMm} options={(project.units === 'in' ? MATERIALS_IN : MATERIALS).map((m) => ({ id: m.thicknessMm, label: m.label }))} onPick={(thicknessMm) => setShop({ thicknessMm })} other="Other thickness" />
           <LengthField id="shop-t" range={SHOP_RANGES.thicknessMm} valueMm={project.shop.thicknessMm} units={project.units} onChangeMm={(x) => setShop({ thicknessMm: x })} />
           <LengthField id="shop-l" range={SHOP_RANGES.sheetLmm} valueMm={project.shop.sheetLmm} units={project.units} onChangeMm={(x) => setShop({ sheetLmm: x })} />
           <LengthField id="shop-w" range={SHOP_RANGES.sheetWmm} valueMm={project.shop.sheetWmm} units={project.units} onChangeMm={(x) => setShop({ sheetWmm: x })} />
@@ -182,56 +166,6 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
           </div>
           <p className="hint">Millimetres or inches (fractions such as 3/4 or 1 1/2 work in inches; the Build page and the exported files follow, the box pages stay metric). The project name is used in exported file names.</p>
         </section>
-        {project.kind === 'system' && project.bands.slice(0, project.nBands).map((band, k) => (
-          <section key={k}>
-            <h2>{v.bands[k]!.name}</h2>
-            <p className="hint">{v.bands[k]!.summary}</p>
-            <h3>Box shape and bracing</h3>
-            <div className="field stacked">
-              <label htmlFor={`shape-${k}`}>Shape</label>
-              <select id={`shape-${k}`} value={band.build.shape ?? 'box'} onChange={(e) => setBuild(k, { shape: e.target.value as NonNullable<Band['build']['shape']> })}>
-                {BOX_SHAPES.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {(band.build.shape ?? 'box') !== 'box' && <Field id={`taper-${k}`} range={TAPER_RANGE} value={band.build.taper ?? DEFAULT_TAPER} onChange={(x) => setBuild(k, { taper: x })} />}
-            {usesProportions(band.design) ? (
-              <>
-                <Field id={`rw-${k}`} range={BUILD_RANGES.rw} value={band.build.rw} onChange={(x) => setBuild(k, { rw: x })} />
-                <Field id={`rh-${k}`} range={BUILD_RANGES.rh} value={band.build.rh} onChange={(x) => setBuild(k, { rh: x })} />
-                <Field id={`rd-${k}`} range={BUILD_RANGES.rd} value={band.build.rd} onChange={(x) => setBuild(k, { rd: x })} />
-                <div className="segmented" aria-label="Cookbook proportions">
-                  {BOOK_PROPORTIONS.map((r) => (
-                    <button key={r.label} type="button" className={sameRatio(band.build, r) ? 'on' : ''} aria-pressed={sameRatio(band.build, r)} onClick={() => setBuild(k, { rw: r.rw, rh: r.rh, rd: r.rd })}>
-                      {r.label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <p className="hint">
-                No proportions here: {band.design.type === 'horn' ? "a horn's box follows its flare (its width, the folds and the depth on the box page)" : "a line's box follows the line (its length and areas on the box page)"}.
-              </p>
-            )}
-            <div className="field">
-              <label htmlFor={`brace-${k}`}>Bracing</label>
-              <select id={`brace-${k}`} value={band.build.brace} onChange={(e) => setBuild(k, { brace: e.target.value as Band['build']['brace'] })}>
-                {BRACES.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <DoubleBaffleControls idp={`band-${k}`} on={band.build.doubleBaffle === true} outerMm={band.build.outerMm ?? 0} wallMm={project.shop.thicknessMm} onChange={(patch) => setBuild(k, patch)} />
-            <p className="hint">
-              {usesProportions(band.design) ? 'Proportions of the inside, width : height : depth' : 'Inside size'}{(band.build.shape ?? 'box') !== 'box' ? ' (the width is the wide end; a tapered box is for sealed, ported and passive-radiator boxes with one driver)' : ''}. {v.bands[k]!.cabinets.map((c) => `${c.title}: ${mm(c.geometry.wI, project.units)} x ${mm(c.geometry.hI, project.units)} x ${mm(c.geometry.dI, project.units)} ${project.units} inside`).join('; ') || 'Horn sections only.'}
-            </p>
-          </section>
-        ))}
       </div>
 
       <div className="charts one">

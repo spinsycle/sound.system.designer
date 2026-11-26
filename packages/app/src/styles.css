@@ -1024,3 +1024,55 @@ label.block textarea {
 .pricetable td:first-child {
   text-align: left;
 }
+
+/* 1.24: a page section that folds away under its heading */
+section > details > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+section > details > summary::-webkit-details-marker {
+  display: none;
+}
+section > details > summary::after {
+  content: '+';
+  color: var(--dim);
+  font-size: 14px;
+}
+section > details[open] > summary::after {
+  content: '\2212';
+}
+section > details:not([open]) > summary h2 {
+  margin-bottom: 0;
+}
+
+/* 1.24: the 3D viewer docked at the top of a design page's right column, staying in view while the plots scroll under it */
+.viewer-dock {
+  grid-column: 1 / -1;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.viewer-dock .scene3d {
+  height: min(42vh, 400px);
+}
+.viewer-dock .hint {
+  display: none;
+}
+.viewer-dock details[open] .hint.keep {
+  display: block;
+}
+
+@media (max-width: 1100px) {
+  .viewer-dock {
+    position: static;
+  }
+}
+
+@media print {
+  .viewer-dock {
+    display: none !important;
+  }
+}

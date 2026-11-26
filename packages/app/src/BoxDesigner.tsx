@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import * as P from '@soundsystemdesigner/physics';
 // One box or horn: driver, enclosure, plots. Edits a Design it is given; the app shell owns and stores it.
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Chart, ProfileChart, niceScale } from './Chart';
 import { ComparePanel } from './ComparePanel';
 import { DriverFinder } from './DriverFinder';
@@ -47,6 +47,7 @@ import {
   tlSettingsFor,
   tqwtSettingsFor,
 } from './model';
+import { Choice, Section } from './ui';
 
 export const show =(v: number): string => String(Number(v.toPrecision(4)));
 
@@ -84,7 +85,8 @@ export function Field(p: { range: Range; value: number; onChange: (v: number) =>
   );
 }
 
-export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox, wallM, db = emptyDb(), portPowerW }: { design: Design; onChange: (d: Design) => void; count?: number; perBox?: number; onPerBox?: (n: number) => void; wallM?: number; db?: DriverDb; portPowerW?: number }) {
+/** `viewer` sits at the top of the plots column, `cabinet` (the band's shape and bracing) after the box settings. */
+export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox, wallM, db = emptyDb(), portPowerW, viewer, cabinet }: { design: Design; onChange: (d: Design) => void; count?: number; perBox?: number; onPerBox?: (n: number) => void; wallM?: number; db?: DriverDb; portPowerW?: number; viewer?: ReactNode; cabinet?: ReactNode }) {
   const [hover, setHover] = useState<number | null>(null);
   const c = useMemo(() => compute(design, wallM, portPowerW), [design, wallM, portPowerW]);
 
@@ -185,8 +187,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
     <>
       <main>
         <div className="controls">
-          <section>
-            <h2>Driver</h2>
+          <Section title="Driver">
             <DriverPicker id="driver-class" label="Driver" design={design} db={db} onChange={set} />
             {isCustom ? (
               <div className="grid2">
@@ -229,29 +230,16 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                 <dd>{show(c.derived.cms * 1000)} mm/N</dd>
               </div>
             </dl>
-          </section>
+          </Section>
 
-          <section>
-            <h2>Box</h2>
-            <div className="segmented" role="radiogroup" aria-label="Box type">
-              {BOX_KINDS.map((k) => (
-                <button key={k.id} type="button" role="radio" aria-checked={design.type === k.id} className={design.type === k.id ? 'on' : ''} onClick={() => pickType(k.id)}>
-                  {k.label}
-                </button>
-              ))}
-            </div>
+          <Section title="Box">
+            <Choice id="box-type" label="Box type" value={design.type} options={BOX_KINDS} onPick={pickType} />
             {boxFields.map((k) => (
               <Field key={k} slider range={k === 'volumeL' ? { ...BOX_RANGES[k], label: volumeLabel } : k === 'tuneHz' && tuneLabel ? { ...BOX_RANGES[k], label: tuneLabel } : k === 'frontVolumeL' && design.type === 'bandpass8' ? { ...BOX_RANGES[k], label: 'Outer front volume' } : BOX_RANGES[k]} value={design[k]} onChange={(v) => set({ [k]: v })} />
             ))}
             {(design.type === 'ported' || design.type === 'bandpass' || design.type === 'bandpass6' || design.type === 'bandpass8') && <PortControls design={design} onChange={set} idp="box" />}
             {design.type === 'bandpass8' && (
-              <div className="segmented" role="radiogroup" aria-label="8th-order layout">
-                {BP8_LAYOUTS.map((l) => (
-                  <button key={l.id} type="button" role="radio" aria-checked={design.bp8.layout === l.id} className={design.bp8.layout === l.id ? 'on' : ''} onClick={() => setBp8({ layout: l.id })}>
-                    {l.label}
-                  </button>
-                ))}
-              </div>
+              <Choice id="bp8-layout" label="8th-order layout" value={design.bp8.layout} options={BP8_LAYOUTS} onPick={(layout) => setBp8({ layout })} />
             )}
             {design.type === 'bandpass8' && (
               <>
@@ -269,13 +257,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
             {hasQl && <Field slider range={EXTRA_RANGES.qL} value={design.qL} onChange={(v) => set({ qL: v })} />}
             {design.type === 'sealed' && <Field slider range={EXTRA_RANGES.fillPct} value={design.fillPct} onChange={(v) => set({ fillPct: v })} />}
             {hasQl && (
-              <div className="segmented" aria-label="Box losses presets">
-                {[0, 3, 7, 15].map((q) => (
-                  <button key={q} type="button" className={design.qL === q ? 'on' : ''} onClick={() => set({ qL: q })}>
-                    {q === 0 ? 'Lossless' : `QL ${q}`}
-                  </button>
-                ))}
-              </div>
+              <Choice id="ql-preset" label="Box losses preset" value={design.qL} options={[0, 3, 7, 15].map((q) => ({ id: q, label: q === 0 ? 'Lossless' : `QL ${q}` }))} onPick={(qL) => set({ qL })} other="Typed value" />
             )}
             <Field slider range={BOX_RANGES.powerW} value={design.powerW} onChange={(v) => set({ powerW: v })} />
             <div className="field">
@@ -288,11 +270,10 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                 ))}
               </select>
             </div>
-          </section>
+          </Section>
 
           {(design.type === 'sealed' || design.type === 'ported' || design.type === 'passive' || design.type === 'bandpass') && (
-            <section>
-              <h2>Design from the Cookbook</h2>
+            <Section title="Design from the Cookbook" open={false}>
               {design.type === 'sealed' && (
                 <>
                   <div className="field">
@@ -353,12 +334,11 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                   <p className="hint">Front chamber (2 S Qts)² Vas, rear chamber Vas / ((Qbp / Qts)² − 1), tuned to Qbp Fs / Qts (Cookbook section 1.300; Qbp about 2.2 Qts). The 8 in example in the book (Qts 0.328, S 0.7) gives its 43 to 115 Hz passband.</p>
                 </>
               )}
-            </section>
+            </Section>
           )}
 
           {design.type === 'bandpass8' && (
-            <section>
-              <h2>Design an 8th-order band-pass</h2>
+            <Section title="Design an 8th-order band-pass" open={false}>
               <div className="grid2">
                 <Field id="bp8-lo" range={BP6_RANGES.loHz} value={design.bp6.loHz} onChange={(v) => setBp6({ loHz: v })} />
                 <Field id="bp8-hi" range={BP6_RANGES.hiHz} value={design.bp6.hiHz} onChange={(v) => setBp6({ hiHz: v })} />
@@ -367,12 +347,11 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                 Find chambers and tunings for this passband (QL {show(ql7)})
               </button>
               <p className="hint">Not from the Cookbook: a search for the flattest, loudest passband between these two frequencies, with the skirts an octave outside held 12 dB down, for the layout chosen above. The front is two chambers in series: the inner one next to the driver opens through port 1 into the outer one, which opens through port 2 to the room. The rear chamber vents to the room, vents into the inner front chamber, or is sealed (6th order by pole count). A starting point: refine it on the plots.</p>
-            </section>
+            </Section>
           )}
 
           {design.type === 'bandpass6' && (
-            <section>
-              <h2>Design a 6th-order band-pass</h2>
+            <Section title="Design a 6th-order band-pass" open={false}>
               <div className="grid2">
                 <Field id="bp6-lo" range={BP6_RANGES.loHz} value={design.bp6.loHz} onChange={(v) => setBp6({ loHz: v })} />
                 <Field id="bp6-hi" range={BP6_RANGES.hiHz} value={design.bp6.hiHz} onChange={(v) => setBp6({ hiHz: v })} />
@@ -381,22 +360,20 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                 Find chambers and tunings for this passband (QL {show(ql7)})
               </button>
               <p className="hint">Not from the Cookbook, which has no 6th-order equations: a search for the flattest, loudest passband between these two frequencies, with the skirts an octave outside held 12 dB down. Both ports radiate. A starting point: refine it on the plots.</p>
-            </section>
+            </Section>
           )}
 
           {design.type === 'passive' && prInfo && (
-            <section>
-              <h2>Passive radiator</h2>
+            <Section title="Passive radiator">
               <p className="hint">Leave a field at 0 and the radiator copies the driver's cone, the book's standard case. The mass to add tunes the box to the tuning above.</p>
               {(['sdpCm2', 'vapL', 'massG', 'xmaxMm'] as (keyof PassiveDesign)[]).map((k) => (
                 <Field key={k} id={`pr-${k}`} range={PR_RANGES[k]} value={design.pr[k]} onChange={(v) => setPr({ [k]: v })} />
               ))}
-            </section>
+            </Section>
           )}
 
           {design.type === 'tqwt' && (
-            <section>
-              <h2>Tapered quarter-wave tube</h2>
+            <Section title="Tapered quarter-wave tube">
               <div className="field">
                 <label htmlFor="tl-stuff">Stuffing</label>
                 <select id="tl-stuff" value={design.tl.stuffing} onChange={(e) => setTl({ stuffing: e.target.value as P.Stuffing })}>
@@ -414,12 +391,11 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                 <Field key={k} slider id={`tl-${k}`} range={TL_RANGES[k]} value={design.tl[k]} onChange={(v) => setTl({ [k]: v })} />
               ))}
               <p className="hint">Length c / 4 Fs, mouth the area of the cone, closed end four times that, the driver a third of the way up from the closed end, light stuffing over the closed half. These are common rules of thumb, not the Cookbook's tables: the response is the same stuffed-line simulation as the transmission line, so read it as a guide and adjust length and stuffing on the plots.</p>
-            </section>
+            </Section>
           )}
 
           {design.type === 'tline' && (
-            <section>
-              <h2>Transmission line</h2>
+            <Section title="Transmission line">
               <div className="field">
                 <label htmlFor="tl-kind">Line type</label>
                 <select id="tl-kind" value={design.tl.kind} onChange={(e) => setTl({ kind: e.target.value as P.TlKind })}>
@@ -454,12 +430,11 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                   <Field key={k} slider id={`tl-${k}`} range={TL_RANGES[k]} value={design.tl[k]} onChange={(v) => setTl({ [k]: v })} />
                 ))}
               <p className="hint">Line length is c / 4 fp; the tables fix fp from Fs and the volume from Vas. The stuffing density is the book's Table 4.1 value for this length; the line is simulated as a stuffed tube.</p>
-            </section>
+            </Section>
           )}
 
           {!isHorn && (
-            <section>
-              <h2>Driver layout</h2>
+            <Section title="Driver layout">
               {onPerBox && (design.type === 'sealed' || design.type === 'ported') && (
                 <div className="field">
                   <label htmlFor="per-box">Drivers per box</label>
@@ -476,26 +451,13 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                 </div>
               )}
               <LayoutControls layout={design.layout} count={design.type === 'sealed' || design.type === 'ported' ? perBox : 1} onChange={(layout) => set({ layout })} idp="box" />
-            </section>
+            </Section>
           )}
 
           {isHorn && (
-            <section>
-              <h2>Horn</h2>
-              <div className="segmented" aria-label="Starting points">
-                {HORN_PRESETS.map((s) => (
-                  <button key={s.label} type="button" onClick={() => set(s.patch)}>
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-              <div className="segmented" role="radiogroup" aria-label="Horn loading">
-                {(['front', 'rear'] as const).map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={design.horn.loading === k} className={design.horn.loading === k ? 'on' : ''} onClick={() => setHorn({ loading: k })}>
-                    {k === 'front' ? 'Front-loaded' : 'Rear-loaded (scoop)'}
-                  </button>
-                ))}
-              </div>
+            <Section title="Horn">
+              <Choice id="horn-start" label="Starting point" value={-1} options={HORN_PRESETS.map((x, i) => ({ id: i, label: x.label }))} onPick={(i) => set(HORN_PRESETS[i]!.patch)} other="Pick one to load it" />
+              <Choice id="horn-loading" label="Loading" value={design.horn.loading} options={[{ id: 'front', label: 'Front-loaded' }, { id: 'rear', label: 'Rear-loaded (scoop)' }]} onPick={(loading) => setHorn({ loading })} />
               <div className="field">
                 <label htmlFor="flare">Flare</label>
                 <select id="flare" value={flare} onChange={(e) => setHorn({ flare: e.target.value as P.FlareKind })}>
@@ -522,13 +484,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
               </div>
               {design.horn.fold && (
                 <>
-                  <div className="segmented" role="radiogroup" aria-label="Fold style">
-                    {(['stepped', 'tapered'] as const).map((k) => (
-                      <button key={k} type="button" role="radio" aria-checked={design.horn.foldStyle === k} className={design.horn.foldStyle === k ? 'on' : ''} onClick={() => setHorn({ foldStyle: k })}>
-                        {k === 'stepped' ? 'Stepped legs' : 'Tapered legs (scoop)'}
-                      </button>
-                    ))}
-                  </div>
+                  <Choice id="fold-style" label="Fold style" value={design.horn.foldStyle} options={[{ id: 'stepped', label: 'Stepped legs' }, { id: 'tapered', label: 'Tapered legs (scoop)' }]} onPick={(foldStyle) => setHorn({ foldStyle })} />
                   <Field id="fold-legs" range={HORN_RANGES.legs} value={design.horn.legs} onChange={(v) => setHorn({ legs: Math.round(v) })} />
                   <Field id="fold-depth" range={HORN_RANGES.depthCm} value={design.horn.depthCm} onChange={(v) => setHorn({ depthCm: v })} />
                   {c.horn?.suggest && (
@@ -557,11 +513,12 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                   Full-size mouth for the cutoff
                 </button>
               )}
-            </section>
+            </Section>
           )}
 
-          <section>
-            <h2>Result</h2>
+          {cabinet}
+
+          <Section title="Result">
             <dl className="sheet wide">
               {[...c.readouts, ...c.extras].map((r) => (
                 <div key={r.label}>
@@ -584,11 +541,10 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                 ))}
               </ul>
             )}
-          </section>
+          </Section>
 
           {c.horn && (
-            <section>
-              <h2>Panels</h2>
+            <Section title="Panels">
               <div className="field stacked">
                 <label htmlFor="panels">Straight panel lengths along the centreline, cm</label>
                 <input id="panels" type="text" className="left" placeholder="e.g. 40, 40, 50, 60 (empty: the ideal curve)" value={design.horn.panelsCm} onChange={(e) => setHorn({ panelsCm: e.target.value })} />
@@ -613,11 +569,12 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
                   ))}
                 </tbody>
               </table>
-            </section>
+            </Section>
           )}
         </div>
 
         <div className="charts">
+          {viewer}
           {c.horn && <ProfileChart lengthM={c.horn.lengthM} ideal={c.horn.ideal} built={c.horn.built} />}
           <Chart {...common} title="Response" unit="dB" values={c.curves.responseDb} overlays={c.overlays.responseDb} yMin={-36} yMax={respTop} yStep={respTop > 24 ? 12 : 6} />
           <Chart {...common} title={`Cone excursion at ${show(design.powerW)} W`} unit="mm peak" values={c.curves.excursionMm} overlays={c.overlays.excursionMm} yMin={0} yMax={exc.max} yStep={exc.step} hLine={{ y: xmaxMm, label: 'Xmax' }} />

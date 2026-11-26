@@ -34,6 +34,8 @@ import {
 } from './loudspeaker';
 import { BOX_RANGES, CUSTOM_CLASS, CUSTOM_RANGES, type Design, PR_RANGES, type PassiveDesign, passiveDefaults } from './model';
 import { type Project, sanitizeProject } from './system';
+import { ViewerDock } from './Viewer3D';
+import { Section } from './ui';
 
 /** The box kinds a speaker slot is built as. */
 const SLOT_BOXES = [
@@ -62,8 +64,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
   return (
     <main>
       <div className="controls">
-        <section>
-          <h2>Speaker</h2>
+        <Section title="Speaker">
           <div className="field stacked">
             <label htmlFor="sp-template">Starting point</label>
             <select id="sp-template" value={template} onChange={(e) => setTemplate(Number(e.target.value))}>
@@ -175,7 +176,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
           <button type="button" onClick={() => onChange(sanitizeProject({ ...project, view: 'build' }))}>
             Cut list and drawings
           </button>
-        </section>
+        </Section>
 
         {arr.slots.map((spec, k) => {
           const s = sp.slots[k]!;
@@ -234,6 +235,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
       </div>
 
       <div className="charts one">
+        <ViewerDock project={project} focusBand={0} />
         <Chart
           title="Speaker level"
           unit="dB SPL"
@@ -247,8 +249,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
           hover={hover}
           onHover={setHover}
         />
-        <section>
-          <h2>Readouts</h2>
+        <Section title="Readouts">
           <table>
             <tbody>
               <tr>
@@ -285,7 +286,7 @@ export function SpeakerView({ project, onChange, db = emptyDb() }: { project: Pr
               <li key={n}>{n}</li>
             ))}
           </ul>
-        </section>
+        </Section>
       </div>
     </main>
   );

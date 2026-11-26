@@ -50,6 +50,8 @@ import {
 import type { DriverKind } from './drivers/entry';
 import { BOX_KINDS, BOX_RANGES, BP6_RANGES, BP8_LAYOUTS, BP8_RANGES, CUSTOM_CLASS, CUSTOM_RANGES, type Design, EXTRA_RANGES, PR_RANGES, type PassiveDesign, passiveDefaults } from './model';
 import { type Project, sanitizeProject } from './system';
+import { ViewerDock } from './Viewer3D';
+import { Choice, Section } from './ui';
 
 const CAUSES = { amp: 'the amp', heat: 'driver power', excursion: 'cone excursion' } as const;
 const divisors = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1).filter((s) => n % s === 0);
@@ -111,8 +113,7 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
   return (
     <main>
       <div className="controls">
-        <section>
-          <h2>Install</h2>
+        <Section title="Install">
           <div className="field stacked">
             <label htmlFor="car-template">Starting point</label>
             <select id="car-template" value={template} onChange={(e) => setTemplate(Number(e.target.value))}>
@@ -153,21 +154,9 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
               </select>
             </div>
           )}
-          <div className="segmented" role="radiogroup" aria-label="Voice coils">
-            {[1, 2].map((n) => (
-              <button key={n} type="button" role="radio" aria-checked={c.coils === n} className={c.coils === n ? 'on' : ''} onClick={() => set({ coils: n, coilSeries: 1 })}>
-                {n === 1 ? 'Single coil' : 'Dual coil'}
-              </button>
-            ))}
-          </div>
+          <Choice id="car-coils" label="Voice coils" value={c.coils} options={[{ id: 1, label: 'Single coil' }, { id: 2, label: 'Dual coil' }]} onPick={(n) => set({ coils: n, coilSeries: 1 })} />
           {dual && (
-            <div className="segmented" role="radiogroup" aria-label="Coil wiring">
-              {[1, 2].map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={c.coilSeries === n} className={c.coilSeries === n ? 'on' : ''} onClick={() => set({ coilSeries: n })}>
-                  {n === 1 ? 'Coils in parallel' : 'Coils in series'}
-                </button>
-              ))}
-            </div>
+            <Choice id="car-wiring" label="Coil wiring" value={c.coilSeries} options={[{ id: 1, label: 'Coils in parallel' }, { id: 2, label: 'Coils in series' }]} onPick={(coilSeries) => set({ coilSeries })} />
           )}
           <p className={lowLoad ? 'hint warn' : 'hint'}>
             The amp sees {fmt(v.loadOhm)} {'Ω'} nominal (lowest over the band {fmt(v.limits.minLoadOhm)} {'Ω'}).
@@ -201,10 +190,9 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
             </label>
           </div>
           <Field id="car-subsonic" slider range={CAR_RANGES.subsonicHz} value={c.subsonicHz} onChange={(x) => set({ subsonicHz: x })} />
-        </section>
+        </Section>
 
-        <section>
-          <h2>Subwoofer</h2>
+        <Section title="Subwoofer">
           <p className="hint">{`${c.count > 1 ? `${c.count} x ` : ''}${driverName}`}</p>
           <DriverPicker id="car-class" design={d} db={db} onChange={setDesign} groups={CAR_CLASS_GROUPS} />
           {isCustom &&
@@ -212,32 +200,13 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
               <Field key={f} id={`car-custom-${f}`} range={CUSTOM_RANGES[f]} value={d.custom[f]} onChange={(x) => setDesign({ custom: { ...d.custom, [f]: x } })} />
             ))}
           <p className="hint">Re is per voice coil. Xmax and power are for the whole driver.</p>
-          <div className="segmented" role="radiogroup" aria-label="Box type">
-            {CAR_BOXES.map((k) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={d.type === k}
-                className={d.type === k ? 'on' : ''}
-                onClick={() => setDesign(k === 'ported' ? { type: k, ...carPortedDefaults(d, c.count) } : k === 'passive' ? { type: k, ...passiveDefaults(d, c.count) } : k === 'bandpass6' || k === 'bandpass8' ? carBandpassDefaults(d, k, c.count) : { type: k })}
-              >
-                {BOX_KINDS.find((b) => b.id === k)!.label}
-              </button>
-            ))}
-          </div>
+          <Choice id="car-box" label="Box type" value={d.type} options={CAR_BOXES.map((k) => ({ id: k, label: BOX_KINDS.find((b) => b.id === k)!.label }))} onPick={(k) => setDesign(k === 'ported' ? { type: k, ...carPortedDefaults(d, c.count) } : k === 'passive' ? { type: k, ...passiveDefaults(d, c.count) } : k === 'bandpass6' || k === 'bandpass8' ? carBandpassDefaults(d, k, c.count) : { type: k })} />
           <Field id="car-vol" slider range={{ ...BOX_RANGES.volumeL, label: c.count > 1 ? `Air for all ${c.count}` : isBandpass ? 'Rear air' : 'Air' }} value={d.volumeL} onChange={(x) => setDesign({ volumeL: x })} />
           {d.type !== 'sealed' && <Field id="car-tune" slider range={{ ...BOX_RANGES.tuneHz, label: tuneLabel }} value={d.tuneHz} onChange={(x) => setDesign({ tuneHz: x })} />}
           {d.type !== 'sealed' && d.type !== 'passive' && <PortControls design={d} onChange={setDesign} idp="car" />}
           {isBandpass && <Field id="car-front" range={{ ...BOX_RANGES.frontVolumeL, label: d.type === 'bandpass8' ? 'Outer front air' : 'Front air' }} value={d.frontVolumeL} onChange={(x) => setDesign({ frontVolumeL: x })} />}
           {d.type === 'bandpass8' && (
-            <div className="segmented" role="radiogroup" aria-label="8th-order layout">
-              {BP8_LAYOUTS.map((l) => (
-                <button key={l.id} type="button" role="radio" aria-checked={d.bp8.layout === l.id} className={d.bp8.layout === l.id ? 'on' : ''} onClick={() => setDesign({ bp8: { ...d.bp8, layout: l.id } })}>
-                  {l.label}
-                </button>
-              ))}
-            </div>
+            <Choice id="car-bp8" label="8th-order layout" value={d.bp8.layout} options={BP8_LAYOUTS} onPick={(layout) => setDesign({ bp8: { ...d.bp8, layout } })} />
           )}
           {d.type === 'bandpass8' && (
             <>
@@ -259,17 +228,10 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
           {(d.type === 'bandpass6' || d.type === 'bandpass8') && <p className="hint">A starting box for 30 to 60 Hz (an SPL-style passband); the box page's design helper (the PA page) finds others. Built one box per sub, side by side. Not from the Cookbook: see the box page's notes.</p>}
           <h3>Driver layout</h3>
           <LayoutControls layout={d.layout} count={isBandpass ? 1 : c.count} onChange={(layout) => setDesign({ layout })} idp="car" />
-        </section>
+        </Section>
 
-        <section>
-          <h2>Enclosure</h2>
-          <div className="segmented" role="radiogroup" aria-label="Shape">
-            {(['box', 'wedge'] as const).map((k) => (
-              <button key={k} type="button" role="radio" aria-checked={c.shape === k} className={c.shape === k ? 'on' : ''} onClick={() => set({ shape: k })}>
-                {k === 'box' ? 'Rectangular box' : 'Wedge'}
-              </button>
-            ))}
-          </div>
+        <Section title="Enclosure">
+          <Choice id="car-shape" label="Shape" value={c.shape} options={[{ id: 'box', label: 'Rectangular box' }, { id: 'wedge', label: 'Wedge' }]} onPick={(shape) => set({ shape })} />
           {c.shape === 'wedge' && <Field id="car-taper" slider range={CAR_RANGES.taper} value={c.taper} onChange={(x) => set({ taper: x })} />}
           {c.shape === 'wedge' && <p className="hint">The baffle slopes from the front of the bottom up to the front of the top. A taper of 1 is a plain box.</p>}
           <Field id="car-rw" range={BUILD_RANGES.rw} value={c.build.rw} onChange={(x) => setBuildOpts({ rw: x })} />
@@ -318,17 +280,10 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
           <button type="button" onClick={() => onChange(sanitizeProject({ ...project, view: 'build' }))}>
             Cut list and drawings
           </button>
-        </section>
+        </Section>
 
-        <section>
-          <h2>12 V supply</h2>
-          <div className="segmented" role="radiogroup" aria-label="Amplifier class">
-            {(['d', 'ab'] as const).map((k) => (
-              <button key={k} type="button" role="radio" aria-checked={c.ampClass === k} className={c.ampClass === k ? 'on' : ''} onClick={() => set({ ampClass: k })}>
-                {k === 'd' ? 'Class D' : 'Class AB'}
-              </button>
-            ))}
-          </div>
+        <Section title="12 V supply">
+          <Choice id="car-amp-class" label="Amplifier class" value={c.ampClass} options={[{ id: 'd', label: 'Class D' }, { id: 'ab', label: 'Class AB' }]} onPick={(ampClass) => set({ ampClass })} />
           <p className="hint">Efficiency {AMP_EFFICIENCY[c.ampClass]} (a rule of thumb: class D about 0.85, class AB about 0.6).</p>
           <Field id="car-supply" range={CAR_RANGES.supplyV} value={c.supplyV} onChange={(x) => set({ supplyV: x })} />
           <div className="field">
@@ -355,10 +310,9 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
           <Field id="car-alt" range={CAR_RANGES.alternatorA} value={c.alternatorA} onChange={(x) => set({ alternatorA: x })} />
           <Field id="car-other" range={CAR_RANGES.otherLoadsA} value={c.otherLoadsA} onChange={(x) => set({ otherLoadsA: x })} />
           <p className="hint">The cable is the power run from the battery; the ground return is taken as the same gauge and length.</p>
-        </section>
+        </Section>
 
-        <section>
-          <h2>Front speakers</h2>
+        <Section title="Front speakers">
           <div className="checks">
             <label>
               <input type="checkbox" checked={fr.enabled} onChange={(e) => setFront({ enabled: e.target.checked })} />
@@ -367,20 +321,8 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
           </div>
           {fr.enabled && (
             <>
-              <div className="segmented" role="radiogroup" aria-label="Front type">
-                {(['component', 'coaxial'] as const).map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={fr.type === k} className={fr.type === k ? 'on' : ''} onClick={() => setFront({ type: k })}>
-                    {k === 'component' ? 'Component set' : 'Coaxial'}
-                  </button>
-                ))}
-              </div>
-              <div className="segmented" role="radiogroup" aria-label="Mounting place">
-                {(Object.keys(MOUNT_DEFAULTS) as FrontMount[]).map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={fr.mount === k} className={fr.mount === k ? 'on' : ''} onClick={() => setFront({ mount: k })}>
-                    {MOUNT_DEFAULTS[k].label}
-                  </button>
-                ))}
-              </div>
+              <Choice id="front-type" label="Front type" value={fr.type} options={[{ id: 'component', label: 'Component set' }, { id: 'coaxial', label: 'Coaxial' }]} onPick={(type) => setFront({ type })} />
+              <Choice id="front-mount" label="Mounting place" value={fr.mount} options={(Object.keys(MOUNT_DEFAULTS) as FrontMount[]).map((k) => ({ id: k, label: MOUNT_DEFAULTS[k].label }))} onPick={(mount) => setFront({ mount })} />
               <div className="field">
                 <DriverPicker
                   id="front-class"
@@ -421,10 +363,11 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
               <p className="hint">The air, depth and opening start at generic values for the place you chose: set your own. Levels are for one speaker. A door is leaky, so its air is a rough guess.</p>
             </>
           )}
-        </section>
+        </Section>
       </div>
 
       <div className="charts one">
+        <ViewerDock project={project} focusBand={0} />
         {fr.enabled ? (
           <Chart
             title="In-car level, sub and fronts"
@@ -458,8 +401,7 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
           onHover={setHover}
         />
         )}
-        <section>
-          <h2>How loud it goes</h2>
+        <Section title="How loud it goes">
           <table>
             <tbody>
               <tr>
@@ -544,7 +486,7 @@ export function CarView({ project, onChange, db = emptyDb() }: { project: Projec
               <li key={n}>{n}</li>
             ))}
           </ul>
-        </section>
+        </Section>
       </div>
     </main>
   );

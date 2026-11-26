@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { Chart, niceScale } from './Chart';
 import { type CompareMetrics, type CompareMode, COMPARE_KINDS, candidateFor, metricsOf } from './compare';
 import { BOX_KINDS, type BoxKind, type Design, compute } from './model';
+import { Choice } from './ui';
 
 const label = (k: BoxKind): string => BOX_KINDS.find((b) => b.id === k)!.label;
 const f0 = (v: number): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(1));
@@ -46,14 +47,7 @@ export function ComparePanel(p: { design: Design; wallM?: number; onUse: (d: Des
       <h2>Compare box types</h2>
       <p className="hint">The same driver in other boxes, drawn over this one (the amber curve is this box). <b>Cookbook alignment</b> sizes each box for this driver; <b>Same air</b> keeps this box's air and only changes the type. The -3 dB edges are measured from each response's own peak. Nothing changes in your design until you press Use this.</p>
       <div className="actions">
-        <div className="segmented" role="radiogroup" aria-label="How the other boxes are sized">
-          <button type="button" role="radio" aria-checked={mode === 'alignment'} className={mode === 'alignment' ? 'on' : ''} onClick={() => setMode('alignment')}>
-            Cookbook alignment
-          </button>
-          <button type="button" role="radio" aria-checked={mode === 'same-air'} className={mode === 'same-air' ? 'on' : ''} onClick={() => setMode('same-air')}>
-            Same air
-          </button>
-        </div>
+        <Choice id="compare-mode" label="How the other boxes are sized" value={mode} options={[{ id: 'alignment', label: 'Cookbook alignment' }, { id: 'same-air', label: 'Same air' }]} onPick={setMode} />
         {kinds.map((k) => (
           <label key={k}>
             <input type="checkbox" checked={picked.includes(k)} onChange={() => toggle(k)} /> {label(k)}

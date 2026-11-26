@@ -6,18 +6,7 @@ import { Field } from './BoxDesigner';
 import * as P from '@soundsystemdesigner/physics';
 import { BOX_RANGES, type Design, type DriverLayout, LAYOUT_RANGES, sanitizeLayout } from './model';
 import { OUTER_RANGE } from './build';
-
-function Segmented<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: readonly { id: T; label: string }[]; onPick: (v: T) => void }) {
-  return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.id} type="button" role="radio" aria-checked={value === o.id} className={value === o.id ? 'on' : ''} onClick={() => onPick(o.id)}>
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
+import { Choice } from './ui';
 
 /**
  * Port: round (diameter), a rectangular tube or a slot along a wall (width, height, horizontal or vertical), and for a ported box the
@@ -29,7 +18,7 @@ export function PortControls({ design, onChange, idp }: { design: Design; onChan
   const byHand = (patch: Partial<Design>): void => onChange({ ...patch, portAuto: false });
   return (
     <div className="port-controls">
-      <Segmented
+      <Choice
         label="Port shape"
         value={shape}
         options={[{ id: 'round', label: 'Round port' }, { id: 'rect', label: 'Rectangular tube' }, { id: 'slot', label: 'Slot along a wall' }]}
@@ -49,7 +38,7 @@ export function PortControls({ design, onChange, idp }: { design: Design; onChan
         <>
           <Field id={`${idp}-pw`} range={BOX_RANGES.portWidthCm} value={design.portWidthCm} onChange={(v) => byHand({ portWidthCm: v })} />
           <Field id={`${idp}-ph`} range={BOX_RANGES.portHeightCm} value={design.portHeightCm} onChange={(v) => byHand({ portHeightCm: v })} />
-          <Segmented label="Port direction" value={design.portOrient} options={[{ id: 'horizontal', label: 'Horizontal' }, { id: 'vertical', label: 'Vertical' }]} onPick={(portOrient) => onChange({ portOrient })} />
+          <Choice label="Port direction" value={design.portOrient} options={[{ id: 'horizontal', label: 'Horizontal' }, { id: 'vertical', label: 'Vertical' }]} onPick={(portOrient) => onChange({ portOrient })} />
           {design.portOnWall && <p className="hint">A slot is built against the bottom wall (a side wall when vertical): the wall is one of its sides, so the cut list has three panels for it, not four.</p>}
         </>
       )}
@@ -93,8 +82,8 @@ export function LayoutControls({ layout, count, onChange, idp, pushPullOk = true
           </p>
         </>
       )}
-      <Segmented label="Magnet" value={layout.mount} options={[{ id: 'in', label: 'Magnet inside' }, { id: 'out', label: 'Magnet outside' }]} onPick={(mount) => set({ mount })} />
-      <Segmented label="Facing" value={layout.facing} options={[{ id: 'front', label: 'Facing front' }, { id: 'down', label: 'Facing down' }]} onPick={(facing) => set({ facing })} />
+      <Choice label="Magnet" value={layout.mount} options={[{ id: 'in', label: 'Magnet inside' }, { id: 'out', label: 'Magnet outside' }]} onPick={(mount) => set({ mount })} />
+      <Choice label="Facing" value={layout.facing} options={[{ id: 'front', label: 'Facing front' }, { id: 'down', label: 'Facing down' }]} onPick={(facing) => set({ facing })} />
       {layout.facing === 'down' && <Field id={`${idp}-clr`} range={LAYOUT_RANGES.clearanceCm} value={layout.clearanceCm} onChange={(v) => set({ clearanceCm: v })} />}
       {pushPullOk && (
         <div className="field">
@@ -103,7 +92,7 @@ export function LayoutControls({ layout, count, onChange, idp, pushPullOk = true
           <span className="unit">{layout.pushPull ? (count >= 2 ? (layout.pushPullStyle === 'side' ? 'side by side, one magnet in and one out, opposite polarity' : 'pairs on opposite walls, opposite polarity') : 'needs two or more drivers') : 'off'}</span>
         </div>
       )}
-      {pushPullOk && layout.pushPull && <Segmented label="Push-pull style" value={layout.pushPullStyle} options={[{ id: 'walls', label: 'Opposite walls' }, { id: 'side', label: 'Side by side, magnet in and out' }]} onPick={(pushPullStyle) => set({ pushPullStyle })} />}
+      {pushPullOk && layout.pushPull && <Choice label="Push-pull style" value={layout.pushPullStyle} options={[{ id: 'walls', label: 'Opposite walls' }, { id: 'side', label: 'Side by side, magnet in and out' }]} onPick={(pushPullStyle) => set({ pushPullStyle })} />}
     </div>
   );
 }

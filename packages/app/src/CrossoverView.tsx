@@ -30,6 +30,7 @@ import { bomCsv, bomLines, eng, outputName, partsCsv, partsList, schematicSvg } 
 import { openText, saveText } from './desktop';
 import { XoComparePanel } from './XoComparePanel';
 import { type Project, sanitizeProject } from './system';
+import { Choice } from './ui';
 
 const fmt = (v: number, digits = 1): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(digits));
 
@@ -107,23 +108,11 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo }: {
       <div className="controls">
         <section>
           <h2>Crossover</h2>
-          <div className="segmented" role="radiogroup" aria-label="Active or passive">
-            {(['active', 'passive'] as const).map((m) => (
-              <button key={m} type="button" role="radio" aria-checked={xo.mode === m} className={xo.mode === m ? 'on' : ''} onClick={() => set({ mode: m })}>
-                {m === 'active' ? 'Active circuits' : 'Passive networks'}
-              </button>
-            ))}
-          </div>
-          <div className="segmented" role="radiogroup" aria-label="Number of ways">
-            {[2, 3, 4].map((n) => (
-              <button key={n} type="button" role="radio" aria-checked={xo.ways === n} className={xo.ways === n ? 'on' : ''} onClick={() => setXo(startingPoint(xo, n))}>
-                {n}-way
-              </button>
-            ))}
-            <button type="button" onClick={() => setXo(startingPoint(xo, 2, true))}>
-              Sub split
-            </button>
-          </div>
+          <Choice id="xo-mode" label="Active or passive" value={xo.mode} options={[{ id: 'active', label: 'Active circuits' }, { id: 'passive', label: 'Passive networks' }]} onPick={(mode) => set({ mode })} />
+          <Choice id="xo-ways" label="Number of ways" value={xo.ways} options={[2, 3, 4].map((n) => ({ id: n, label: `${n}-way` }))} onPick={(n) => setXo(startingPoint(xo, n))} />
+          <button type="button" onClick={() => setXo(startingPoint(xo, 2, true))}>
+            Sub split
+          </button>
           {imports.map(({ kind, imp }) => (
             <button key={kind} type="button" disabled={!imp.ok} title={imp.ok ? '' : imp.reason} onClick={() => imp.ok && (setXo(applyImport(xo, imp)), setMsg(`Drivers and crossover points taken from the ${imp.label}.`))}>
               {imp.ok ? `Start from the ${imp.label}` : `Start from the ${{ system: 'PA system', speaker: 'home speaker', car: 'car fronts' }[kind]} (not available)`}

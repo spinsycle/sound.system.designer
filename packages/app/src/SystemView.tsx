@@ -6,6 +6,7 @@ import { Field } from './BoxDesigner';
 import { Chart } from './Chart';
 import { ShapeControls } from './ShapeControls';
 import { AMP_LOADS, BAND_RANGES, type Band, COUNT_RANGE, DISTANCE_RANGE, LOWEST_RANGE, MAX_BANDS, type Project, TEMPLATES, XOVER_RANGE, applyTemplate, bandName, computeSystem, levelTrims, sanitizeProject } from './system';
+import { Choice, Section } from './ui';
 
 const divisors = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1).filter((s) => n % s === 0);
 const wiringLabel = (n: number, s: number): string => (n === 1 ? 'One driver' : s === 1 ? 'All in parallel' : s === n ? 'All in series' : `${s} in series, ${n / s} strings in parallel`);
@@ -30,8 +31,7 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
   return (
     <main>
       <div className="controls">
-        <section>
-          <h2>System</h2>
+        <Section title="System">
           <div className="field stacked">
             <label htmlFor="template">Starting point</label>
             <select id="template" value={template} onChange={(e) => setTemplate(Number(e.target.value))}>
@@ -48,13 +48,7 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
           </button>
 
           <h3>Bands</h3>
-          <div className="segmented" role="radiogroup" aria-label="Number of bands">
-            {Array.from({ length: MAX_BANDS }, (_, i) => i + 1).map((n) => (
-              <button key={n} type="button" role="radio" aria-checked={project.nBands === n} className={project.nBands === n ? 'on' : ''} onClick={() => set({ nBands: n })}>
-                {n}
-              </button>
-            ))}
-          </div>
+          <Choice id="n-bands" label="Number of bands" value={project.nBands} options={Array.from({ length: MAX_BANDS }, (_, i) => ({ id: i + 1, label: String(i + 1) }))} onPick={(nBands) => set({ nBands })} />
           {c.xover.map((_, k) => (
             <Field
               key={k}
@@ -73,7 +67,7 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
               Level the bands
             </button>
           )}
-        </section>
+        </Section>
 
         {c.bands.map((b, k) => {
           const band = project.bands[k]!;
@@ -141,8 +135,7 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
           hover={hover}
           onHover={setHover}
         />
-        <section>
-          <h2>Bands</h2>
+        <Section title="Bands">
           <table>
             <thead>
               <tr>
@@ -224,7 +217,7 @@ export function SystemView({ project, onChange }: { project: Project; onChange: 
               <li key={n}>{n}</li>
             ))}
           </ul>
-        </section>
+        </Section>
       </div>
     </main>
   );
