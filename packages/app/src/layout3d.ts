@@ -5,7 +5,7 @@
 import type { BuildView, Cabinet, HolePos } from './buildlist';
 import { type Mount, MOTOR_CLEAR_M } from './mount';
 import { type Units, formatLength } from './units';
-import { frontPortCount, holePositions, outerHoles } from './buildlist';
+import { frontPortCount, holePositions, outerHoles, wedgePortRoom } from './buildlist';
 import * as P from '@soundsystemdesigner/physics';
 import { BRACE_BAR } from '@soundsystemdesigner/physics';
 import type { Project } from './system';
@@ -113,6 +113,8 @@ export interface Tube3 {
   axis?: 'y' | 'z';
   /** A port in the back wall: it runs forward into the box from `center` (1.27). */
   forward?: boolean;
+  /** Turned about x (rad) as a disc's tilt: a port square to a wedge's sloping baffle runs back and down (1.30). */
+  tilt?: number;
 }
 
 export interface Prism3 {
@@ -625,12 +627,23 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
         const zMin = wedgeBoxes(c, band, cx, t, out);
         if (i === 0) {
           const slope = holePositions(c).filter((h) => h.kind === 'port');
-          const len = Math.hypot(c.wedge.hO, c.wedge.dBottomI - c.wedge.dTopI);
+          const w = c.wedge;
+          const delta = w.dBottomI - w.dTopI;
           b.ports.forEach((pt, j) => {
             const port = slope[j];
             if (!port) return;
-            const delta = c.wedge!.dBottomI - c.wedge!.dTopI;
-            out.tubes.push({ band, port: portRef(c, pt, j, false), center: [cx + port.cx - g.wO / 2, c.wedge!.hO - (port.cy * c.wedge!.hO) / len, -delta + (port.cy * delta) / len], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, c.wedge!.dTopI), ...rectOf(pt, port, t) });
+            const y = w.hO - (port.cy * w.hO) / w.slantO;
+            const z = (-delta * y) / w.hO;
+            const x0 = cx + port.cx - g.wO / 2;
+            if (pt.shape === 'rect' && pt.onWall && !pt.vertical) {
+              // a slot on the bottom lies level on the bottom panel (1.30): its front starts where its top meets the slope, nothing pokes out
+              const h = (port.h * w.hO) / w.slantO;
+              const back = (h / 2) * (delta / w.hO);
+              out.tubes.push({ band, port: portRef(c, pt, j, false), center: [x0, y, z - back], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, wedgePortRoom(w, port.cy, t, true) - back), rect: { w: port.w, h, t, against: 'bottom' } });
+              return;
+            }
+            // any other port runs square to the sloping baffle, as its hole does (1.30)
+            out.tubes.push({ band, port: portRef(c, pt, j, false), center: [x0, y, z], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, wedgePortRoom(w, port.cy, t)), tilt: -Math.atan2(delta, w.hO), ...rectOf(pt, port, t) });
           });
         }
         x += g.wO;
@@ -739,7 +752,10 @@ export function inPrism(pr: Prism3, p: V): boolean {
 
 /** A point inside a port tube (counted solid: a motor in a port blocks it as surely as one in a wall); a rectangular duct out to its panels' outer faces. */
 export function inTube(t: Tube3, p: V): boolean {
-  const q = sub(p, t.center);
+  const q0 = sub(p, t.center);
+  // undo the tilt about x, so the tube runs along -z again
+  const [c, s] = [Math.cos(t.tilt ?? 0), Math.sin(t.tilt ?? 0)];
+  const q: V = [q0[0], c * q0[1] + s * q0[2], -s * q0[1] + c * q0[2]];
   const along = t.axis === 'y' ? q[1] : t.forward ? q[2] : -q[2];
   if (along < -EPS || along > t.length + EPS) return false;
   const [a, b] = t.axis === 'y' ? [q[0], q[2]] : [q[0], q[1]];

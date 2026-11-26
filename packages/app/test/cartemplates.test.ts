@@ -170,18 +170,16 @@ describe('the port-longer-than-the-box warning', () => {
     const ok = C.sanitizeCar({ ...C.DEFAULT_CAR, design: { ...C.DEFAULT_CAR.design, type: 'ported', portAuto: false, ...C.carPortedDefaults(C.DEFAULT_CAR.design) }, space: { id: 'none', wCm: 0, hCm: 0, dCm: 0 } });
     expect(B.computeBuild(project(ok)).warnings.some((x) => x.includes('Fold them'))).toBe(false);
   });
-  it('a port between the top and the bottom depth of a wedge warns: it is compared with the top', () => {
+  it('a wedge compares a port with the room along the baffle normal at its hole (1.30), not with the top depth', () => {
     const wedge = (len: number): C.CarSub => C.sanitizeCar({ ...C.DEFAULT_CAR, shape: 'wedge', taper: 0.3, design: { ...C.DEFAULT_CAR.design, type: 'ported', portAuto: false, ...C.carPortedDefaults(C.DEFAULT_CAR.design, 1, len) }, space: { id: 'none', wCm: 0, hCm: 0, dCm: 0 } });
-    const w0 = B.computeBuild(project(wedge(0.2))).bands[0]!.cabinets[0]!.wedge!;
-    const between = B.computeBuild(project(wedge((w0.dTopI + w0.dBottomI) / 2))).bands[0]!;
-    const w = between.cabinets[0]!.wedge!;
-    expect(between.ports[0]!.lengthM).toBeGreaterThan(w.dTopI);
-    expect(between.ports[0]!.lengthM).toBeLessThan(w.dBottomI);
-    expect(between.warnings.some((x) => x.includes('Fold them'))).toBe(true);
-  });
-  it('a wedge compares against its shallowest depth, the top', () => {
-    const base = { ...C.DEFAULT_CAR, shape: 'wedge' as const, taper: 0.3, design: { ...C.DEFAULT_CAR.design, type: 'ported' as const, ...C.carPortedDefaults(C.DEFAULT_CAR.design, 1, 0.3) }, space: { id: 'none', wCm: 0, hCm: 0, dCm: 0 } };
-    expect(B.computeBuild(project(C.sanitizeCar(base))).warnings.some((x) => x.includes('Fold them'))).toBe(true);
+    const b0 = B.computeBuild(project(wedge(0.2))).bands[0]!;
+    const cab = b0.cabinets[0]!;
+    const hole = B.holePositions(cab).find((h) => h.kind === 'port')!;
+    const room = B.wedgePortRoom(cab.wedge!, hole.cy, (cab.geometry.wO - cab.geometry.wI) / 2);
+    expect(room).toBeGreaterThan(cab.wedge!.dTopI);
+    const warns = (len: number): boolean => B.computeBuild(project(wedge(len))).warnings.some((x) => x.includes('Fold them'));
+    expect(warns(room * 0.97)).toBe(false);
+    expect(warns(room * 1.03)).toBe(true);
   });
 });
 

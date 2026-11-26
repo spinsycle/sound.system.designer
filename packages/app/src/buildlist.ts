@@ -226,7 +226,7 @@ const portDispOf = (x: PortBuild, wallM: number, outerM = 0): number => {
   return P.rectPortDisplacement(x.wM!, x.hM!, len, wallM);
 };
 /** The sheet pieces of rectangular ports (inside w x h, length l): top and bottom, and two sides. */
-function rectPortParts(ports: PortBuild[], wallM: number): NonNullable<BandBuild['parts']> {
+function rectPortParts(ports: PortBuild[], wallM: number, slopeDeg?: number): NonNullable<BandBuild['parts']> {
   const out: NonNullable<BandBuild['parts']> = [];
   const groups = new Map<string, { x: PortBuild; n: number }>();
   for (const x of ports) if (x.shape === 'rect') {
@@ -240,7 +240,9 @@ function rectPortParts(ports: PortBuild[], wallM: number): NonNullable<BandBuild
       const short = Math.min(x.wM!, x.hM!);
       const where = x.vertical ? 'against a side wall' : 'on the bottom wall';
       out.push({ part: `Slot port (${where}): cover`, l: x.lengthM, w: long + 2 * wallM, qty: n, note: `inside ${mm(x.wM!)} x ${mm(x.hM!)} mm, ${mm(x.lengthM)} mm long; the box wall is its fourth side` });
-      out.push({ part: `Slot port (${where}): ends`, l: x.lengthM, w: short, qty: 2 * n, note: 'between the wall and the cover' });
+      // on a wedge the bottom slot stays level, so its front meets the sloping baffle at an angle (1.30)
+      const bevel = slopeDeg !== undefined && !x.vertical ? `; bevel the front edges ${(Math.round(slopeDeg * 10) / 10).toString()} degrees to meet the sloping baffle` : '';
+      out.push({ part: `Slot port (${where}): ends`, l: x.lengthM, w: short, qty: 2 * n, note: `between the wall and the cover${bevel}` });
       continue;
     }
     out.push({ part: 'Rectangular port: top and bottom', l: x.lengthM, w: x.wM! + 2 * wallM, qty: 2 * n, note: `inside ${mm(x.wM!)} x ${mm(x.hM!)} mm, ${mm(x.lengthM)} mm long` });
@@ -1200,7 +1202,12 @@ export function carBuild(p: Project): BandBuild {
     lining = ceilTenth(2 * (g.wI * g.hI + g.wI * g.dI + g.hI * g.dI) - g.wI * g.hI);
   }
   if (down) baffleH = g.dO;
-  const holes = gridHoles(frontDrivers0, [...ports.map(portCut), ...prHoles], lay.cols, g.wO, baffleH, t);
+  let holes = gridHoles(frontDrivers0, [...ports.map(portCut), ...prHoles], lay.cols, g.wO, baffleH, t);
+  if (cabWedge) {
+    // a slot on the bottom of a wedge lies level on the bottom panel (1.30): its opening in the slope is taller by slant / height
+    const k = cabWedge.slantO / cabWedge.hO;
+    holes = holes.map((h) => (slotSlide(h) === 'x' ? { ...h, hM: h.hM! * k, cy: baffleH - (t + h.hM! / 2) * k } : h));
+  }
   const rearHoles = rearDrivers0.length ? gridHoles(rearDrivers0, [], lay.cols, g.wO, baffleH) : undefined;
   const cutouts: Cutout[] = holes.map((h) => ({ kind: h.kind, diameterM: h.diameterM, shape: h.shape, wM: h.wM, hM: h.hM, ...(h.mount ? { mount: h.mount } : {}), ...(h.onWall ? { onWall: true } : {}) }));
   // the holes must stay inside the baffle with a margin: the placement starts at the margin when a row is wider than the baffle
@@ -1220,8 +1227,8 @@ export function carBuild(p: Project): BandBuild {
 
   // a port runs along the depth of the box: one longer than the inside is deep has to be folded
   const longest = ports.length ? Math.max(...ports.map((x) => x.lengthM)) : 0;
-  const portRoom = cabWedge ? cabWedge.dTopI : g.dI;
-  if (longest > portRoom + 1e-9) warnings.push(`${name}: the ports are ${fl(longest, u)} long and the box is ${fl(portRoom, u)} deep inside. Fold them (a bent tube or a slot port), use a narrower port, tune higher or add air.`);
+  const portRoom = cabWedge ? Math.min(...holes.filter((h) => h.kind === 'port').map((h) => wedgePortRoom(cabWedge!, h.cy, t, slotSlide(h) === 'x'))) : g.dI;
+  if (longest > portRoom + 1e-9) warnings.push(`${name}: the ports are ${fl(longest, u)} long and the box ${cabWedge ? `has ${fl(portRoom, u)} of room behind the baffle` : `is ${fl(portRoom, u)} deep inside`}. Fold them (a bent tube or a slot port), use a narrower port, tune higher or add air.`);
   const sp = c.space;
   const limited = sp.id !== 'none';
   const space: [number, number, number] | null = limited ? [sp.wCm / 100, sp.hCm / 100, sp.dCm / 100] : null;
@@ -1233,7 +1240,7 @@ export function carBuild(p: Project): BandBuild {
   warnings.push(...fx.warnings);
   const frontDrivers = fx.drivers;
   const ring = fx.ring;
-  const parts: NonNullable<BandBuild['parts']> = [...rectPortParts(ports, t), ...fx.parts];
+  const parts: NonNullable<BandBuild['parts']> = [...rectPortParts(ports, t, cabWedge ? (Math.atan2(cabWedge.dBottomI - cabWedge.dTopI, cabWedge.hO) * 180) / Math.PI : undefined), ...fx.parts];
   const cab: Cabinet = { title: wedge ? 'Wedge box' : 'Box', geometry: g, panels, cutouts, holes, ...(rearHoles ? { rearHoles } : {}), facing: down ? 'down' : 'front', magnetOut: lay.mount === 'out', clearanceM: down ? lay.clearanceCm / 100 : 0, wedge: cabWedge, outside, liningM2: lining };
   const sum = `${c.count > 1 ? `${c.count} x ` : ''}${driver.name}, ${fmtL(d.volumeL)} L ${d.type}${wedge ? ' wedge' : ''}`;
   return { name, summary: sum, count: 1, driver: dname, drivers: [{ name: dname, qty: c.count, ...driverPrice(d) }, ...(prDriver ? [prDriver] : []), ...frontDrivers], cabinets: [cab], horn: null, port: ports[0] ?? null, ports, warnings, fit: { fits, outside, space }, parts, rings: ring ? [ring] : [] };
@@ -1273,6 +1280,18 @@ const FIT_GROW: readonly number[] = Array.from({ length: 16 }, (_, k) => 1.1 ** 
  * outer layer included) must end at least one port diameter (the round equivalent) short of the opposite wall, so the air can turn.
  * A baffle facing down sends the port up, so the room is the height.
  */
+/**
+ * Room for a port behind a wedge's sloping baffle (1.30), m, from its opening `cy` down the slope from the top edge. A port runs square to
+ * the baffle, back and down, until it meets the back or the bottom panel; a slot lying level on the bottom (`level`) runs straight back.
+ */
+export function wedgePortRoom(w: P.WedgeGeometry, cy: number, t: number, level = false): number {
+  const delta = w.dBottomI - w.dTopI;
+  const y = w.hO - (cy * w.hO) / w.slantO;
+  const back = w.dBottomI - (delta * y) / w.hO; // straight back from the face at this height
+  if (level) return back;
+  return Math.min((back * w.slantO) / w.hO, delta > 1e-12 ? ((y - t) * w.slantO) / delta : Infinity);
+}
+
 /** Whether a grown box still takes its widest hole across its baffle (a deeper box holding the same air has a smaller face). */
 const facesFit = (bb: BandBuild): boolean => bb.cabinets.every((c) => c.cutouts.every((h) => sizeOf(h).w + 2 * HOLE_MARGIN <= c.geometry.wO + 1e-9 && sizeOf(h).h + 2 * HOLE_MARGIN <= c.geometry.hO + 1e-9));
 

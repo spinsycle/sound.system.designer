@@ -2300,6 +2300,19 @@ const mutations = [
   [ly, "const plate = (q: Q): Prism3 => ({ band, points: [...q(z1, s.h1), ...q(z2, s.h2)]", "const plate = (q: Q): Prism3 => ({ band, points: [...q(z1, s.h2), ...q(z2, s.h1)]"],
   [ly, "t.rect.w / 2 + t.rect.t + EPS", "t.rect.w / 2 + EPS"],
   [ly, "t.rect.h / 2 + t.rect.t + EPS", "t.rect.h / 2 + EPS"],
+  // 1.30: wedge ports square to the sloping baffle, a bottom slot level on the bottom panel
+  [ly, "tilt: -Math.atan2(delta, w.hO), ...rectOf(pt, port, t)", "tilt: Math.atan2(delta, w.hO), ...rectOf(pt, port, t)"],
+  [ly, "const z = (-delta * y) / w.hO;", "const z = (-delta * port.cy) / w.slantO;"],
+  [ly, "const h = (port.h * w.hO) / w.slantO;", "const h = port.h;"],
+  [ly, "const back = (h / 2) * (delta / w.hO);", "const back = 0;"],
+  [ly, "wedgePortRoom(w, port.cy, t)), tilt:", "w.dTopI), tilt:"],
+  [ly, "const q: V = [q0[0], c * q0[1] + s * q0[2], -s * q0[1] + c * q0[2]];", "const q: V = q0;"],
+  [bl, "holes = holes.map((h) => (slotSlide(h) === 'x' ? { ...h, hM: h.hM! * k,", "holes = holes.map((h) => (slotSlide(h) === 'x' ? { ...h, hM: h.hM!,"],
+  [bl, "cy: baffleH - (t + h.hM! / 2) * k } : h));", "cy: baffleH - t - (h.hM! / 2) * k } : h));"],
+  [bl, "if (level) return back;", "if (level) return w.dTopI;"],
+  [bl, "return Math.min((back * w.slantO) / w.hO,", "return Math.min(back,"],
+  [bl, "delta > 1e-12 ? ((y - t) * w.slantO) / delta : Infinity);", "Infinity);"],
+  [bl, "const bevel = slopeDeg !== undefined && !x.vertical ?", "const bevel = false ?"],
 ];
 
 // `check` is the gate without the production build, which no mutation here can affect
