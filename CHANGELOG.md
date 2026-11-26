@@ -2,6 +2,12 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.36.0 (2026-11-26)
+
+- **Box wizard** (header button): builds a PA box, a home speaker or a car sub one step at a time. What (which kind; for a PA box which band of the current system; start from what is on that page or a fresh default), then for a PA box Driver, Box type (with Compare box types), Size and tuning (the Cookbook open), Shape and build (with the 3D view), Check; for a home speaker Cabinet, Drivers, Check; for a car sub Install, Subwoofer, Enclosure, Check. Each step shows only its part of the usual page; Back keeps your entries, done steps can be clicked.
+- The wizard works on a copy: nothing in the design changes until **Use in the design** (undoable). **Save to library** keeps it as a saved design; **Save and use** does both. Finish needs a name.
+- Outside the wizard the box, home speaker and car pages are unchanged.
+
 ## 1.35.0 (2026-11-26)
 
 - **Library of saved designs** (header button): keep a PA box (the band's box and cabinet build), a home speaker, a car sub, a PA system (bands, boxes, amps, crossover points) or a crossover on its own and use it again in any project. Search, filter by kind, rename, notes, delete (asks first), save one as a file, export and import the whole library. Kept on this computer, shared by every project.
