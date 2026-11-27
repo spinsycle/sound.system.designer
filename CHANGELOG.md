@@ -2,6 +2,11 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.44.0 (2026-11-27)
+
+- **Brand kit look:** the Sound System Designer logo replaces the "SSD" badge at the top of the sidebar (the mark alone when the sidebar is narrow); the app, installer, taskbar and shortcut icons are the brand's speaker-and-curve icon; the browser tab has the same icon; the About page leads with the wordmark, LOUDSPEAKER SYSTEM DESIGN, the version and what the app does, then the licence and what the numbers are.
+- No change to designs, results or project files.
+
 ## 1.43.0 (2026-11-27)
 
 - **Brand kit logo:** until you save a price list, its logo is the Sound System Designer wordmark (made for white paper), so a first estimate or invoice already has a logo at the top. A new **Use the app logo** button on the Price list page puts it back at any time. A price list you already saved keeps its logo or no logo, and Remove logo stays removed.

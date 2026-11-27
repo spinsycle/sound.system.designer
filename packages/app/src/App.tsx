@@ -4,7 +4,10 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { AudioWaveform, Box, Car, Database, FolderOpen, Gauge, Hammer, House, Info, LayoutGrid, Library, type LucideIcon, Receipt, Save, ClipboardList, Tags, Wand } from 'lucide-react';
 import { BoxDesigner } from './BoxDesigner';
-import { APP_NAME, APP_VERSION, LICENCE, SOURCE_URL } from './about';
+import { APP_DESCRIPTOR, APP_NAME, APP_SUMMARY, APP_TAGLINE, APP_VERSION, LICENCE, SOURCE_URL } from './about';
+import markUrl from './assets/ssd-mark-dark.png';
+import wordmarkUrl from './assets/ssd-wordmark-dark.png';
+import wordmarkLgUrl from './assets/ssd-wordmark-dark-lg.png';
 import { BriefPanel } from './BriefPanel';
 import { openText, saveText } from './desktop';
 import { FILE_EXTENSION, parseProjectFile, serializeProject, suggestedName } from './projectfile';
@@ -206,8 +209,8 @@ export function App() {
     <div className="app shell">
       <aside className="sidebar">
         <div className="brand">
-          <b>SSD</b>
-          <span>Sound System Designer</span>
+          <img className="brand-word" src={wordmarkUrl} alt={APP_NAME} />
+          <img className="brand-mark" src={markUrl} alt={APP_NAME} />
         </div>
         <nav aria-label="Pages">
           <div className="navgroup">Design</div>
@@ -281,14 +284,22 @@ export function App() {
       <div className="content">
       {page === 'about' ? (
         <section className="about-page">
-          <h2>
-            About {APP_NAME} {APP_VERSION}
-          </h2>
+          <div className="about-head">
+            <img src={wordmarkLgUrl} alt={APP_NAME} />
+            <div className="about-desc">{APP_DESCRIPTOR}</div>
+            <div className="about-ver">
+              Version {APP_VERSION} · Windows · by Spinsycle
+            </div>
+          </div>
+          <p className="about-lead">{APP_TAGLINE}</p>
+          <p>{APP_SUMMARY}</p>
+          <h2>Licence</h2>
           <p>
-            Version {APP_VERSION}. Free software under the {LICENCE}: you may use, change and share it under that licence, and the source is at {SOURCE_URL}.
+            Free software under the {LICENCE}: you may use, change and share it under that licence. Source: <span className="mono">{SOURCE_URL}</span>
           </p>
-          <p>Boxes, horns and whole systems. Box losses default to the Cookbook's QL 7; generic driver classes are invented values, not products.</p>
-          <p>Generic parts only: the driver classes are invented values, not products, and no brand, driver-model or named sound-system claims are made. Levels and limits are small-signal calculations, not measurements: check anything you build against real drivers and a real amplifier. Project files end in {FILE_EXTENSION}.</p>
+          <h2>What the numbers are</h2>
+          <p>Box losses default to the Cookbook's QL 7. Levels and limits are small-signal calculations, not measurements: check anything you build against real drivers and a real amplifier.</p>
+          <p>Generic parts only: the driver classes are invented values, not products, and no brand, driver-model or named sound-system claims are made. Project files end in <span className="mono">{FILE_EXTENSION}</span>.</p>
         </section>
       ) : page === 'syswiz' ? (
         <SystemWizard project={project} db={db} items={saved} onItems={changeSaved} onLoad={loadSaved} onClose={() => setPage(null)} />
