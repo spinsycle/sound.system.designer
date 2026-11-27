@@ -53,7 +53,7 @@ import type { DriverKind } from './drivers/entry';
 import { BOX_KINDS, BOX_RANGES, BP6_RANGES, BP8_LAYOUTS, BP8_RANGES, CUSTOM_CLASS, CUSTOM_RANGES, type Design, EXTRA_RANGES, PR_RANGES, type PassiveDesign, passiveDefaults } from './model';
 import { type Project, sanitizeProject } from './system';
 import { ViewerDock } from './Viewer3D';
-import { Choice, DesignPage, Section, Notes, type StripItem, useLocalize, useTab } from './ui';
+import { Choice, DesignPage, Section, Notes, type StripItem, useLocalize, useTab, usePrinting } from './ui';
 
 const CAUSES = { amp: 'the amp', heat: 'driver power', excursion: 'cone excursion' } as const;
 const divisors = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1).filter((s) => n % s === 0);
@@ -75,7 +75,8 @@ const CAR_CLASS_GROUPS = [
 export function CarView({ project, onChange, db = emptyDb(), wiz }: { project: Project; onChange: (p: Project) => void; db?: DriverDb; wiz?: string }) {
   const loc = useLocalize();
   const [tab, setTab] = useTab('car', PAGE_TABS.car);
-  const vis = (part: string): boolean => shows('car', wiz ?? `@${tab}`, part);
+  const printing = usePrinting();
+  const vis = (part: string): boolean => shows('car', wiz ?? (printing ? undefined : `@${tab}`), part);
   const [hover, setHover] = useState<number | null>(null);
   const [template, setTemplate] = useState(0);
   const c = project.car;

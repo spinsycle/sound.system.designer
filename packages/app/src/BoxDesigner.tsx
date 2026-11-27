@@ -50,7 +50,7 @@ import {
   tqwtSettingsFor,
   singleDriverOf,
 } from './model';
-import { Choice, DesignPage, Section, Notes, type StripItem, stripOf, useLocalize, useTab, useUnitSystem } from './ui';
+import { Choice, DesignPage, Section, Notes, type StripItem, stripOf, useLocalize, useTab, usePrinting, useUnitSystem } from './ui';
 import { displayUnit } from './units';
 
 export const show =(v: number): string => String(Number(v.toPrecision(4)));
@@ -118,7 +118,8 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
   const us = useUnitSystem();
   /** In the Box wizard, only this step's parts show (1.36); outside it, the open tab's (1.40). */
   const [tab, setTab] = useTab('box', PAGE_TABS.box);
-  const v = (part: string): boolean => shows('box', wiz ?? `@${tab}`, part);
+  const printing = usePrinting();
+  const v = (part: string): boolean => shows('box', wiz ?? (printing ? undefined : `@${tab}`), part);
   const [hover, setHover] = useState<number | null>(null);
   const c = useMemo(() => compute(design, wallM, portPowerW), [design, wallM, portPowerW]);
 

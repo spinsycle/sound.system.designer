@@ -2,6 +2,15 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.41.0 (2026-11-26)
+
+- **Every page fits the window** (third of the UI redesign). Tabs run across the full width of each page.
+- System: Bands and crossover, Levels and limits, Trims and amps; the system plot fills the free space; a strip with crossover points, loudest average level and which band stops first.
+- Crossover: Design, Drivers, Response, Circuit, Parts, Compare; the whole schematic fits its panel; the strip shows the lowest load on the amp.
+- Build: Cut list, Baffles, Sheets, Bill of materials, with Walls and sheets beside each; a strip with panels, sheets, waste and warnings.
+- Drivers: filters and the driver form beside the list, which scrolls on its own with a fixed header. Price list groups and the Estimate / Invoice editor and page each scroll in their own panel.
+- Printing a tabbed page prints every tab's sections. No change to designs, results or project files.
+
 ## 1.40.0 (2026-11-26)
 
 - **Box, home speaker and car pages fit the window** (second of the UI redesign): tabs on the left with their settings, the 3D view always in view top right, the open tab's plots under it filling the space, a strip of readings along the bottom. The tab you were on is remembered.

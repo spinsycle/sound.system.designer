@@ -1378,13 +1378,7 @@ section > details:not(.notes-fold):not([open]) > summary h2 {
   break-after: avoid;
 }
 
-/* 1.28: Build page: the 3D preview stays beside the cut list, drawings pack tighter, sheet layouts two to a row */
-@media (min-width: 1100px) and (min-height: 900px) {
-  .build-controls {
-    position: sticky;
-    top: 0;
-  }
-}
+/* 1.28: Build page drawings pack tighter, sheet layouts two to a row */
 .drawings {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
 }
@@ -1436,7 +1430,7 @@ section > details:not(.notes-fold):not([open]) > summary h2 {
 }
 
 /* 1.28: on a wide screen the invoice editor and the page as printed sit side by side (print is unchanged) */
-@media screen and (min-width: 1400px) {
+@media screen and (min-width: 1000px) {
   .invoiceview {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1474,8 +1468,9 @@ section > details:not(.notes-fold):not([open]) > summary h2 {
 .wizard-start fieldset { border: 0; padding: 0; margin: 0 0 10px; }
 .wizard-start label.block { display: block; margin: 4px 0; }
 
-/* 1.40: a design page fits the window. Tabs and settings left, 3D top right, the tab's plots under it, readings along the bottom.
-   The settings column scrolls on its own only when a tab is longer than the window. */
+/* 1.40/1.41: a page fits the window. Tabs across the top; an optional settings column on the left; on the right the 3D view,
+   the tab's plots filling what is left, and wide cards or tables; readings along the bottom. Only the settings column and the
+   wide area scroll, and only when a tab is longer than the window. */
 .content {
   display: flex;
   flex-direction: column;
@@ -1490,32 +1485,38 @@ section > details:not(.notes-fold):not([open]) > summary h2 {
 .design-page {
   display: grid;
   grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 8px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'tabs tabs' 'left right' 'strip strip';
+  column-gap: 8px;
   min-height: 0;
 }
-.design-page.no-strip {
-  grid-template-rows: minmax(0, 1fr);
+.design-page.no-left {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'tabs' 'right' 'strip';
 }
-.dp-left {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
+.design-page > .tabs {
+  grid-area: tabs;
+}
+.design-page > .dp-left {
+  grid-area: left;
+}
+.design-page > .dp-right {
+  grid-area: right;
+}
+.design-page > .readout-strip {
+  grid-area: strip;
+  margin-top: 8px;
 }
 .tabs {
   display: flex;
-  flex: none;
   gap: 2px;
   overflow-x: auto;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--line);
   margin-bottom: 8px;
 }
-.tabs {
-  scrollbar-width: none;
-}
 .tabs button {
-  padding: 7px 8px 6px;
+  padding: 7px 10px 6px;
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
@@ -1531,29 +1532,30 @@ section > details:not(.notes-fold):not([open]) > summary h2 {
   color: var(--text);
   border-bottom-color: var(--accent);
 }
-.dp-body {
-  flex: 1;
+.dp-left {
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
   align-content: start;
   padding-right: 2px;
 }
 .dp-right {
-  display: grid;
-  grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+  display: flex;
+  flex-direction: column;
   gap: 8px;
   min-height: 0;
   min-width: 0;
 }
-.design-page.wide .dp-right {
-  grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
-}
-.dp-right:not(:has(> .fill-charts)) {
-  grid-template-rows: minmax(0, 1fr);
+.dp-right > * {
+  min-height: 0;
+  min-width: 0;
 }
 .dp-3d {
   display: flex;
-  min-height: 0;
+  flex: 3 1 0;
+}
+.design-page.wide .dp-3d {
+  flex: 2 1 0;
 }
 .dp-3d > .viewer-dock {
   position: static;
@@ -1569,17 +1571,32 @@ section > details:not(.notes-fold):not([open]) > summary h2 {
   height: auto;
 }
 .fill-charts {
+  flex: 2 1 0;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   grid-template-columns: none;
   gap: 8px;
-  min-height: 0;
 }
 .design-page.wide .fill-charts {
+  flex: 3 1 0;
   grid-auto-flow: row;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-auto-rows: minmax(0, 1fr);
+}
+.dp-right:not(:has(> .dp-3d)) > .fill-charts {
+  flex: 1 1 0;
+  min-height: 240px;
+}
+.dp-wide {
+  flex: 1 1 0;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.dp-right:has(> .dp-wide) > .fill-charts {
+  flex: 1 1 0;
 }
 .fill-charts > .chart {
   display: flex;
@@ -1602,7 +1619,6 @@ section > details:not(.notes-fold):not([open]) > summary h2 {
   flex: none;
 }
 .readout-strip {
-  grid-column: 1 / -1;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
@@ -1652,18 +1668,29 @@ button.readout:hover {
 }
 @media (max-width: 900px) {
   .design-page,
-  .design-page.no-strip {
+  .design-page.no-left {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
+    grid-template-areas: 'tabs' 'left' 'right' 'strip';
   }
   .content > .design-page {
     flex: none;
   }
-  .dp-body {
+  .dp-left,
+  .dp-wide {
     overflow: visible;
   }
-  .dp-right {
-    grid-template-rows: 60vh auto;
+  .dp-3d {
+    flex: none;
+    height: 60vh;
+  }
+  .fill-charts {
+    flex: none;
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fill-charts .plot {
+    aspect-ratio: 2;
   }
   .readout-strip {
     grid-auto-flow: row;
@@ -1674,11 +1701,23 @@ button.readout:hover {
   .content {
     display: block;
   }
-  .design-page {
+  .design-page,
+  .dp-right {
     display: block;
   }
-  .dp-body {
+  .dp-left,
+  .dp-wide {
     overflow: visible;
+  }
+  .fill-charts {
+    display: block;
+  }
+  .fill-charts .plot {
+    position: static;
+  }
+  .fill-charts .plot > svg {
+    position: static;
+    height: auto;
   }
 }
 
@@ -1729,5 +1768,101 @@ header.topbar .drop > .brief {
   .content > .wizard:has(> .design-page),
   .wizard > .design-page {
     flex: none;
+  }
+}
+
+/* 1.41: on the Crossover page's Parts tab the whole schematic fits the panel; the bill of materials and parts list follow below */
+.dp-wide .schematic svg {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: calc(100vh - 330px);
+}
+
+/* 1.41: tool pages fit the window too. Their header stays put; long lists, forms and the invoice scroll in their own panels. */
+.content > .tool-page,
+.content > .pricelist {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tool-page > *,
+.pricelist > * {
+  flex: none;
+}
+.tool-split {
+  flex: 1 1 0 !important;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: 10px;
+}
+.table-scroll th,
+.table-scroll td {
+  white-space: nowrap;
+}
+.tool-side,
+.table-scroll {
+  min-height: 0;
+  overflow: auto;
+}
+.table-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+}
+.pricelist > .pricegrid {
+  flex: 1 1 0;
+  min-height: 0;
+  align-items: stretch;
+}
+.pricegrid > div {
+  min-height: 0;
+  overflow: auto;
+}
+@media screen and (min-width: 1000px) {
+  .content > .invoiceview {
+    flex: 1 1 0;
+    min-height: 0;
+    align-items: stretch;
+  }
+  .invoiceview > * {
+    min-height: 0;
+    overflow: auto;
+  }
+  .invoiceview > .invoice-doc {
+    position: static;
+  }
+}
+@media (max-width: 900px) {
+  .content > .tool-page,
+  .content > .pricelist,
+  .tool-split,
+  .pricelist > .pricegrid {
+    flex: none !important;
+  }
+  .tool-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tool-side,
+  .table-scroll,
+  .pricegrid > div {
+    overflow: visible;
+  }
+}
+@media print {
+  .content > .tool-page,
+  .content > .pricelist,
+  .tool-split {
+    display: block;
+  }
+  .tool-side,
+  .table-scroll,
+  .pricegrid > div,
+  .invoiceview > * {
+    overflow: visible;
   }
 }

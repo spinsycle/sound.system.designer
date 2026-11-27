@@ -36,7 +36,7 @@ import {
 import { BOX_RANGES, CUSTOM_CLASS, CUSTOM_RANGES, type Design, PR_RANGES, type PassiveDesign, passiveDefaults } from './model';
 import { type Project, sanitizeProject } from './system';
 import { ViewerDock } from './Viewer3D';
-import { DesignPage, Section, Notes, type StripItem, useLocalize, useTab } from './ui';
+import { DesignPage, Section, Notes, type StripItem, useLocalize, useTab, usePrinting } from './ui';
 
 /** The box kinds a speaker slot is built as. */
 const SLOT_BOXES = [
@@ -48,7 +48,8 @@ const SLOT_BOXES = [
 export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { project: Project; onChange: (p: Project) => void; db?: DriverDb; wiz?: string }) {
   const loc = useLocalize();
   const [tab, setTab] = useTab('speaker', PAGE_TABS.speaker);
-  const v = (part: string): boolean => shows('speaker', wiz ?? `@${tab}`, part);
+  const printing = usePrinting();
+  const v = (part: string): boolean => shows('speaker', wiz ?? (printing ? undefined : `@${tab}`), part);
   const [hover, setHover] = useState<number | null>(null);
   const [template, setTemplate] = useState(1);
   const sp = project.speaker;

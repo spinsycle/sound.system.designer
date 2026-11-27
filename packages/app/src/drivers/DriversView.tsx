@@ -164,7 +164,7 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
   );
 
   return (
-    <section aria-label="Drivers" className="driversview">
+    <section aria-label="Drivers" className="driversview tool-page">
       <div className="actions">
         <h2>Drivers</h2>
         <button type="button" onClick={p.onClose}>
@@ -175,73 +175,6 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
         {shownList.length} of {all.length} drivers. The generic classes are invented values, not products, and cannot be edited: copy one to change it. Manufacturer, series and model are yours to fill in; leave them as Generic when unknown. Star the ones you like.
       </p>
 
-      <div className="actions filters">
-        <label>
-          Search{' '}
-          <input type="text" className="left" size={22} placeholder="name, maker, series, model, notes" aria-label="Search drivers" value={filter.text} onChange={(e) => set({ text: e.target.value })} />
-        </label>
-        <label>
-          <input type="checkbox" checked={filter.favouritesOnly} onChange={(e) => set({ favouritesOnly: e.target.checked })} /> Favourites only
-        </label>
-        <label>
-          <input type="checkbox" checked={filter.usableOnly} onChange={(e) => set({ usableOnly: e.target.checked })} /> Ready to use only
-        </label>
-        <label>
-          Kind{' '}
-          <select value={filter.kind} onChange={(e) => set({ kind: e.target.value as DriverFilter['kind'] })}>
-            <option value="all">All</option>
-            {DRIVER_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {KIND_LABEL[k]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Maker{' '}
-          <select value={filter.manufacturer} onChange={(e) => set({ manufacturer: e.target.value })}>
-            <option value="all">All</option>
-            {makers.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Source{' '}
-          <select value={filter.source} onChange={(e) => set({ source: e.target.value as DriverFilter['source'] })}>
-            <option value="all">All</option>
-            {DRIVER_SOURCES.map((k) => (
-              <option key={k} value={k}>
-                {k}
-              </option>
-            ))}
-          </select>
-        </label>
-        <RangeInputs key={`fs-${reset}`} label="fs (Hz)" value={filter.fs} onChange={(fs) => set({ fs })} />
-        <RangeInputs key={`qts-${reset}`} label="Qts" value={filter.qts} onChange={(qts) => set({ qts })} />
-        <RangeInputs key={`vasL-${reset}-${us}`} label={`Vas (${volUnit(us)})`} value={{ min: filter.vasL.min === undefined ? undefined : Number(volFromL(filter.vasL.min, us).toPrecision(4)), max: filter.vasL.max === undefined ? undefined : Number(volFromL(filter.vasL.max, us).toPrecision(4)) }} onChange={(v) => set({ vasL: { min: v.min === undefined ? undefined : volToL(v.min, us), max: v.max === undefined ? undefined : volToL(v.max, us) } })} />
-        <RangeInputs key={`c-${reset}`} label="Cone diameter (in)" value={filter.coneIn} onChange={(c) => set({ coneIn: c })} />
-        <button type="button" onClick={() => { setFilter(NO_FILTER); setReset(reset + 1); }} disabled={filter === NO_FILTER}>
-          Clear filters
-        </button>
-      </div>
-
-      {canUse && p.targets.length > 1 && (
-        <div className="actions">
-          <label>
-            Use in design goes to{' '}
-            <select value={targetId} onChange={(e) => setTarget(e.target.value)}>
-              {p.targets.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      )}
       <div className="actions">
         <button type="button" onClick={startNew}>
           Add a driver
@@ -268,6 +201,9 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
         </p>
       )}
 
+      {/* 1.41: filters and the form on the left, the list scrolling on its own on the right */}
+      <div className="tool-split">
+        <div className="tool-side">
       {editing && (
         <form ref={formRef} className="driverform" aria-label={editing.base && !editing.copy ? 'Edit driver' : 'New driver'} onSubmit={(ev) => { ev.preventDefault(); save(); }}>
           <h3>{editing.base && !editing.copy ? `Edit ${editing.base.name}` : editing.copy ? 'New driver (a copy)' : 'New driver'}</h3>
@@ -356,6 +292,75 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
         </form>
       )}
 
+      <div className="actions filters">
+        <label>
+          Search{' '}
+          <input type="text" className="left" size={22} placeholder="name, maker, series, model, notes" aria-label="Search drivers" value={filter.text} onChange={(e) => set({ text: e.target.value })} />
+        </label>
+        <label>
+          <input type="checkbox" checked={filter.favouritesOnly} onChange={(e) => set({ favouritesOnly: e.target.checked })} /> Favourites only
+        </label>
+        <label>
+          <input type="checkbox" checked={filter.usableOnly} onChange={(e) => set({ usableOnly: e.target.checked })} /> Ready to use only
+        </label>
+        <label>
+          Kind{' '}
+          <select value={filter.kind} onChange={(e) => set({ kind: e.target.value as DriverFilter['kind'] })}>
+            <option value="all">All</option>
+            {DRIVER_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {KIND_LABEL[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Maker{' '}
+          <select value={filter.manufacturer} onChange={(e) => set({ manufacturer: e.target.value })}>
+            <option value="all">All</option>
+            {makers.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Source{' '}
+          <select value={filter.source} onChange={(e) => set({ source: e.target.value as DriverFilter['source'] })}>
+            <option value="all">All</option>
+            {DRIVER_SOURCES.map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </select>
+        </label>
+        <RangeInputs key={`fs-${reset}`} label="fs (Hz)" value={filter.fs} onChange={(fs) => set({ fs })} />
+        <RangeInputs key={`qts-${reset}`} label="Qts" value={filter.qts} onChange={(qts) => set({ qts })} />
+        <RangeInputs key={`vasL-${reset}-${us}`} label={`Vas (${volUnit(us)})`} value={{ min: filter.vasL.min === undefined ? undefined : Number(volFromL(filter.vasL.min, us).toPrecision(4)), max: filter.vasL.max === undefined ? undefined : Number(volFromL(filter.vasL.max, us).toPrecision(4)) }} onChange={(v) => set({ vasL: { min: v.min === undefined ? undefined : volToL(v.min, us), max: v.max === undefined ? undefined : volToL(v.max, us) } })} />
+        <RangeInputs key={`c-${reset}`} label="Cone diameter (in)" value={filter.coneIn} onChange={(c) => set({ coneIn: c })} />
+        <button type="button" onClick={() => { setFilter(NO_FILTER); setReset(reset + 1); }} disabled={filter === NO_FILTER}>
+          Clear filters
+        </button>
+      </div>
+
+      {canUse && p.targets.length > 1 && (
+        <div className="actions">
+          <label>
+            Use in design goes to{' '}
+            <select value={targetId} onChange={(e) => setTarget(e.target.value)}>
+              {p.targets.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+        </div>
+        <div className="table-scroll">
       <table className="driverlist">
         <thead>
           <tr>
@@ -446,6 +451,8 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
           })}
         </tbody>
       </table>
+        </div>
+      </div>
     </section>
   );
 }

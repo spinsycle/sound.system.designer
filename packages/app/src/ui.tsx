@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Small shared controls (1.24): a labelled drop-down for any one-of-several setting, and a page section that folds away.
 // 1.28: Notes, long help text folded away until asked for.
-import { type ReactNode, createContext, useContext, useState } from 'react';
+import { type ReactNode, createContext, useContext, useState, useSyncExternalStore } from 'react';
 import { type UnitSystem, localizeText } from './units';
 
 /** The app-wide Metric / Imperial preference (1.34), set in the header. */
@@ -120,28 +120,29 @@ export function stripOf(all: readonly { label: string; value: string }[], pick: 
 }
 
 /**
- * A design page that fits the window (1.40): tabs and their settings on the left, the 3D view always in view top right,
- * the tab's plots under it filling what is left, and a strip of readings along the bottom.
+ * A page that fits the window (1.40, widened in 1.41). A row of tabs across the top; under it an optional settings column on the left,
+ * and on the right, top to bottom, any of: the 3D view (always in view when given), the tab's plots filling what is left, and wide
+ * cards or tables (which scroll in their own panel when longer than the window). A strip of readings along the bottom.
  * In a wizard `tabs` is omitted: the wizard's own steps choose what shows.
  */
-export function DesignPage(p: { tabs?: readonly { id: string; label: string }[]; tab?: string; onTab?: (id: string) => void; left: ReactNode; viewer: ReactNode; charts?: ReactNode; strip?: readonly StripItem[]; wide?: boolean }) {
+export function DesignPage(p: { tabs?: readonly { id: string; label: string }[]; tab?: string; onTab?: (id: string) => void; left?: ReactNode; viewer?: ReactNode; charts?: ReactNode; body?: ReactNode; strip?: readonly StripItem[]; wide?: boolean; className?: string }) {
+  const cls = ['design-page', p.wide && 'wide', !p.left && 'no-left', !p.tabs && 'no-tabs', !p.strip?.length && 'no-strip', p.className].filter(Boolean).join(' ');
   return (
-    <div className={`design-page${p.wide ? ' wide' : ''}${p.strip?.length ? '' : ' no-strip'}`}>
-      <div className="dp-left">
-        {p.tabs && (
-          <div className="tabs no-print" role="tablist">
-            {p.tabs.map((t) => (
-              <button key={t.id} type="button" role="tab" aria-selected={p.tab === t.id} className={p.tab === t.id ? 'on' : ''} onClick={() => p.onTab?.(t.id)}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="dp-body controls">{p.left}</div>
-      </div>
+    <div className={cls}>
+      {p.tabs && (
+        <div className="tabs no-print" role="tablist">
+          {p.tabs.map((t) => (
+            <button key={t.id} type="button" role="tab" aria-selected={p.tab === t.id} className={p.tab === t.id ? 'on' : ''} onClick={() => p.onTab?.(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {p.left && <div className="dp-left controls">{p.left}</div>}
       <div className="dp-right">
-        <div className="dp-3d no-print">{p.viewer}</div>
+        {p.viewer && <div className="dp-3d no-print">{p.viewer}</div>}
         {p.charts && <div className="charts fill-charts">{p.charts}</div>}
+        {p.body && <div className="dp-wide">{p.body}</div>}
       </div>
       {p.strip && p.strip.length > 0 && (
         <div className="readout-strip">
@@ -152,13 +153,13 @@ export function DesignPage(p: { tabs?: readonly { id: string; label: string }[];
                 <span className="rv">{r.value}</span>
               </>
             );
-            const cls = `readout${r.state ? ` ${r.state}` : ''}`;
+            const c = `readout${r.state ? ` ${r.state}` : ''}`;
             return r.onClick ? (
-              <button key={r.label} type="button" className={cls} title={r.title} onClick={r.onClick}>
+              <button key={r.label} type="button" className={c} title={r.title} onClick={r.onClick}>
                 {body}
               </button>
             ) : (
-              <div key={r.label} className={cls} title={r.title}>
+              <div key={r.label} className={c} title={r.title}>
                 {body}
               </div>
             );
@@ -167,6 +168,22 @@ export function DesignPage(p: { tabs?: readonly { id: string; label: string }[];
       )}
     </div>
   );
+}
+
+let printing = false;
+const printSubs = new Set<() => void>();
+/** True while the page is being printed (1.41): tabbed pages then show every tab's parts, so paper gets all of it. */
+export const usePrinting = (): boolean =>
+  useSyncExternalStore(
+    (f) => {
+      printSubs.add(f);
+      return () => printSubs.delete(f);
+    },
+    () => printing,
+  );
+export function setPrinting(on: boolean): void {
+  printing = on;
+  for (const f of printSubs) f();
 }
 
 /** Long help text (captions, note lists) folded under "Notes", closed by default; main.tsx opens every one for printing. */

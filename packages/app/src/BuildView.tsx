@@ -14,7 +14,7 @@ import { clashWarnings, clearances, layout3d } from './layout3d';
 import type { Project } from './system';
 import { sanitizeProject } from './system';
 import { MATERIALS_IN, type Units, formatDecimal, formatLength, fromMm, parseLength, toMm } from './units';
-import { Choice, Notes, useLocalize } from './ui';
+import { Choice, DesignPage, Notes, type StripItem, useLocalize, usePrinting, useTab } from './ui';
 
 /** A length in metres, as text in the chosen unit. */
 const mm = (m: number, u: Units): string => formatLength(m * 1000, u);
@@ -127,8 +127,19 @@ function Sheet({ v, sheet, p }: { v: Build; sheet: number; p: Project }) {
   );
 }
 
+const BUILD_TABS = [
+  { id: 'cut', label: 'Cut list' },
+  { id: 'baffles', label: 'Baffles' },
+  { id: 'sheets', label: 'Sheets' },
+  { id: 'bom', label: 'Bill of materials' },
+];
+
 export function BuildView({ project, onChange }: { project: Project; onChange: (p: Project) => void }) {
   const loc = useLocalize();
+  const [tab, setTab] = useTab('build', BUILD_TABS);
+  const printing = usePrinting();
+  /** The open tab's sections (1.41); every section when printing. */
+  const t = (id: string): boolean => printing || tab === id;
   const v = useMemo(() => computeBuild(project), [project]);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState('');
@@ -149,9 +160,20 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
     );
   };
 
+  const strip: StripItem[] = [
+    { label: 'Panels', value: String(v.pieces.length) },
+    { label: 'Sheets', value: `${v.sheets}`, title: `${formatLength(project.shop.sheetLmm, project.units)} x ${formatLength(project.shop.sheetWmm, project.units)} ${project.units}` },
+    { label: 'Waste', value: `${(v.waste * 100).toFixed(0)} %` },
+    { label: 'Warnings', value: warnings.length ? `${warnings.length} to check` : 'none', state: warnings.length ? 'fault' : 'pass', onClick: () => setTab('bom') },
+  ];
   return (
-    <main>
-      <div className="controls build-controls">
+    <DesignPage
+      tabs={BUILD_TABS}
+      tab={tab}
+      onTab={setTab}
+      strip={strip}
+      left={
+        <>
         <section>
           <h2>Walls and sheets</h2>
           <Choice id="material" label="Wall material" value={project.shop.thicknessMm} options={(project.units === 'in' ? MATERIALS_IN : MATERIALS).map((m) => ({ id: m.thicknessMm, label: m.label }))} onPick={(thicknessMm) => setShop({ thicknessMm })} other="Other thickness" />
@@ -167,9 +189,11 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
             <p>Millimetres or inches (fractions such as 3/4 or 1 1/2 work in inches; the Build page and the exported files follow, the box pages stay metric). The project name is used in exported file names.</p>
           </Notes>
         </section>
-      </div>
-
-      <div className="charts one">
+        </>
+      }
+      body={
+        <>
+        {t('cut') && (
         <section>
           <h2>Cut list</h2>
           <table>
@@ -218,7 +242,9 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
           </div>
           {saved && <p className="hint" role="status">{saved}</p>}
         </section>
+        )}
 
+        {t('baffles') && (
         <section>
           <h2>Baffles</h2>
           <div className="drawings">
@@ -296,7 +322,9 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
             )}
           </div>
         </section>
+        )}
 
+        {t('sheets') && (
         <section>
           <h2>Sheets</h2>
           <p className="hint">
@@ -318,7 +346,9 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
             ))}
           </div>
         </section>
+        )}
 
+        {t('bom') && (
         <section>
           <h2>Bill of materials</h2>
           <table>
@@ -364,7 +394,9 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
             </ul>
           </Notes>
         </section>
-      </div>
-    </main>
+        )}
+        </>
+      }
+    />
   );
 }

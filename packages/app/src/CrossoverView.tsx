@@ -5,7 +5,7 @@
 // warnings. Spec: "Crossover filters" to "Crossover optimiser".
 import * as P from '@soundsystemdesigner/physics';
 import { useMemo, useState } from 'react';
-import { shows } from './boxwizard';
+import { PAGE_TABS, shows } from './boxwizard';
 import { Field } from './BoxDesigner';
 import { Chart } from './Chart';
 import {
@@ -31,7 +31,7 @@ import { bomCsv, bomLines, eng, outputName, partsCsv, partsList, schematicSvg } 
 import { openText, saveText } from './desktop';
 import { XoComparePanel } from './XoComparePanel';
 import { type Project, sanitizeProject } from './system';
-import { Choice, Notes } from './ui';
+import { Choice, DesignPage, Notes, type StripItem, usePrinting, useTab } from './ui';
 
 const fmt = (v: number, digits = 1): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(digits));
 
@@ -57,7 +57,9 @@ const TOPOLOGY_LABEL: Record<P.Topology, string> = { 'sk-equal': 'Sallen-Key, eq
 
 export function CrossoverView({ project, onChange, onApply, canUndo, onUndo, wiz }: { project: Project; onChange: (p: Project) => void; onApply: (p: Project) => void; canUndo: boolean; onUndo: () => void; wiz?: string }) {
   /** In the Crossover wizard, only this step's parts show (1.37). */
-  const v = (part: string): boolean => shows('crossover', wiz, part);
+  const [tab, setTab] = useTab('crossover', PAGE_TABS.crossover);
+  const printing = usePrinting();
+  const v = (part: string): boolean => shows('crossover', wiz ?? (printing ? undefined : `@${tab}`), part);
   const [hover, setHover] = useState<number | null>(null);
   const [msg, setMsg] = useState('');
   const [open, setOpen] = useState(0);
@@ -105,10 +107,29 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo, wiz
   };
   const zMax = c.zAmp ? Math.ceil(Math.max(...c.zAmp) / 5) * 5 : 0;
 
+  const zMin = c.zAmp ? Math.min(...c.zAmp) : null;
+  const strip: StripItem[] = wiz
+    ? []
+    : [
+        { label: 'Ways', value: `${xo.ways}, ${passive ? 'passive' : 'active'}` },
+        { label: 'Crossover', value: used.length ? `${used.map((f) => f.toFixed(0)).join(' / ')} Hz` : 'none' },
+        { label: 'Alignment', value: `${ALIGN_LABEL[xo.alignment]} ${xo.order}`, title: 'Alignment and order' },
+        ...(zMin !== null ? [{ label: 'Lowest load on the amp', value: `${fmt(zMin)} Ω`, state: zMin < xo.ampMinLoadOhm ? ('fault' as const) : ('pass' as const) }] : []),
+        { label: 'Warnings', value: c.warnings.length ? `${c.warnings.length} to check` : 'none', state: c.warnings.length ? 'fault' : 'pass', onClick: () => setTab('response') },
+      ];
+  const showLeft = v('ways') || v('points') || v('align') || v('circuit') || v('apply') || v('drivers');
+  const showCharts = v('sum') || v('filters') || v('phase') || v('delay') || (v('zamp') && !!c.zAmp);
+  const showBody = v('polarity') || v('circuits') || v('parts') || v('check') || v('compare');
   return (
-    <>
-    <main>
-      <div className="controls">
+    <DesignPage
+      tabs={wiz ? undefined : PAGE_TABS.crossover}
+      tab={tab}
+      onTab={setTab}
+      wide={!wiz && tab === 'response'}
+      strip={strip}
+      left={
+        showLeft ? (
+          <>
         {(v('ways') || v('points') || v('align') || v('circuit')) && (
         <section>
           <h2>Crossover</h2>
@@ -281,17 +302,23 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo, wiz
           ))}
         </section>
         )}
-      </div>
-
-      <div className="charts one">
-        <div className="charts no-print">
+          </>
+        ) : undefined
+      }
+      charts={
+        showCharts ? (
+          <>
         {v('sum') && <Chart title="Summed level, with each driver" unit="dB SPL" freqs={c.freqs} values={c.sumDb} overlays={ways} yMin={sumMax - 60} yMax={sumMax} yStep={10} vLines={vLines} hover={hover} onHover={setHover} />}
         {v('filters') && <Chart title="Each way's filter, and their sum" unit="dB" freqs={c.freqs} values={c.filterSumDb} overlays={filters} yMin={-60} yMax={6} yStep={6} vLines={vLines} hover={hover} onHover={setHover} />}
           {v('phase') && <Chart title="Summed phase" unit="deg" freqs={c.freqs} values={c.sumPhaseDeg} yMin={-180} yMax={180} yStep={60} vLines={vLines} hover={hover} onHover={setHover} />}
           {v('delay') && <Chart title="Summed group delay" unit="ms" freqs={c.freqs} values={c.sumDelayMs.map((x) => Math.max(-5, Math.min(20, x)))} yMin={-5} yMax={20} yStep={5} vLines={vLines} hover={hover} onHover={setHover} />}
           {v('zamp') && c.zAmp && <Chart title="Impedance the amplifier sees" unit="Ω" freqs={c.freqs} values={c.zAmp} yMin={0} yMax={Math.max(zMax, 5)} yStep={Math.max(zMax, 5) / 5} hLine={{ y: xo.ampMinLoadOhm, label: 'amp minimum' }} vLines={vLines} hover={hover} onHover={setHover} />}
-        </div>
-
+          </>
+        ) : undefined
+      }
+      body={
+        showBody ? (
+          <>
         <div className="bandcards">
         {v('polarity') && (
         <section>
@@ -501,8 +528,9 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo, wiz
           </section>
         )}
         {v('compare') && <XoComparePanel xo={xo} onUse={setXo} />}
-      </div>
-    </main>
-    </>
+          </>
+        ) : undefined
+      }
+    />
   );
 }

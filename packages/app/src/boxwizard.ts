@@ -103,10 +103,19 @@ const PARTS: Record<string, readonly string[]> = {
   'car/@sub': ['sub', 'level'],
   'car/@enclosure': ['enclosure', 'level'],
   'car/@power': ['loud', 'supply', 'level'],
+  'system/@setup': ['template', 'bands', 'points', 'level', 'chart'],
+  'system/@tables': ['tables', 'chart'],
+  'system/@bands': ['trims', 'amps', 'chart'],
+  'crossover/@design': ['ways', 'points', 'align', 'apply', 'sum', 'filters'],
+  'crossover/@drivers': ['drivers', 'sum'],
+  'crossover/@response': ['sum', 'filters', 'phase', 'delay', 'zamp', 'check'],
+  'crossover/@circuit': ['circuit', 'circuits', 'polarity', 'zamp'],
+  'crossover/@parts': ['parts', 'check'],
+  'crossover/@compare': ['compare', 'sum'],
 };
 
 /** The design pages' tabs (1.40), in order; each one's parts are its '@' entry above. */
-export const PAGE_TABS: Record<'box' | 'speaker' | 'car', readonly { id: string; label: string }[]> = {
+export const PAGE_TABS: Record<'box' | 'speaker' | 'car' | 'system' | 'crossover', readonly { id: string; label: string }[]> = {
   box: [
     { id: 'driver', label: 'Driver' },
     { id: 'enclosure', label: 'Enclosure' },
@@ -119,6 +128,19 @@ export const PAGE_TABS: Record<'box' | 'speaker' | 'car', readonly { id: string;
     { id: 'build', label: 'Shape and build' },
     { id: 'drivers', label: 'Drivers' },
     { id: 'readouts', label: 'Readouts' },
+  ],
+  system: [
+    { id: 'setup', label: 'Bands and crossover' },
+    { id: 'tables', label: 'Levels and limits' },
+    { id: 'bands', label: 'Trims and amps' },
+  ],
+  crossover: [
+    { id: 'design', label: 'Design' },
+    { id: 'drivers', label: 'Drivers' },
+    { id: 'response', label: 'Response' },
+    { id: 'circuit', label: 'Circuit' },
+    { id: 'parts', label: 'Parts' },
+    { id: 'compare', label: 'Compare' },
   ],
   car: [
     { id: 'install', label: 'Install' },

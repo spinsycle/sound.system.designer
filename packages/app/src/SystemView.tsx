@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The whole system: bands, crossover points, trims, and the summed response in dB SPL.
 import { useMemo, useState } from 'react';
-import { shows } from './boxwizard';
+import { PAGE_TABS, shows } from './boxwizard';
 import { Field } from './BoxDesigner';
 import { Chart } from './Chart';
 import { ShapeControls } from './ShapeControls';
 import { AMP_LOADS, BAND_RANGES, type Band, COUNT_RANGE, DISTANCE_RANGE, LOWEST_RANGE, MAX_BANDS, type Project, TEMPLATES, XOVER_RANGE, applyTemplate, bandName, computeSystem, levelTrims, sanitizeProject } from './system';
-import { Choice, Notes, Section, useLocalize } from './ui';
+import { Choice, DesignPage, Notes, Section, type StripItem, useLocalize, usePrinting, useTab } from './ui';
 
 const divisors = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1).filter((s) => n % s === 0);
 const wiringLabel = (n: number, s: number): string => (n === 1 ? 'One driver' : s === 1 ? 'All in parallel' : s === n ? 'All in series' : `${s} in series, ${n / s} strings in parallel`);
@@ -16,7 +16,9 @@ const CAUSES = { amp: 'the amp', heat: 'driver power', excursion: 'cone excursio
 export function SystemView({ project, onChange, wiz }: { project: Project; onChange: (p: Project) => void; wiz?: string }) {
   const loc = useLocalize();
   /** In the System wizard, only this step's parts show (1.38). */
-  const v = (part: string): boolean => shows('system', wiz, part);
+  const [tab, setTab] = useTab('system', PAGE_TABS.system);
+  const printing = usePrinting();
+  const v = (part: string): boolean => shows('system', wiz ?? (printing ? undefined : `@${tab}`), part);
   const [hover, setHover] = useState<number | null>(null);
   const [template, setTemplate] = useState(0);
   const c = useMemo(() => computeSystem(project), [project]);
@@ -32,9 +34,27 @@ export function SystemView({ project, onChange, wiz }: { project: Project; onCha
   const peak = Math.max(...c.levelDb, ...audible.flatMap((x) => x.b.levelDb));
   const yMax = Math.ceil((peak + 3) / 10) * 10;
 
+  const lb = c.limits.limitingBand;
+  const strip: StripItem[] = wiz
+    ? []
+    : [
+        { label: 'Bands', value: String(project.nBands) },
+        { label: 'Crossover', value: c.xover.length ? c.xover.map((f) => `${f.toFixed(0)}`).join(' / ') + ' Hz' : 'none' },
+        { label: 'Loudest, average', value: lb >= 0 ? `${(c.limits.referenceDb + c.limits.headroomDb).toFixed(0)} dB SPL` : 'none', title: `At ${project.distanceM} m, before the first band stops` },
+        { label: 'Stops first', value: lb >= 0 ? `${c.bands[lb]!.name}, ${CAUSES[c.bands[lb]!.limits.cause]}` : 'none' },
+        { label: 'Warnings', value: c.warnings.length ? `${c.warnings.length} to check` : 'none', state: c.warnings.length ? 'fault' : 'pass', onClick: () => setTab('tables') },
+      ];
+  const showLeft = v('template') || v('bands') || v('points') || v('level');
+  const showBody = v('tables') || v('trims') || v('amps');
   return (
-    <main>
-      <div className="controls">
+    <DesignPage
+      tabs={wiz ? undefined : PAGE_TABS.system}
+      tab={tab}
+      onTab={setTab}
+      strip={strip}
+      left={
+        showLeft ? (
+          <>
         {(v('template') || v('bands') || v('points') || v('level')) && (
         <Section title="System">
           {v('template') && (
@@ -87,9 +107,12 @@ export function SystemView({ project, onChange, wiz }: { project: Project; onCha
         </Section>
         )}
 
-      </div>
-
-      <div className="charts one">
+          </>
+        ) : undefined
+      }
+      charts={
+        v('chart') ? (
+          <>
         {v('chart') && (
         <Chart
           title="System level"
@@ -105,6 +128,12 @@ export function SystemView({ project, onChange, wiz }: { project: Project; onCha
           onHover={setHover}
         />
         )}
+          </>
+        ) : undefined
+      }
+      body={
+        showBody ? (
+          <>
         {v('tables') && (
         <Section title="Bands">
           <div className="tables2">
@@ -261,7 +290,9 @@ export function SystemView({ project, onChange, wiz }: { project: Project; onCha
           })}
         </div>
         )}
-      </div>
-    </main>
+          </>
+        ) : undefined
+      }
+    />
   );
 }
