@@ -4,7 +4,7 @@
 // each driver slot, and the summed response with the baffle step.
 import * as P from '@soundsystemdesigner/physics';
 import { useMemo, useState } from 'react';
-import { shows } from './boxwizard';
+import { PAGE_TABS, shows } from './boxwizard';
 import { DriverPicker } from './drivers/DriverPicker';
 import { slotKinds } from './drivers/pick';
 import { type DriverDb, emptyDb } from './drivers/library';
@@ -36,7 +36,7 @@ import {
 import { BOX_RANGES, CUSTOM_CLASS, CUSTOM_RANGES, type Design, PR_RANGES, type PassiveDesign, passiveDefaults } from './model';
 import { type Project, sanitizeProject } from './system';
 import { ViewerDock } from './Viewer3D';
-import { Section, Notes, useLocalize } from './ui';
+import { DesignPage, Section, Notes, type StripItem, useLocalize, useTab } from './ui';
 
 /** The box kinds a speaker slot is built as. */
 const SLOT_BOXES = [
@@ -47,7 +47,8 @@ const SLOT_BOXES = [
 
 export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { project: Project; onChange: (p: Project) => void; db?: DriverDb; wiz?: string }) {
   const loc = useLocalize();
-  const v = (part: string): boolean => shows('speaker', wiz, part);
+  const [tab, setTab] = useTab('speaker', PAGE_TABS.speaker);
+  const v = (part: string): boolean => shows('speaker', wiz ?? `@${tab}`, part);
   const [hover, setHover] = useState<number | null>(null);
   const [template, setTemplate] = useState(1);
   const sp = project.speaker;
@@ -64,9 +65,20 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
   const multi = arr.slots.some((s) => s.count > 1);
   const nCross = arr.slots.length - 1;
 
+  const strip: StripItem[] = [
+    { label: 'Sensitivity', value: `${c.sensitivityDb.toFixed(1)} dB`, title: 'Sensitivity, 300 Hz to 3 kHz, at 2.83 V per driver, 1 m' },
+    { label: 'Baffle step', value: c.stepHz > 0 ? `${c.stepHz.toFixed(0)} Hz` : 'off' },
+    ...(wiz ? [] : [{ label: 'Warnings', value: c.warnings.length ? `${c.warnings.length} to check` : 'none', state: c.warnings.length ? ('fault' as const) : ('pass' as const), onClick: () => setTab('readouts') }]),
+  ];
   return (
-    <main>
-      <div className="controls">
+    <DesignPage
+      tabs={wiz ? undefined : PAGE_TABS.speaker}
+      tab={tab}
+      onTab={setTab}
+      viewer={<ViewerDock project={project} focusBand={0} onChange={onChange} />}
+      strip={strip}
+      left={
+        <>
         {v('speaker') && (
         <Section title="Speaker">
           <div className="field stacked">
@@ -115,6 +127,10 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
               onChange={(v) => set({ xover: sp.xover.map((x, i) => (i === k ? v : x)) })}
             />
           ))}
+        </Section>
+        )}
+        {v('speakerbuild') && (
+        <Section title="Shape and build">
           <ShapeControls idp="sp" shape={sp.shape} onChange={(shape) => set({ shape })} />
           {multi && (
             <div className="field">
@@ -184,27 +200,6 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
         </Section>
         )}
 
-      </div>
-
-      <div className="charts one">
-        <div className="pair">
-        {v('viewer') && <ViewerDock project={project} focusBand={0} onChange={onChange} />}
-        {v('level') && (
-        <Chart
-          title="Speaker level"
-          unit="dB SPL"
-          freqs={c.freqs}
-          values={c.levelDb}
-          overlays={c.slots.map((s, k) => ({ label: s.name, values: s.levelDb, className: `overlay band-line band-${k}` }))}
-          yMin={yMax - 60}
-          yMax={yMax}
-          yStep={10}
-          vLines={[...c.xover.slice(0, nCross).map((f, k) => ({ f, label: `x${k + 1}` })), ...(c.stepHz > 0 ? [{ f: c.stepHz, label: 'step' }] : [])]}
-          hover={hover}
-          onHover={setHover}
-        />
-        )}
-        </div>
         {v('readouts') && (
         <Section title="Readouts">
           <table>
@@ -307,7 +302,27 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
           })}
         </div>
         )}
-      </div>
-    </main>
+        </>
+      }
+      charts={
+        <>
+        {v('level') && (
+        <Chart
+          title="Speaker level"
+          unit="dB SPL"
+          freqs={c.freqs}
+          values={c.levelDb}
+          overlays={c.slots.map((s, k) => ({ label: s.name, values: s.levelDb, className: `overlay band-line band-${k}` }))}
+          yMin={yMax - 60}
+          yMax={yMax}
+          yStep={10}
+          vLines={[...c.xover.slice(0, nCross).map((f, k) => ({ f, label: `x${k + 1}` })), ...(c.stepHz > 0 ? [{ f: c.stepHz, label: 'step' }] : [])]}
+          hover={hover}
+          onHover={setHover}
+        />
+        )}
+        </>
+      }
+    />
   );
 }

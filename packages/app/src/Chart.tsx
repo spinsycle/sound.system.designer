@@ -4,7 +4,7 @@
 import { type MouseEvent, useEffect, useRef, useState } from 'react';
 
 const W0 = 480;
-const H = 240;
+const H0 = 240;
 /** CSS pixels per chart unit (1.28): a chart wider than W0 * SCALE grows its axis instead of growing taller, so text stays one size. */
 const SCALE = 1.4;
 const M = { l: 46, r: 12, t: 12, b: 26 };
@@ -42,12 +42,17 @@ export interface ChartProps {
 }
 
 export function Chart(p: ChartProps) {
-  const fig = useRef<HTMLElement>(null);
-  const [W, setW] = useState(W0);
+  const plot = useRef<HTMLDivElement>(null);
+  const [{ W, H }, setSize] = useState({ W: W0, H: H0 });
   useEffect(() => {
-    const el = fig.current;
+    const el = plot.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(([e]) => setW(Math.max(W0, Math.round(e!.contentRect.width / SCALE))));
+    // in a page that fits the window (1.40) the plot fills the height it is given, at the same text size; elsewhere it keeps 240 high
+    const fill = el.closest('.fill-charts') !== null;
+    const ro = new ResizeObserver(([e]) => {
+      const r = e!.contentRect;
+      setSize(fill ? { W: Math.max(240, Math.round(r.width / SCALE)), H: Math.max(120, Math.round(r.height / SCALE)) } : { W: Math.max(W0, Math.round(r.width / SCALE)), H: H0 });
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -74,11 +79,12 @@ export function Chart(p: ChartProps) {
   const hv = p.hover === null ? null : { f: p.freqs[p.hover]!, v: p.values[p.hover]! };
 
   return (
-    <figure className="chart" ref={fig}>
+    <figure className="chart">
       <figcaption>
         <span>{p.title}</span>
         <span className="chart-readout">{hv ? `${hv.f < 100 ? hv.f.toFixed(1) : hv.f.toFixed(0)} Hz: ${hv.v.toFixed(Math.abs(hv.v) < 100 ? 2 : 0)} ${p.unit}` : p.unit}</span>
       </figcaption>
+      <div className="plot" ref={plot}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${p.title} against frequency`} onMouseMove={move} onMouseLeave={() => p.onHover(null)}>
         <clipPath id={clip}>
           <rect x={M.l} y={M.t} width={W - M.l - M.r} height={H - M.t - M.b} />
@@ -122,6 +128,7 @@ export function Chart(p: ChartProps) {
         </g>
         <rect className="frame" x={M.l} y={M.t} width={W - M.l - M.r} height={H - M.t - M.b} />
       </svg>
+      </div>
       {p.overlays && p.overlays.length > 0 && (
         <ul className="legend">
           {p.overlays.map((o) => (
@@ -140,6 +147,7 @@ export function Chart(p: ChartProps) {
 
 /** The horn drawn to scale as a round section: the ideal flare, and the straight panels when the builder gave them. */
 export function ProfileChart(p: { lengthM: number; ideal: readonly { x: number; area: number }[]; built: readonly { x: number; area: number }[] | null }) {
+  const H = H0;
   const r = (area: number): number => Math.sqrt(area / Math.PI);
   const rMax = r(p.ideal[p.ideal.length - 1]!.area);
   const pad = 14;

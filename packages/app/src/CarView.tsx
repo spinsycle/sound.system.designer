@@ -4,7 +4,7 @@
 // and the in-car response with the limits.
 import * as P from '@soundsystemdesigner/physics';
 import { useMemo, useState } from 'react';
-import { shows } from './boxwizard';
+import { PAGE_TABS, shows } from './boxwizard';
 import { DriverPicker } from './drivers/DriverPicker';
 import { CAR_SUB_KINDS } from './drivers/pick';
 import { type DriverDb, emptyDb } from './drivers/library';
@@ -53,7 +53,7 @@ import type { DriverKind } from './drivers/entry';
 import { BOX_KINDS, BOX_RANGES, BP6_RANGES, BP8_LAYOUTS, BP8_RANGES, CUSTOM_CLASS, CUSTOM_RANGES, type Design, EXTRA_RANGES, PR_RANGES, type PassiveDesign, passiveDefaults } from './model';
 import { type Project, sanitizeProject } from './system';
 import { ViewerDock } from './Viewer3D';
-import { Choice, Section, Notes, useLocalize } from './ui';
+import { Choice, DesignPage, Section, Notes, type StripItem, useLocalize, useTab } from './ui';
 
 const CAUSES = { amp: 'the amp', heat: 'driver power', excursion: 'cone excursion' } as const;
 const divisors = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1).filter((s) => n % s === 0);
@@ -74,7 +74,8 @@ const CAR_CLASS_GROUPS = [
 
 export function CarView({ project, onChange, db = emptyDb(), wiz }: { project: Project; onChange: (p: Project) => void; db?: DriverDb; wiz?: string }) {
   const loc = useLocalize();
-  const vis = (part: string): boolean => shows('car', wiz, part);
+  const [tab, setTab] = useTab('car', PAGE_TABS.car);
+  const vis = (part: string): boolean => shows('car', wiz ?? `@${tab}`, part);
   const [hover, setHover] = useState<number | null>(null);
   const [template, setTemplate] = useState(0);
   const c = project.car;
@@ -114,9 +115,23 @@ export function CarView({ project, onChange, db = emptyDb(), wiz }: { project: P
   const lowLoad = v.limits.minLoadOhm < v.limits.amplifierMinLoadOhm;
   const fit = build.fit;
 
+  const warnCount = new Set([...v.warnings, ...el.warnings, ...sys.warnings, ...build.warnings]).size;
+  const strip: StripItem[] = [
+    { label: 'Average level', value: `${fmt(v.averageDb)} dB SPL`, title: 'Average level, 25 to 120 Hz, at 2.83 V, 1 m, with the cabin gain' },
+    { label: 'Load on the amp', value: `${fmt(v.limits.minLoadOhm)} Ω`, state: lowLoad ? 'fault' : 'pass' },
+    { label: 'Fuse at the battery', value: `${el.fuseA} A` },
+    { label: 'Alternator', value: `${el.alternatorMarginA < 0 ? '' : '+'}${fmt(el.alternatorMarginA)} A`, state: el.alternatorMarginA < 0 ? 'fault' : 'pass', title: 'Alternator margin left over with the amp playing music' },
+    ...(wiz ? [] : [{ label: 'Warnings', value: warnCount ? `${warnCount} to check` : 'none', state: warnCount ? ('fault' as const) : ('pass' as const), onClick: () => setTab('power') }]),
+  ];
   return (
-    <main>
-      <div className="controls">
+    <DesignPage
+      tabs={wiz ? undefined : PAGE_TABS.car}
+      tab={tab}
+      onTab={setTab}
+      viewer={<ViewerDock project={project} focusBand={0} onChange={onChange} />}
+      strip={strip}
+      left={
+        <>
         {vis('install') && (
         <Section title="Install">
           <div className="field stacked">
@@ -297,45 +312,6 @@ export function CarView({ project, onChange, db = emptyDb(), wiz }: { project: P
         </Section>
         )}
 
-      </div>
-
-      <div className="charts one">
-        <div className="pair">
-        {vis('viewer') && <ViewerDock project={project} focusBand={0} onChange={onChange} />}
-        {vis('level') && (fr.enabled ? (
-          <Chart
-            title="In-car level, sub and fronts"
-            unit="dB SPL"
-            freqs={sys.freqs}
-            values={sys.totalDb}
-            overlays={[
-              { label: 'Sub', values: sys.subDb, className: 'overlay band-line band-0' },
-              { label: fr.type === 'coaxial' ? 'Coaxial' : 'Front woofer', values: sys.wooferDb, className: 'overlay band-line band-1' },
-              ...(sys.tweeterDb ? [{ label: 'Tweeter', values: sys.tweeterDb, className: 'overlay band-line band-2' }] : []),
-            ]}
-            yMin={sysMax - 60}
-            yMax={sysMax}
-            yStep={10}
-            vLines={sys.xover.map((f, k) => ({ f, label: `x${k + 1}` }))}
-            hover={hover}
-            onHover={setHover}
-          />
-        ) : (
-        <Chart
-          title="In-car level"
-          unit="dB SPL"
-          freqs={v.freqs}
-          values={v.levelDb}
-          overlays={[{ label: 'Without cabin gain', values: v.freeDb, className: 'overlay band-line band-1' }]}
-          yMin={yMax - 50}
-          yMax={yMax}
-          yStep={10}
-          vLines={[{ f: c.subsonicHz, label: 'subsonic' }, ...(d.type === 'sealed' ? [] : [{ f: d.tuneHz, label: 'tuned' }])]}
-          hover={hover}
-          onHover={setHover}
-        />
-        ))}
-        </div>
         {vis('loud') && (
         <Section title="How loud it goes">
           <table>
@@ -514,7 +490,45 @@ export function CarView({ project, onChange, db = emptyDb(), wiz }: { project: P
           </Section>
           )}
         </div>
-      </div>
-    </main>
+        </>
+      }
+      charts={
+        <>
+        {vis('level') && (fr.enabled ? (
+          <Chart
+            title="In-car level, sub and fronts"
+            unit="dB SPL"
+            freqs={sys.freqs}
+            values={sys.totalDb}
+            overlays={[
+              { label: 'Sub', values: sys.subDb, className: 'overlay band-line band-0' },
+              { label: fr.type === 'coaxial' ? 'Coaxial' : 'Front woofer', values: sys.wooferDb, className: 'overlay band-line band-1' },
+              ...(sys.tweeterDb ? [{ label: 'Tweeter', values: sys.tweeterDb, className: 'overlay band-line band-2' }] : []),
+            ]}
+            yMin={sysMax - 60}
+            yMax={sysMax}
+            yStep={10}
+            vLines={sys.xover.map((f, k) => ({ f, label: `x${k + 1}` }))}
+            hover={hover}
+            onHover={setHover}
+          />
+        ) : (
+        <Chart
+          title="In-car level"
+          unit="dB SPL"
+          freqs={v.freqs}
+          values={v.levelDb}
+          overlays={[{ label: 'Without cabin gain', values: v.freeDb, className: 'overlay band-line band-1' }]}
+          yMin={yMax - 50}
+          yMax={yMax}
+          yStep={10}
+          vLines={[{ f: c.subsonicHz, label: 'subsonic' }, ...(d.type === 'sealed' ? [] : [{ f: d.tuneHz, label: 'tuned' }])]}
+          hover={hover}
+          onHover={setHover}
+        />
+        ))}
+        </>
+      }
+    />
   );
 }

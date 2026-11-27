@@ -2,6 +2,15 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.40.0 (2026-11-26)
+
+- **Box, home speaker and car pages fit the window** (second of the UI redesign): tabs on the left with their settings, the 3D view always in view top right, the open tab's plots under it filling the space, a strip of readings along the bottom. The tab you were on is remembered.
+- Box tabs: Driver, Enclosure, Layout, Response (all five plots), Compare. Home speaker: Cabinet, Shape and build, Drivers, Readouts. Car: Install, Subwoofer, Enclosure, Level and power.
+- Readings strip: the page's key numbers, load and alternator margin green or scarlet, and a Warnings tile that opens the tab listing them.
+- Brief and Save or load fold down from the top bar; a running brief keeps running while folded.
+- Wizard steps that show a design page fit the window the same way, 3D on every step.
+- Selected buttons are outlined, not filled. A tab longer than the window scrolls inside its own panel. No change to designs, results or project files.
+
 ## 1.39.0 (2026-11-26)
 
 - **New look and frame** (first of the UI redesign, 1.39 to 1.42): a sidebar replaces the header buttons. Design (PA system, Home speaker, Car subwoofer, Crossover; the design you are on lists its own pages: System, each band's box, Build), Wizards, Tools (Library, Drivers, Driver Probe, Price list, Estimate / Invoice), About with the version at the bottom. Under 900 px wide it shrinks to icons.

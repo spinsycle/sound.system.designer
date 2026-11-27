@@ -69,7 +69,7 @@ const PARTS: Record<string, readonly string[]> = {
   'box/check': ['result', 'response', 'excursion', 'impedance', 'phase', 'groupdelay', 'viewer', 'profile'],
   // home speaker page
   'speaker/drivers': ['slots', 'level'],
-  'speaker/box': ['speaker', 'viewer', 'level'],
+  'speaker/box': ['speaker', 'speakerbuild', 'viewer', 'level'],
   'speaker/check': ['readouts', 'level', 'viewer'],
   // car page
   'car/install': ['install', 'front'],
@@ -89,6 +89,43 @@ const PARTS: Record<string, readonly string[]> = {
   'system/amps': ['amps', 'tables', 'chart'],
   'system/level': ['level', 'trims', 'chart'],
   'system/check': ['chart', 'tables'],
+  // the design pages' tabs (1.40): '@' marks a tab, not a wizard step; the 3D view is not a part, it always shows
+  'box/@driver': ['driver', 'response', 'impedance'],
+  'box/@enclosure': ['boxtype', 'boxfields', 'cookbook', 'designers', 'pr', 'tl', 'horn', 'profile', 'response', 'excursion'],
+  'box/@build': ['layout', 'cabinet', 'panels', 'response'],
+  'box/@response': ['result', 'response', 'excursion', 'impedance', 'phase', 'groupdelay', 'profile'],
+  'box/@compare': ['compare', 'finder', 'response'],
+  'speaker/@cabinet': ['speaker', 'level'],
+  'speaker/@build': ['speakerbuild', 'level'],
+  'speaker/@drivers': ['slots', 'level'],
+  'speaker/@readouts': ['readouts', 'level'],
+  'car/@install': ['install', 'front', 'level'],
+  'car/@sub': ['sub', 'level'],
+  'car/@enclosure': ['enclosure', 'level'],
+  'car/@power': ['loud', 'supply', 'level'],
+};
+
+/** The design pages' tabs (1.40), in order; each one's parts are its '@' entry above. */
+export const PAGE_TABS: Record<'box' | 'speaker' | 'car', readonly { id: string; label: string }[]> = {
+  box: [
+    { id: 'driver', label: 'Driver' },
+    { id: 'enclosure', label: 'Enclosure' },
+    { id: 'build', label: 'Layout' },
+    { id: 'response', label: 'Response' },
+    { id: 'compare', label: 'Compare' },
+  ],
+  speaker: [
+    { id: 'cabinet', label: 'Cabinet' },
+    { id: 'build', label: 'Shape and build' },
+    { id: 'drivers', label: 'Drivers' },
+    { id: 'readouts', label: 'Readouts' },
+  ],
+  car: [
+    { id: 'install', label: 'Install' },
+    { id: 'sub', label: 'Subwoofer' },
+    { id: 'enclosure', label: 'Enclosure' },
+    { id: 'power', label: 'Level and power' },
+  ],
 };
 
 /** Whether a page part shows in a wizard step; true outside the wizard. */

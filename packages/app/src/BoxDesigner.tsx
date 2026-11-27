@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Spinsycle
 // SPDX-License-Identifier: AGPL-3.0-only
 import * as P from '@soundsystemdesigner/physics';
-import { shows } from './boxwizard';
+import { PAGE_TABS, shows } from './boxwizard';
 // One box or horn: driver, enclosure, plots. Edits a Design it is given; the app shell owns and stores it.
 import { type ReactNode, useMemo, useState } from 'react';
 import { Chart, ProfileChart, niceScale } from './Chart';
@@ -50,7 +50,7 @@ import {
   tqwtSettingsFor,
   singleDriverOf,
 } from './model';
-import { Choice, Section, Notes, useLocalize, useUnitSystem } from './ui';
+import { Choice, DesignPage, Section, Notes, type StripItem, stripOf, useLocalize, useTab, useUnitSystem } from './ui';
 import { displayUnit } from './units';
 
 export const show =(v: number): string => String(Number(v.toPrecision(4)));
@@ -116,8 +116,9 @@ export function FillControl({ design, onChange, idp = 'fill' }: { design: Design
 export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox, wallM, db = emptyDb(), portPowerW, viewer, cabinet, kinds, wiz }: { wiz?: string; kinds?: readonly DriverKind[]; design: Design; onChange: (d: Design) => void; count?: number; perBox?: number; onPerBox?: (n: number) => void; wallM?: number; db?: DriverDb; portPowerW?: number; viewer?: ReactNode; cabinet?: ReactNode }) {
   const loc = useLocalize();
   const us = useUnitSystem();
-  /** In the Box wizard, only this step's parts show (1.36). */
-  const v = (part: string): boolean => shows('box', wiz, part);
+  /** In the Box wizard, only this step's parts show (1.36); outside it, the open tab's (1.40). */
+  const [tab, setTab] = useTab('box', PAGE_TABS.box);
+  const v = (part: string): boolean => shows('box', wiz ?? `@${tab}`, part);
   const [hover, setHover] = useState<number | null>(null);
   const c = useMemo(() => compute(design, wallM, portPowerW), [design, wallM, portPowerW]);
 
@@ -216,10 +217,21 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
   const gd = niceScale(Math.min(Math.max(top('groupDelayMs'), 1), 100));
   const common = { freqs: c.freqs, hover, onHover: setHover, vLines: c.markers };
 
+  const strip: StripItem[] = [
+    ...stripOf([...c.readouts, ...c.extras], ['F3', 'Level in the passband', 'Highest steady level', 'Port air speed', 'Port length'], loc),
+    { label: 'Warnings', value: c.warnings.length ? `${c.warnings.length} to check` : 'none', state: c.warnings.length ? ('fault' as const) : ('pass' as const), onClick: () => setTab('response') },
+  ];
+
   return (
-    <>
-      <main>
-        <div className="controls">
+    <DesignPage
+      tabs={wiz ? undefined : PAGE_TABS.box}
+      tab={tab}
+      onTab={setTab}
+      wide={!wiz && tab === 'response'}
+      viewer={viewer}
+      strip={wiz ? undefined : strip}
+      left={
+        <>
           {v('driver') && (
           <Section title="Driver">
             <DriverPicker id="driver-class" label="Driver" design={design} db={db} onChange={set} kinds={kinds} />
@@ -599,16 +611,6 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
               </table>
             </Section>
           )}
-        </div>
-
-        <div className="charts">
-          {v('viewer') && viewer}
-          {v('profile') && c.horn && <ProfileChart lengthM={c.horn.lengthM} ideal={c.horn.ideal} built={c.horn.built} />}
-          {v('response') && <Chart {...common} title="Response" unit="dB" values={c.curves.responseDb} overlays={c.overlays.responseDb} yMin={-36} yMax={respTop} yStep={respTop > 24 ? 12 : 6} />}
-          {v('excursion') && <Chart {...common} title={`Cone excursion at ${show(design.powerW)} W`} unit="mm peak" values={c.curves.excursionMm} overlays={c.overlays.excursionMm} yMin={0} yMax={exc.max} yStep={exc.step} hLine={{ y: xmaxMm, label: 'Xmax' }} />}
-          {v('impedance') && <Chart {...common} title="Impedance" unit="Ω" values={c.curves.impedanceOhm} overlays={c.overlays.impedanceOhm} yMin={0} yMax={imp.max} yStep={imp.step} />}
-          {v('phase') && <Chart {...common} title="Impedance phase" unit="°" values={c.curves.phaseDeg} overlays={c.overlays.phaseDeg} yMin={-90} yMax={90} yStep={30} />}
-          {v('groupdelay') && <Chart {...common} title="Group delay" unit="ms" values={c.curves.groupDelayMs} overlays={c.overlays.groupDelayMs} yMin={0} yMax={gd.max} yStep={gd.step} />}
           {v('result') && (
           <Section title="Result" className="span-all">
             <dl className="sheet cols">
@@ -643,8 +645,18 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
               {v('finder') && <DriverFinder design={design} db={db} wallM={wallM} onUse={onChange} />}
             </>
           )}
-        </div>
-      </main>
-    </>
+        </>
+      }
+      charts={
+        <>
+          {v('profile') && c.horn && <ProfileChart lengthM={c.horn.lengthM} ideal={c.horn.ideal} built={c.horn.built} />}
+          {v('response') && <Chart {...common} title="Response" unit="dB" values={c.curves.responseDb} overlays={c.overlays.responseDb} yMin={-36} yMax={respTop} yStep={respTop > 24 ? 12 : 6} />}
+          {v('excursion') && <Chart {...common} title={`Cone excursion at ${show(design.powerW)} W`} unit="mm peak" values={c.curves.excursionMm} overlays={c.overlays.excursionMm} yMin={0} yMax={exc.max} yStep={exc.step} hLine={{ y: xmaxMm, label: 'Xmax' }} />}
+          {v('impedance') && <Chart {...common} title="Impedance" unit="Ω" values={c.curves.impedanceOhm} overlays={c.overlays.impedanceOhm} yMin={0} yMax={imp.max} yStep={imp.step} />}
+          {v('phase') && <Chart {...common} title="Impedance phase" unit="°" values={c.curves.phaseDeg} overlays={c.overlays.phaseDeg} yMin={-90} yMax={90} yStep={30} />}
+          {v('groupdelay') && <Chart {...common} title="Group delay" unit="ms" values={c.curves.groupDelayMs} overlays={c.overlays.groupDelayMs} yMin={0} yMax={gd.max} yStep={gd.step} />}
+        </>
+      }
+    />
   );
 }

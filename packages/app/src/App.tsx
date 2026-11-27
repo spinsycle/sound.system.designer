@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The shell: owns the project, stores it in the browser, and shows either the system or one band's box.
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
-import { AudioWaveform, Box, Car, Database, FolderOpen, Gauge, Hammer, House, Info, LayoutGrid, Library, type LucideIcon, Receipt, Save, Tags, Wand } from 'lucide-react';
+import { AudioWaveform, Box, Car, Database, FolderOpen, Gauge, Hammer, House, Info, LayoutGrid, Library, type LucideIcon, Receipt, Save, ClipboardList, Tags, Wand } from 'lucide-react';
 import { BoxDesigner } from './BoxDesigner';
 import { APP_NAME, APP_VERSION, LICENCE, SOURCE_URL } from './about';
 import { BriefPanel } from './BriefPanel';
@@ -154,6 +154,8 @@ export function App() {
   const build = !xover && project.view === 'build';
   const design = page === null;
   /** Open a design page: leaves any tool or wizard page. */
+  /** The Brief or the save/load bar, folded down from the top bar (1.40). */
+  const [drop, setDrop] = useState<'brief' | 'saved' | null>(null);
   const go = (patch: Partial<Project>): void => {
     setPage(null);
     set(patch);
@@ -225,6 +227,16 @@ export function App() {
             {fileMsg}
           </span>
         )}
+        {design && !build && (
+          <div className="actions">
+            <button type="button" aria-expanded={drop === 'brief'} className={drop === 'brief' ? 'on' : ''} onClick={() => setDrop(drop === 'brief' ? null : 'brief')}>
+              <ClipboardList size={14} aria-hidden /> Brief
+            </button>
+            <button type="button" aria-expanded={drop === 'saved'} className={drop === 'saved' ? 'on' : ''} onClick={() => setDrop(drop === 'saved' ? null : 'saved')}>
+              <Library size={14} aria-hidden /> Save or load
+            </button>
+          </div>
+        )}
         <span className="spacer" />
         <div className="segmented" role="radiogroup" aria-label="Units">
           {UNIT_SYSTEMS.map((s) => (
@@ -241,6 +253,17 @@ export function App() {
             <FolderOpen size={14} aria-hidden /> Open project
           </button>
         </div>
+        {design && !build && (
+          <>
+            {/* kept mounted while folded, so a running brief is not cut off (1.40) */}
+            <div className="drop" hidden={drop !== 'brief'}>
+              <BriefPanel key={xover ? 'crossover' : speaker ? 'speaker' : car ? 'car' : box ? 'box' : 'system'} mode={xover ? 'crossover' : speaker ? 'speaker' : car ? 'car' : box ? 'box' : 'system'} library={library} xo={project.xo} onLoadSystem={loadSystem} onLoadBox={loadBox} onLoadSpeaker={loadSpeaker} onLoadCar={loadCar} onLoadXo={(xo) => { setUndo(project); setProject(sanitizeProject({ ...project, xo })); }} canUndo={undo !== null} onUndo={() => { if (undo) { setProject(undo); setUndo(null); } }} />
+            </div>
+            <div className="drop" hidden={drop !== 'saved'}>
+              <SavedBar key={`saved-${xover ? 'crossover' : speaker ? 'speaker' : car ? 'car' : box ? 'box' : 'system'}`} type={xover ? 'crossover' : speaker ? 'speaker' : car ? 'car' : box ? 'box' : 'system'} items={saved} onItems={changeSaved} project={project} onLoad={loadSaved} />
+            </div>
+          </>
+        )}
       </header>
 
       <div className="content">
@@ -286,8 +309,6 @@ export function App() {
         <ProbeView onClose={() => setPage(null)} db={db} onDb={changeDb} onOpenDrivers={() => setPage('drivers')} />
       ) : (
         <>
-      {!build && <SavedBar key={`saved-${xover ? 'crossover' : speaker ? 'speaker' : car ? 'car' : box ? 'box' : 'system'}`} type={xover ? 'crossover' : speaker ? 'speaker' : car ? 'car' : box ? 'box' : 'system'} items={saved} onItems={changeSaved} project={project} onLoad={loadSaved} />}
-      {!build && <BriefPanel key={xover ? 'crossover' : speaker ? 'speaker' : car ? 'car' : box ? 'box' : 'system'} mode={xover ? 'crossover' : speaker ? 'speaker' : car ? 'car' : box ? 'box' : 'system'} library={library} xo={project.xo} onLoadSystem={loadSystem} onLoadBox={loadBox} onLoadSpeaker={loadSpeaker} onLoadCar={loadCar} onLoadXo={(xo) => { setUndo(project); setProject(sanitizeProject({ ...project, xo })); }} canUndo={undo !== null} onUndo={() => { if (undo) { setProject(undo); setUndo(null); } }} />}
 
       {xover ? (
         <CrossoverView project={project} onChange={setProject} onApply={(p) => { setUndo(project); setProject(p); }} canUndo={undo !== null} onUndo={() => { if (undo) { setProject(undo); setUndo(null); } }} />
