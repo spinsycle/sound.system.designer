@@ -1,7 +1,8 @@
 // Copyright (C) 2026 Spinsycle
 // SPDX-License-Identifier: AGPL-3.0-only
 // The shell: owns the project, stores it in the browser, and shows either the system or one band's box.
-import { useEffect, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useState } from 'react';
+import { AudioWaveform, Box, Car, Database, FolderOpen, Gauge, Hammer, House, Info, LayoutGrid, Library, type LucideIcon, Receipt, Save, Tags, Wand } from 'lucide-react';
 import { BoxDesigner } from './BoxDesigner';
 import { APP_NAME, APP_VERSION, LICENCE, SOURCE_URL } from './about';
 import { BriefPanel } from './BriefPanel';
@@ -71,8 +72,7 @@ export function App() {
   /** The last thing Save or Open project did, in plain words. */
   const [fileMsg, setFileMsg] = useState('');
   /** A page that replaces the design while it is open: Drivers, Driver Probe, the price list or the invoice. */
-  const [page, setPage] = useState<'drivers' | 'probe' | 'prices' | 'invoice' | 'library' | 'boxwiz' | 'xowiz' | 'syswiz' | null>(null);
-  const toggle = (which: NonNullable<typeof page>): void => setPage((now) => (now === which ? null : which));
+  const [page, setPage] = useState<'drivers' | 'probe' | 'prices' | 'invoice' | 'library' | 'boxwiz' | 'xowiz' | 'syswiz' | 'about' | null>(null);
   /** The price list, shared by every project (1.21). */
   const [catalog, setCatalog] = useState<Catalog>(() => loadCatalog());
   const changeCatalog = (next: Catalog): void => {
@@ -152,41 +152,80 @@ export function App() {
   const xover = project.kind === 'crossover';
   const box = !speaker && !car && !xover && project.view === 'box';
   const build = !xover && project.view === 'build';
+  const design = page === null;
+  /** Open a design page: leaves any tool or wizard page. */
+  const go = (patch: Partial<Project>): void => {
+    setPage(null);
+    set(patch);
+  };
+  const views = (k: Project['kind']): { label: string; on: boolean; patch: Partial<Project> }[] =>
+    project.kind !== k || k === 'crossover'
+      ? []
+      : [
+          { label: k === 'speaker' ? 'Speaker' : k === 'car' ? 'Subwoofer' : 'System', on: design && !box && !build, patch: { view: 'system' } },
+          ...(k === 'system'
+            ? project.bands.slice(0, project.nBands).map((_, i) => ({ label: project.nBands === 1 ? 'Box' : `${bandName(project.nBands, i)} box`, on: design && box && project.selected === i, patch: { view: 'box' as const, selected: i } }))
+            : []),
+          { label: 'Build', on: design && build, patch: { view: 'build' } },
+        ];
+  const kinds = [
+    { kind: 'system' as const, label: 'PA system', icon: LayoutGrid },
+    { kind: 'speaker' as const, label: 'Home speaker', icon: House },
+    { kind: 'car' as const, label: 'Car subwoofer', icon: Car },
+    { kind: 'crossover' as const, label: 'Crossover', icon: AudioWaveform },
+  ];
+  const tools = [
+    { id: 'syswiz' as const, label: 'System wizard', icon: Wand, group: 'Wizards' },
+    { id: 'boxwiz' as const, label: 'Box wizard', icon: Box },
+    { id: 'xowiz' as const, label: 'Crossover wizard', icon: AudioWaveform },
+    { id: 'library' as const, label: 'Library', icon: Library, group: 'Tools' },
+    { id: 'drivers' as const, label: 'Drivers', icon: Database },
+    { id: 'probe' as const, label: 'Driver Probe', icon: Gauge },
+    { id: 'prices' as const, label: 'Price list', icon: Tags },
+    { id: 'invoice' as const, label: 'Estimate / Invoice', icon: Receipt },
+  ];
+  const kindLabel = kinds.find((k) => k.kind === project.kind)!.label;
+  const crumb = page ? (page === 'about' ? 'About' : tools.find((t) => t.id === page)!.label) : xover ? kindLabel : (views(project.kind).find((v) => v.on)?.label ?? kindLabel);
 
   return (
     <UnitsContext.Provider value={unitSys}>
-    <div className="app">
-      <header>
-        <h1>Sound System Designer</h1>
-        <div className="segmented" role="radiogroup" aria-label="What to design">
-          <button type="button" role="radio" aria-checked={!speaker && !car && !xover} className={speaker || car || xover ? '' : 'on'} onClick={() => set({ kind: 'system', view: 'system' })}>
-            PA system
-          </button>
-          <button type="button" role="radio" aria-checked={speaker} className={speaker ? 'on' : ''} onClick={() => set({ kind: 'speaker', view: 'system' })}>
-            Home speaker
-          </button>
-          <button type="button" role="radio" aria-checked={car} className={car ? 'on' : ''} onClick={() => set({ kind: 'car', view: 'system' })}>
-            Car subwoofer
-          </button>
-          <button type="button" role="radio" aria-checked={xover} className={xover ? 'on' : ''} onClick={() => set({ kind: 'crossover', view: 'system' })}>
-            Crossover
-          </button>
+    <div className="app shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <b>SSD</b>
+          <span>Sound System Designer</span>
         </div>
-        {!xover && (
-        <nav aria-label="View">
-          <button type="button" className={box || build ? '' : 'on'} aria-current={box || build ? undefined : 'page'} onClick={() => set({ view: 'system' })}>
-            {speaker ? 'Speaker' : car ? 'Subwoofer' : 'System'}
-          </button>
-          {!speaker && !car && project.bands.slice(0, project.nBands).map((_, k) => (
-            <button key={k} type="button" className={box && project.selected === k ? 'on' : ''} aria-current={box && project.selected === k ? 'page' : undefined} onClick={() => set({ view: 'box', selected: k })}>
-              {project.nBands === 1 ? 'Box' : `${bandName(project.nBands, k)} box`}
-            </button>
+        <nav aria-label="Pages">
+          <div className="navgroup">Design</div>
+          {kinds.map((k) => (
+            <Fragment key={k.kind}>
+              <NavItem icon={k.icon} label={k.label} on={design && project.kind === k.kind && (k.kind === 'crossover' || views(k.kind).length === 0)} onClick={() => go(project.kind === k.kind ? {} : { kind: k.kind, view: 'system' })} />
+              {views(k.kind).map((v) => <NavItem key={v.label} sub icon={v.label === 'Build' ? Hammer : undefined} label={v.label} on={v.on} onClick={() => go(v.patch)} />)}
+            </Fragment>
           ))}
-          <button type="button" className={build ? 'on' : ''} aria-current={build ? 'page' : undefined} onClick={() => set({ view: 'build' })}>
-            Build
-          </button>
+          {tools.map((t) => (
+            <Fragment key={t.id}>
+              {t.group && <div className="navgroup">{t.group}</div>}
+              <NavItem icon={t.icon} label={t.label} on={page === t.id} onClick={() => setPage(t.id)} />
+            </Fragment>
+          ))}
         </nav>
+        <div className="navfoot">
+          <NavItem icon={Info} label="About" on={page === 'about'} onClick={() => setPage('about')} extra={<span className="version">{APP_VERSION}</span>} />
+        </div>
+      </aside>
+
+      <header className="topbar">
+        <span className="crumb">
+          {crumb}
+          {design && !xover && crumb !== kindLabel && <small>{kindLabel}</small>}
+        </span>
+        {fileMsg && (
+          <span className="hint" role="status" title={fileMsg}>
+            {fileMsg}
+          </span>
         )}
+        <span className="spacer" />
         <div className="segmented" role="radiogroup" aria-label="Units">
           {UNIT_SYSTEMS.map((s) => (
             <button key={s.id} type="button" role="radio" aria-checked={unitSys === s.id} className={unitSys === s.id ? 'on' : ''} onClick={() => pickUnits(s.id)}>
@@ -196,44 +235,27 @@ export function App() {
         </div>
         <div className="actions">
           <button type="button" onClick={saveProject}>
-            Save project
+            <Save size={14} aria-hidden /> Save project
           </button>
           <button type="button" onClick={openProject}>
-            Open project
+            <FolderOpen size={14} aria-hidden /> Open project
           </button>
-          <button type="button" aria-pressed={page === 'syswiz'} onClick={() => toggle('syswiz')}>
-            System wizard
-          </button>
-          <button type="button" aria-pressed={page === 'boxwiz'} onClick={() => toggle('boxwiz')}>
-            Box wizard
-          </button>
-          <button type="button" aria-pressed={page === 'xowiz'} onClick={() => toggle('xowiz')}>
-            Crossover wizard
-          </button>
-          <button type="button" aria-pressed={page === 'library'} onClick={() => toggle('library')}>
-            Library
-          </button>
-          <button type="button" aria-pressed={page === 'drivers'} onClick={() => toggle('drivers')}>
-            Drivers
-          </button>
-          <button type="button" aria-pressed={page === 'probe'} onClick={() => toggle('probe')}>
-            Driver Probe
-          </button>
-          <button type="button" aria-pressed={page === 'prices'} onClick={() => toggle('prices')}>
-            Price list
-          </button>
-          <button type="button" aria-pressed={page === 'invoice'} onClick={() => toggle('invoice')}>
-            Estimate / Invoice
-          </button>
-          {fileMsg && (
-            <span className="hint" role="status">
-              {fileMsg}
-            </span>
-          )}
         </div>
       </header>
 
-      {page === 'syswiz' ? (
+      <div className="content">
+      {page === 'about' ? (
+        <section className="about-page">
+          <h2>
+            About {APP_NAME} {APP_VERSION}
+          </h2>
+          <p>
+            Version {APP_VERSION}. Free software under the {LICENCE}: you may use, change and share it under that licence, and the source is at {SOURCE_URL}.
+          </p>
+          <p>Boxes, horns and whole systems. Box losses default to the Cookbook's QL 7; generic driver classes are invented values, not products.</p>
+          <p>Generic parts only: the driver classes are invented values, not products, and no brand, driver-model or named sound-system claims are made. Levels and limits are small-signal calculations, not measurements: check anything you build against real drivers and a real amplifier. Project files end in {FILE_EXTENSION}.</p>
+        </section>
+      ) : page === 'syswiz' ? (
         <SystemWizard project={project} db={db} items={saved} onItems={changeSaved} onLoad={loadSaved} onClose={() => setPage(null)} />
       ) : page === 'xowiz' ? (
         <BoxWizard key="xowiz" title="Crossover wizard" kinds={['crossover']} project={project} db={db} items={saved} onItems={changeSaved} onLoad={loadSaved} onClose={() => setPage(null)} />
@@ -282,19 +304,19 @@ export function App() {
       )}
         </>
       )}
-      <footer className="about">
-        <details>
-          <summary>
-            About {APP_NAME} {APP_VERSION}
-          </summary>
-          <p>
-            Version {APP_VERSION}. Free software under the {LICENCE}: you may use, change and share it under that licence, and the source is at {SOURCE_URL}.
-          </p>
-          <p>Boxes, horns and whole systems. Box losses default to the Cookbook's QL 7; generic driver classes are invented values, not products.</p>
-          <p>Generic parts only: the driver classes are invented values, not products, and no brand, driver-model or named sound-system claims are made. Levels and limits are small-signal calculations, not measurements: check anything you build against real drivers and a real amplifier. Project files end in {FILE_EXTENSION}.</p>
-        </details>
-      </footer>
+      </div>
     </div>
     </UnitsContext.Provider>
+  );
+}
+
+function NavItem(p: { icon?: LucideIcon; label: string; on: boolean; sub?: boolean; extra?: ReactNode; onClick: () => void }) {
+  const Icon = p.icon;
+  return (
+    <button type="button" className={`navitem${p.sub ? ' sub' : ''}${p.on ? ' on' : ''}`} aria-current={p.on ? 'page' : undefined} title={p.label} onClick={p.onClick}>
+      {Icon && <Icon size={16} strokeWidth={1.75} aria-hidden />}
+      <span>{p.label}</span>
+      {p.extra}
+    </button>
   );
 }

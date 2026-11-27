@@ -11,7 +11,6 @@ import { saveText } from './desktop';
 import { baffleHeight, baffleSvg, foldSvg, panelSvg, ringSvg, sheetDxf, sheetSvg, slug } from './export';
 import { type FrontRing, RING_SCREW_CM, ringScrews } from './carfront';
 import { clashWarnings, clearances, layout3d } from './layout3d';
-import { Viewer3D } from './Viewer3D';
 import type { Project } from './system';
 import { sanitizeProject } from './system';
 import { MATERIALS_IN, type Units, formatDecimal, formatLength, fromMm, parseLength, toMm } from './units';
@@ -167,10 +166,6 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
           <Notes>
             <p>Millimetres or inches (fractions such as 3/4 or 1 1/2 work in inches; the Build page and the exported files follow, the box pages stay metric). The project name is used in exported file names.</p>
           </Notes>
-        </section>
-        <section className="no-print">
-          <h2>3D preview</h2>
-          <Viewer3D project={project} build={v} onChange={onChange} />
         </section>
       </div>
 

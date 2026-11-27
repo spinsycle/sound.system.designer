@@ -2,6 +2,14 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.39.0 (2026-11-26)
+
+- **New look and frame** (first of the UI redesign, 1.39 to 1.42): a sidebar replaces the header buttons. Design (PA system, Home speaker, Car subwoofer, Crossover; the design you are on lists its own pages: System, each band's box, Build), Wizards, Tools (Library, Drivers, Driver Probe, Price list, Estimate / Invoice), About with the version at the bottom. Under 900 px wide it shrinks to icons.
+- A top bar holds the page name, the Metric / Imperial switch and Save / Open project. The window is fixed: only the page area scrolls.
+- Colours: black and cool steel; soft white marks what is selected, steel cyan draws plot curves and drawing holes, green only for pass, scarlet only for faults.
+- The Build page no longer has a 3D preview (it is on the box, home speaker and car pages). Clash warnings stay.
+- Sidebar icons from `lucide-react` 0.460.0. No change to designs, results or project files.
+
 ## 1.38.0 (2026-11-26)
 
 - **System wizard** (header button): builds a PA system in order on a copy of the design. What (the PA system as it is, a starting point, or a fresh default), Bands and crossover (number of bands, points, alignment; apply a saved crossover or build one with the Crossover wizard), Boxes (per band: keep it, use a saved PA box, or build one with the Box wizard locked to that band), Drivers and amps, Level (Level the bands, trims, delay, invert, solo, mute), Check.

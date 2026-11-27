@@ -1,6 +1,6 @@
 {
   "name": "@soundsystemdesigner/app",
-  "version": "1.38.0",
+  "version": "1.39.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -10,6 +10,7 @@
     "@tauri-apps/plugin-dialog": "2.8.4",
     "@tauri-apps/plugin-fs": "2.7.1",
     "@tauri-apps/plugin-http": "2.8.3",
+    "lucide-react": "0.460.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "0.170.0"
