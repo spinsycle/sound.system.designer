@@ -1,6 +1,6 @@
 # Driver Probe and the driver library
 
-The **Driver Probe** button in the header opens a page for measuring a real driver and keeping it for later designs.
+The **Driver Probe** page in the sidebar opens a page for measuring a real driver and keeping it for later designs.
 
 ![Driver Probe page](screenshots/driver-probe.png)
 

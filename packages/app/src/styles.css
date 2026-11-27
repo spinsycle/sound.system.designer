@@ -1866,3 +1866,9 @@ header.topbar .drop > .brief {
     overflow: visible;
   }
 }
+
+/* 1.42: every slider and tick box in the selection white, the 3D view's Explode slider too */
+input[type='range'],
+input[type='checkbox'] {
+  accent-color: var(--accent);
+}

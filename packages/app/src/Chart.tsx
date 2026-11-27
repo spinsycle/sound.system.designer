@@ -51,7 +51,9 @@ export function Chart(p: ChartProps) {
     const fill = el.closest('.fill-charts') !== null;
     const ro = new ResizeObserver(([e]) => {
       const r = e!.contentRect;
-      setSize(fill ? { W: Math.max(240, Math.round(r.width / SCALE)), H: Math.max(120, Math.round(r.height / SCALE)) } : { W: Math.max(W0, Math.round(r.width / SCALE)), H: H0 });
+      // a cell narrower than 240 units draws its text a little smaller, height and width scaled alike so the plot fills the cell
+      const u = Math.max(1 / SCALE, 240 / Math.max(r.width, 1));
+      setSize(fill ? { W: Math.round(r.width * u), H: Math.max(120, Math.round(r.height * u)) } : { W: Math.max(W0, Math.round(r.width / SCALE)), H: H0 });
     });
     ro.observe(el);
     return () => ro.disconnect();

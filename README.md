@@ -80,7 +80,7 @@ SmartScreen warns, choose More info, then Run anyway). The [User Guide (PDF)](do
 - **Start:** the installed app asks whether to run as a **desktop app** or in your **web browser** (a local page served only on
   your own computer; it closes itself when you close the tab). `--desktop` and `--web` on the command line skip the question.
 - **Build:** wall material and sheet size, box shape and bracing, a cut list, baffle drawings, sheet layouts and a bill of
-  materials (millimetres or inches), a 3D preview, SVG and DXF files of the sheet layouts and baffles, and a print layout for PDF.
+  materials (millimetres or inches), SVG and DXF files of the sheet layouts and baffles, and a print layout for PDF.
 - **Brief:** describe a system, a box, a home speaker or a car install in words and a local [Ollama](https://ollama.com) model proposes three variants.
   The model only picks parts and sizes into a strictly checked schema; the same calculators as everywhere else judge the
   result. It can choose any box type: for a 6th- or 8th-order band-pass it names the passband (and layout) and the app sizes the box. Everything stays on your computer: only an Ollama server on `localhost` is ever contacted.
@@ -142,9 +142,9 @@ Check anything you build against real drivers, a real amplifier and a measuremen
 
 More, by topic:
 
-| Build: 3D preview | Build: cut list |
+| 3D view, whole system | Build: cut list |
 | --- | --- |
-| ![3D preview](docs/screenshots/build-3d.png) | ![Cut list](docs/screenshots/build-cutlist.png) |
+| ![3D view](docs/screenshots/build-3d.png) | ![Cut list](docs/screenshots/build-cutlist.png) |
 
 | Build: baffle drawings | Build: sheet layouts |
 | --- | --- |
@@ -226,7 +226,7 @@ Limits compared with the desktop app:
    files, or print to PDF.
 3. **Brief** (top of every page except Build: PA system, box, Home speaker, Car subwoofer and Crossover): type what you need, press Design 3 variants, compare the table, Load one.
    Undo last load brings your previous design back.
-4. **Price list** and **Estimate / Invoice** (header): enter your prices and business details once, then print or save a priced
+4. **Price list** and **Estimate / Invoice** (sidebar): enter your prices and business details once, then print or save a priced
    estimate or invoice for the project, with your own lines, labour and fees.
 
 ## Known limits

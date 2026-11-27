@@ -2,7 +2,7 @@
 
 ## Price list
 
-**Price list** in the header opens one price list for every project, kept on this computer (browser storage in the web build, the app's own storage on the desktop). **Export price list** and **Import price list** move it between computers as a `.ssd-prices.json` file. The app ships no prices: every price is yours, and an empty one means no price.
+**Price list** in the sidebar opens one price list for every project, kept on this computer (browser storage in the web build, the app's own storage on the desktop). **Export price list** and **Import price list** move it between computers as a `.ssd-prices.json` file. The app ships no prices: every price is yours, and an empty one means no price.
 
 - **Money:** the currency symbol shown before amounts, and the default sales tax %.
 - **Your business:** name, address and contact, and a logo (PNG, JPEG, WebP, GIF or SVG, up to 500 KB), printed at the top of every estimate and invoice.
@@ -13,7 +13,7 @@ A driver from the database is priced from its own **Price (each)** on the Driver
 
 ## Estimate / Invoice
 
-**Estimate / Invoice** in the header makes the paperwork for the current project; it is saved with the project (project file version 5; older files open with an empty estimate).
+**Estimate / Invoice** in the sidebar makes the paperwork for the current project; it is saved with the project (project file version 5; older files open with an empty estimate).
 
 - **Lines** come from the Build page's bill of materials, priced from the price list. The bill of materials gains a **Speaker wire (inside the cabinets)** line: one twin run per driver, the box height plus its depth. **Add the Crossover page's parts** adds the crossover's parts by kind plus one board; a Crossover project's invoice holds only those parts.
 - **Change any line:** description, quantity, unit price, Taxable, or Show (a hidden line stays on screen, dimmed, and leaves the printed copy). Changes are kept by the line's name while it stays in the bill of materials. **Undo my changes to the material lines** clears them.

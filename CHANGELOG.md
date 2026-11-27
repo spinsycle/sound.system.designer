@@ -2,6 +2,12 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.42.0 (2026-11-27)
+
+- **User Guide 1.42.0** for the new look (last of the UI redesign, 1.39 to 1.42): chapter 3 rewritten around the sidebar, top bar, tabs, the 3D view and the readings strip; the tabs of the System, box, Build and Crossover pages described in their chapters; every screenshot retaken in the new layout.
+- Fixes: a plot in a narrow cell (the Response tabs' plot grids) now fills its cell instead of sitting small in the middle; every slider and tick box, the 3D view's Explode slider included, takes the selection white instead of the browser's blue.
+- No change to designs, results or project files.
+
 ## 1.41.0 (2026-11-26)
 
 - **Every page fits the window** (third of the UI redesign). Tabs run across the full width of each page.
