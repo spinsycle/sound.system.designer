@@ -6,6 +6,7 @@ import type { BomLine } from './buildlist';
 import { computeBuild } from './buildlist';
 import { computeCrossover } from './crossover';
 import { bomLines as xoBomLines, partsList } from './crossoveroutput';
+import appLogoUrl from './assets/ssd-wordmark-on-white.png';
 import { openText, saveText } from './desktop';
 import { slug } from './export';
 import {
@@ -59,7 +60,7 @@ const LOGO_BOX = { w: 600, h: 240 };
  * image type still works), scaled down to fit LOGO_BOX and saved as a PNG. Before 1.42.1 a logo over 500 KB, or a file with no
  * image type, was turned away with a one-line message that was easy to miss.
  */
-async function logoFrom(f: File): Promise<string> {
+async function logoFrom(f: Blob): Promise<string> {
   const src = URL.createObjectURL(f);
   try {
     const img = new Image();
@@ -78,7 +79,23 @@ async function logoFrom(f: File): Promise<string> {
   }
 }
 
+/** The Sound System Designer wordmark (for white paper) as a stored logo: the default before a price list is saved, and a button (1.43). */
+export async function appLogo(): Promise<string> {
+  try {
+    return await logoFrom(await (await fetch(appLogoUrl)).blob());
+  } catch {
+    return '';
+  }
+}
+
 function LogoPicker(p: { logo: string; onChange: (logo: string) => void; onMsg: (m: string) => void }) {
+  const useApp = (): void => {
+    void appLogo().then((url) => {
+      if (!url) return p.onMsg('The Sound System Designer logo could not be loaded.');
+      p.onChange(url);
+      p.onMsg('Logo set to the Sound System Designer logo.');
+    });
+  };
   const pick = (f: File | undefined): void => {
     if (!f) return;
     if (f.size > 50_000_000) return p.onMsg(`That file is ${Math.round(f.size / 1e6)} MB: too large to be a logo.`);
@@ -94,6 +111,9 @@ function LogoPicker(p: { logo: string; onChange: (logo: string) => void; onMsg: 
       <label>
         {p.logo ? 'Change logo' : 'Add a logo'} <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" onChange={(e) => pick(e.target.files?.[0])} />
       </label>
+      <button type="button" onClick={useApp}>
+        Use the app logo
+      </button>
       {p.logo && (
         <button type="button" onClick={() => p.onChange('')}>
           Remove logo

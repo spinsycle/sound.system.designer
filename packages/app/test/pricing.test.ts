@@ -157,7 +157,11 @@ describe('stored data', () => {
     const mem = new Map<string, string>();
     const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
     expect(Pr.loadCatalog(store)).toEqual(Pr.DEFAULT_CATALOG);
+    expect(Pr.hasStoredCatalog(store)).toBe(false);
     expect(Pr.saveCatalog(c, store)).toBe(true);
+    expect(Pr.hasStoredCatalog(store)).toBe(true);
+    expect(Pr.hasStoredCatalog(null)).toBe(false);
+    expect(Pr.hasStoredCatalog({ getItem: () => { throw new Error('blocked'); }, setItem: () => {} })).toBe(false);
     expect(Pr.loadCatalog(store)).toEqual(c);
     expect(Pr.saveCatalog(c, { getItem: () => null, setItem: () => { throw new Error('full'); } })).toBe(false);
     expect(Pr.saveCatalog(c, null)).toBe(false);

@@ -131,6 +131,15 @@ export function loadCatalog(store: Store | null = defaultStore()): Catalog {
 }
 
 /** False if storage refused (full or unavailable). */
+/** True once a price list has been saved here; before that the app fills in its own logo once (1.43). */
+export function hasStoredCatalog(store: Store | null = defaultStore()): boolean {
+  try {
+    return !!store?.getItem(PRICES_KEY);
+  } catch {
+    return false;
+  }
+}
+
 export function saveCatalog(c: Catalog, store: Store | null = defaultStore()): boolean {
   try {
     if (!store) return false;

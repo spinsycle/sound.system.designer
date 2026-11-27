@@ -15,8 +15,8 @@ import { SpeakerView } from './SpeakerView';
 import { SystemView } from './SystemView';
 import { ProbeView } from './probe/ProbeView';
 import { DriversView } from './drivers/DriversView';
-import { InvoiceView, PriceListView } from './InvoiceView';
-import { type Catalog, loadCatalog, saveCatalog } from './pricing';
+import { InvoiceView, PriceListView, appLogo } from './InvoiceView';
+import { type Catalog, hasStoredCatalog, loadCatalog, saveCatalog } from './pricing';
 import { type DriverDb, loadDb, saveDb } from './drivers/library';
 import { snapshotOf } from './drivers/entry';
 import { type LibDriver, MAX_LIBRARY } from './brief';
@@ -79,6 +79,18 @@ export function App() {
     setCatalog(next);
     if (!saveCatalog(next)) setFileMsg('The price list could not be remembered: browser storage is unavailable or full. Export it as a file instead.');
   };
+  // Before any price list is saved, the app's own logo is the default (1.43). Saving it once means Remove logo stays removed.
+  useEffect(() => {
+    if (hasStoredCatalog()) return;
+    void appLogo().then((logo) => {
+      if (!logo || hasStoredCatalog()) return;
+      setCatalog((c) => {
+        const next = c.logo ? c : { ...c, logo };
+        saveCatalog(next);
+        return next;
+      });
+    });
+  }, []);
   /** The driver database, shared by the Drivers page and the Probe page. */
   const [db, setDb] = useState<DriverDb>(() => loadDb());
   const changeDb = (next: DriverDb): void => {
