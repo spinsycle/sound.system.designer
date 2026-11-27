@@ -2,6 +2,10 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.42.1 (2026-11-27)
+
+- **Price list logo:** a logo over 500 KB, or a file the system gave no image type, was turned away with a one-line message that was easy to miss, so the logo seemed to load and then was gone. Now any image the app can open is used: it is scaled down to fit 600 x 240 pixels (it prints at most 240 x 80) and kept as a PNG, and a message says which file was used. A file that is not an image says so and keeps the logo you had.
+
 ## 1.42.0 (2026-11-27)
 
 - **User Guide 1.42.0** for the new look (last of the UI redesign, 1.39 to 1.42): chapter 3 rewritten around the sidebar, top bar, tabs, the 3D view and the readings strip; the tabs of the System, box, Build and Crossover pages described in their chapters; every screenshot retaken in the new layout.

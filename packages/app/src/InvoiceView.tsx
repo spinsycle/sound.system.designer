@@ -9,7 +9,7 @@ import { bomLines as xoBomLines, partsList } from './crossoveroutput';
 import { openText, saveText } from './desktop';
 import { slug } from './export';
 import {
-  type Catalog, type ExtraLine, type Invoice, type InvoiceLine, type LineEdit, MAX_LOGO_BYTES, MAX_SHEETS, UNIT_PRICES,
+  type Catalog, type ExtraLine, type Invoice, type InvoiceLine, type LineEdit, MAX_SHEETS, UNIT_PRICES,
   addDays, crossoverPriced, invoiceCsv, invoiceLines, money, parseCatalogFile, parseMoney, sanitizeCatalog, serializeCatalog, totals, validLogo,
 } from './pricing';
 import { type Project, sanitizeProject } from './system';
@@ -51,18 +51,42 @@ function NumInput(p: { value: number | null; onChange: (v: number | null) => voi
   return <input type="text" size={p.size ?? 6} inputMode="decimal" aria-label={p.label} value={draft ?? (p.value === null ? '' : String(p.value))} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />;
 }
 
+/** The largest logo kept, in pixels: it prints at most 240 x 80, so this is room enough for a sharp print. */
+const LOGO_BOX = { w: 600, h: 240 };
+
+/**
+ * Any image the browser can open, made into the stored logo (1.42.1): decoded from the file itself (so a file the system gives no
+ * image type still works), scaled down to fit LOGO_BOX and saved as a PNG. Before 1.42.1 a logo over 500 KB, or a file with no
+ * image type, was turned away with a one-line message that was easy to miss.
+ */
+async function logoFrom(f: File): Promise<string> {
+  const src = URL.createObjectURL(f);
+  try {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const k = Math.min(1, LOGO_BOX.w / img.naturalWidth, LOGO_BOX.h / img.naturalHeight);
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(img.naturalWidth * k));
+    cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+    cv.getContext('2d')!.drawImage(img, 0, 0, cv.width, cv.height);
+    return validLogo(cv.toDataURL('image/png'));
+  } catch {
+    return '';
+  } finally {
+    URL.revokeObjectURL(src);
+  }
+}
+
 function LogoPicker(p: { logo: string; onChange: (logo: string) => void; onMsg: (m: string) => void }) {
   const pick = (f: File | undefined): void => {
     if (!f) return;
-    if (f.size > MAX_LOGO_BYTES) return p.onMsg(`That image is ${Math.round(f.size / 1000)} KB; the logo can be up to ${MAX_LOGO_BYTES / 1000} KB.`);
-    const r = new FileReader();
-    r.onload = () => {
-      const url = validLogo(r.result);
-      if (!url) return p.onMsg('That file is not a PNG, JPEG, WebP, GIF or SVG image.');
+    if (f.size > 50_000_000) return p.onMsg(`That file is ${Math.round(f.size / 1e6)} MB: too large to be a logo.`);
+    void logoFrom(f).then((url) => {
+      if (!url) return p.onMsg(`${f.name} could not be opened as an image. Use a PNG, JPEG, WebP, GIF or SVG.`);
       p.onChange(url);
-      p.onMsg('');
-    };
-    r.readAsDataURL(f);
+      p.onMsg(`Logo set from ${f.name}.`);
+    });
   };
   return (
     <div className="logo-picker">

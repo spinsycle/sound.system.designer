@@ -5,7 +5,7 @@
 **Price list** in the sidebar opens one price list for every project, kept on this computer (browser storage in the web build, the app's own storage on the desktop). **Export price list** and **Import price list** move it between computers as a `.ssd-prices.json` file. The app ships no prices: every price is yours, and an empty one means no price.
 
 - **Money:** the currency symbol shown before amounts, and the default sales tax %.
-- **Your business:** name, address and contact, and a logo (PNG, JPEG, WebP, GIF or SVG, up to 500 KB), printed at the top of every estimate and invoice.
+- **Your business:** name, address and contact, and a logo (any PNG, JPEG, WebP, GIF or SVG; since 1.42.1 a large one is scaled down to 600 x 240 pixels), printed at the top of every estimate and invoice.
 - **Sheet goods:** priced per sheet, by thickness and size. The bill of materials' sheet line takes the sheet whose thickness (to 0.5 mm) and size (to 1 mm, either way round) match the Build page's. Thinner stock bought by area, such as an outer baffle of its own thickness, is priced per m2 from the sheet of that thickness.
 - **Parts and supplies:** round port tube per m (each tube priced by its length), terminal cups, speaker wire per m, wood screws per 100, wood glue per bottle, damping per m2, line stuffing per kg, driver gasket per m, wall damping sheet per m2, car power and ground cable per m, fuse and holder, and crossover capacitors, inductors, resistors, op-amps and the board.
 
