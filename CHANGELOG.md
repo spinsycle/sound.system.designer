@@ -2,6 +2,10 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.43.0 (2026-11-27)
+
+- **Brand kit logo:** until you save a price list, its logo is the Sound System Designer wordmark (made for white paper), so a first estimate or invoice already has a logo at the top. A new **Use the app logo** button on the Price list page puts it back at any time. A price list you already saved keeps its logo or no logo, and Remove logo stays removed.
+
 ## 1.42.1 (2026-11-27)
 
 - **Price list logo:** a logo over 500 KB, or a file the system gave no image type, was turned away with a one-line message that was easy to miss, so the logo seemed to load and then was gone. Now any image the app can open is used: it is scaled down to fit 600 x 240 pixels (it prints at most 240 x 80) and kept as a PNG, and a message says which file was used. A file that is not an image says so and keeps the logo you had.
