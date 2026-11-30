@@ -1,4 +1,6 @@
-# Sound System Designer
+<p align="center"><img src="docs/banner.png" alt="Sound System Designer" width="720"></p>
+
+<p align="center"><b>LOUDSPEAKER SYSTEM DESIGN</b></p>
 
 Design Around Your Own Loudspeaker Drivers
 
