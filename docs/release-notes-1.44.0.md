@@ -34,6 +34,12 @@ SHA-256: `5c47acb65c2ecabe5d3a891cd4bd9d8322cfdea5526f17db332292298d41ec5e`
 - User Guide 1.42 rewritten for the new layout, every screenshot retaken.
 - Brand kit: the Sound System Designer wordmark in the sidebar and About page, new app, installer and taskbar icons for light and dark Windows themes, and the wordmark as the price list's default logo.
 
+## Documentation (updated 2026-11-30)
+- **User Guide 1.44.0** (148 pages, [PDF](User-Guide.pdf) and [HTML](User-Guide.html)): a new cover in the brand's look, headings in Barlow Semi Condensed, and every screenshot retaken in 1.44.0 with the new logo.
+- **README:** the wordmark banner at the top and all 35 screenshots refreshed. The passive radiator and transmission line shots now show the current layout.
+- **Social preview:** remade from the new screenshots.
+- No change to the app or the installer: the download above is the same file.
+
 ## Compatibility
 - Project files are version 5. Older files open unchanged (an empty estimate for files before 1.21).
 - Results for existing designs are unchanged, except where a fix is listed in the [CHANGELOG](../CHANGELOG.md).
