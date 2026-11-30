@@ -193,6 +193,9 @@ export interface BuildView {
 
 const mm = (m: number): number => Math.round(m * 1000);
 /** A length in metres as text in the chosen unit, with its unit: "465 mm" or "18 5/16 in". */
+/** Below this the stock is too thin for screws: 3 mm, 1/8 in and 1/16 in flat stock for desktop builds. */
+export const THIN_STOCK_MM = 4;
+
 const fl = (m: number, u: Units): string => `${formatLength(m * 1000, u)} ${u}`;
 /** Joint length in metres as text: metres, or feet. */
 const fj = (m: number, u: Units): string => (u === 'in' ? `${(m / 0.3048).toFixed(1)} ft` : `${m.toFixed(1)} m`);
@@ -1608,7 +1611,7 @@ export function computeBuild(p: Project): BuildView {
   for (const [dia, m] of dowels) bom.push({ item: `Dowel or rod, ${fl(dia, p.units)} diameter`, qty: Math.ceil(m * 10 - 1e-9) / 10, unit: 'm', note: 'brace stock: cut each to the inside width and glue it between the sides' });
   const screws = Math.ceil(jointM / SCREW_SPACING - 1e-9);
   if (raw.length > 0) {
-    bom.push({ item: 'Wood screws', qty: screws, unit: 'pcs', note: `one per ${fl(SCREW_SPACING, p.units)} of joint (${fj(jointM, p.units)})`, key: 'screws100', per: 0.01 });
+    if (p.shop.thicknessMm >= THIN_STOCK_MM) bom.push({ item: 'Wood screws', qty: screws, unit: 'pcs', note: `one per ${fl(SCREW_SPACING, p.units)} of joint (${fj(jointM, p.units)})`, key: 'screws100', per: 0.01 });
     bom.push({ item: 'Wood glue', qty: Math.ceil(jointM / GLUE_PER_BOTTLE - 1e-9), unit: 'bottles', note: `one per ${fj(GLUE_PER_BOTTLE, p.units)} of joint`, key: 'glue' });
   }
   const cabs = bands.reduce((a, b) => a + b.count * Math.max(b.cabinets.length, 1), 0);
@@ -1642,7 +1645,8 @@ export function computeBuild(p: Project): BuildView {
   const wallArea = bands.reduce((a, b) => a + b.count * b.cabinets.reduce((s, c) => s + 2 * (c.geometry.wO * c.geometry.hO + c.geometry.wO * c.geometry.dO + c.geometry.hO * c.geometry.dO), 0), 0);
   if (p.shop.thicknessMm < 15 && wallArea > 0) bom.push({ item: 'Wall damping sheet (roofing felt or bitumen)', qty: Math.ceil(wallArea * 0.6 * 10 - 1e-9) / 10, unit: 'm2', note: 'Cookbook p. 114: thin walls need heavy damping; 4 to 6 layers of felt over 50 to 75 % of the walls and the baffle, or a constrained layer', key: 'feltM2' });
 
-  if (p.shop.thicknessMm < 12) warnings.push(`The ${p.shop.thicknessMm} mm wall is thinner than the Cookbook's lightest approach (1/2 in, 12 mm, marine plywood with heavy damping): large panels will ring. Use thicker sheet, brace each panel and damp the walls.`);
+  if (p.shop.thicknessMm < 12) warnings.push(`The ${fl(p.shop.thicknessMm / 1000, p.units)} wall is thinner than the Cookbook's lightest approach (1/2 in, 12 mm, marine plywood with heavy damping): large panels will ring. Use thicker sheet, brace each panel and damp the walls.`);
+  if (p.shop.thicknessMm < THIN_STOCK_MM) warnings.push(`At ${fl(p.shop.thicknessMm / 1000, p.units)} the walls are flat stock: glue the joints only, no screws (they split it or break through), and brace every panel.`);
   const rooms = bands.filter((b) => b.cabinets.some((c) => !c.fold && !c.wedge && !c.taper));
   const modes = rooms.slice(0, 1).flatMap((b) => {
     const g = b.cabinets.find((c) => !c.fold && !c.wedge && !c.taper)!.geometry;

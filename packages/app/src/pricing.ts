@@ -269,7 +269,9 @@ export interface InvoiceLine {
 
 /** The sheet in the price list a line's sheet matches: the same thickness (to 0.5 mm) and size either way round (to 1 mm). */
 export function sheetFor(c: Catalog, t: number, l?: number, w?: number): SheetPrice | undefined {
-  return c.sheets.find((s) => Math.abs(s.thicknessMm - t) <= 0.5 && (l === undefined || w === undefined || (Math.abs(s.lengthMm - l) <= 1 && Math.abs(s.widthMm - w) <= 1) || (Math.abs(s.lengthMm - w) <= 1 && Math.abs(s.widthMm - l) <= 1)));
+  // The nearest thickness within 0.5 mm, so 3 mm and 1/8 in (3.175 mm) sheets on one price list each get their own price.
+  const fits = c.sheets.filter((s) => Math.abs(s.thicknessMm - t) <= 0.5 && (l === undefined || w === undefined || (Math.abs(s.lengthMm - l) <= 1 && Math.abs(s.widthMm - w) <= 1) || (Math.abs(s.lengthMm - w) <= 1 && Math.abs(s.widthMm - l) <= 1)));
+  return fits.reduce<SheetPrice | undefined>((best, s) => (best === undefined || Math.abs(s.thicknessMm - t) < Math.abs(best.thicknessMm - t) ? s : best), undefined);
 }
 
 /** Cents for one unit of a line's quantity, from the price list (or the driver's own price); null when there is none. */

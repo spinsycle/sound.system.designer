@@ -46,7 +46,7 @@ export interface PortOffset {
 }
 
 /** Thickness of the outer baffle when it is not the wall's own. */
-export const OUTER_RANGE: Range = { label: 'Outer baffle thickness', unit: 'mm', min: 3, max: 50, linear: true };
+export const OUTER_RANGE: Range = { label: 'Outer baffle thickness', unit: 'mm', min: 1.5, max: 50, linear: true };
 /** The outer baffle's thickness, m: 0 without a double baffle, the wall's when none is set. */
 export const outerOf = (o: { doubleBaffle?: boolean; outerMm?: number }, wallMm: number): number => (o.doubleBaffle ? (o.outerMm || wallMm) / 1000 : 0);
 /** Stored brace places: one to twenty shares of the depth strictly between 0 and 1, else none (placed automatically). */
@@ -106,7 +106,7 @@ export const DEFAULT_BUILD: BuildOpts = { rw: 1.6, rh: 2.6, rd: 1, brace: 'none'
 
 export type ShopField = keyof Shop;
 export const SHOP_RANGES: Record<ShopField, Range> = {
-  thicknessMm: { label: 'Wall thickness', unit: 'mm', min: 3, max: 50 },
+  thicknessMm: { label: 'Wall thickness', unit: 'mm', min: 1.5, max: 50 },
   sheetLmm: { label: 'Sheet length', unit: 'mm', min: 300, max: 6000 },
   sheetWmm: { label: 'Sheet width', unit: 'mm', min: 300, max: 3000 },
   kerfMm: { label: 'Saw kerf', unit: 'mm', min: 0, max: 10, linear: true },
@@ -115,6 +115,9 @@ export const DEFAULT_SHOP: Shop = { thicknessMm: 18, sheetLmm: 2440, sheetWmm: 1
 
 /** Generic wall stock. Thickness only: the app has no material database. */
 export const MATERIALS: readonly { label: string; thicknessMm: number }[] = [
+  { label: '1.5 mm flat stock', thicknessMm: 1.5 },
+  { label: '3 mm flat stock', thicknessMm: 3 },
+  { label: '6 mm flat stock', thicknessMm: 6 },
   { label: '12 mm ply', thicknessMm: 12 },
   { label: '18 mm ply', thicknessMm: 18 },
   { label: '19 mm MDF', thicknessMm: 19 },

@@ -178,6 +178,9 @@ export function swapShopDefaults(shop: Shop, to: Units): Shop {
 
 /** Wall stock offered as buttons in each system (thickness only; no material database). */
 export const MATERIALS_IN: readonly { label: string; thicknessMm: number }[] = [
+  { label: '1/16 in flat stock', thicknessMm: 1.5875 },
+  { label: '1/8 in flat stock', thicknessMm: 3.175 },
+  { label: '1/4 in flat stock', thicknessMm: 6.35 },
   { label: '1/2 in ply', thicknessMm: 12.7 },
   { label: '5/8 in MDF', thicknessMm: 15.875 },
   { label: '3/4 in ply', thicknessMm: 19.05 },

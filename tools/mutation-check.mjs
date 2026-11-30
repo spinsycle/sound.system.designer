@@ -2382,6 +2382,13 @@ const mutations = [
   // 1.33.1: isobaric pairs drawn on the home speaker page
   [ly, "arrangementOf(p.speaker.arrangement).layout.map((k) => p.speaker.slots[k]?.design)", "p.speaker.slots.map((x) => x.design)"],
   [ly, ": dr.mount ? speakerSlots[si++] : undefined;", ": undefined;"],
+  // 1.45.0: thin flat stock
+  [app('build.ts'), "label: 'Wall thickness', unit: 'mm', min: 1.5,", "label: 'Wall thickness', unit: 'mm', min: 3,"],
+  [app('build.ts'), "label: 'Outer baffle thickness', unit: 'mm', min: 1.5,", "label: 'Outer baffle thickness', unit: 'mm', min: 3,"],
+  [app('buildlist.ts'), 'export const THIN_STOCK_MM = 4;', 'export const THIN_STOCK_MM = 3;'],
+  [app('buildlist.ts'), 'if (p.shop.thicknessMm < THIN_STOCK_MM) warnings', 'if (p.shop.thicknessMm < 2) warnings'],
+  [app('pricing.ts'), 'Math.abs(s.thicknessMm - t) < Math.abs(best.thicknessMm - t) ? s : best', 'Math.abs(s.thicknessMm - t) > Math.abs(best.thicknessMm - t) ? s : best'],
+  [app('buildlist.ts'), "if (p.shop.thicknessMm >= THIN_STOCK_MM) bom.push({ item: 'Wood screws'", "bom.push({ item: 'Wood screws'"],
 ];
 
 // `check` is the gate without the production build, which no mutation here can affect

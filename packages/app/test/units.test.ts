@@ -116,12 +116,12 @@ describe('defaults swap with the unit', () => {
   });
 
   it('the inch wall stock is common thicknesses and fits the clamp ranges', () => {
-    expect(U.MATERIALS_IN.map((m) => U.formatLength(m.thicknessMm, 'in'))).toEqual(['1/2', '5/8', '3/4', '1']);
+    expect(U.MATERIALS_IN.map((m) => U.formatLength(m.thicknessMm, 'in'))).toEqual(['1/16', '1/8', '1/4', '1/2', '5/8', '3/4', '1']);
     for (const m of U.MATERIALS_IN) {
       expect(m.thicknessMm).toBeGreaterThanOrEqual(B.SHOP_RANGES.thicknessMm.min);
       expect(m.thicknessMm).toBeLessThanOrEqual(B.SHOP_RANGES.thicknessMm.max);
     }
-    expect(U.MATERIALS_IN.map((m) => m.thicknessMm)).toEqual([12.7, 15.875, 19.05, 25.4]);
+    expect(U.MATERIALS_IN.map((m) => m.thicknessMm)).toEqual([1.5875, 3.175, 6.35, 12.7, 15.875, 19.05, 25.4]);
     expect(U.UNITS.map((x) => x.id)).toEqual(['mm', 'in']);
   });
 });

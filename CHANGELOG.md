@@ -2,6 +2,12 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.45.0 (2026-11-30)
+
+- **Thin flat stock for desktop speakers:** the Wall material list adds 1/16, 1/8 and 1/4 in flat stock (1.5, 3 and 6 mm in metric), and a typed wall or outer baffle can now be as thin as 1.5 mm (was 3 mm, which turned 1/16 in into 3 mm). Below 4 mm the Build page says to glue the joints only, with no screws, and to brace every panel, and the bill of materials drops the wall screws.
+- **Price list:** with sheets of close thicknesses on one price list (3 mm and 1/8 in), each line now takes the nearest one instead of the first listed.
+- No change to designs, results or project files.
+
 ## 1.44.0 (2026-11-27)
 
 - **Brand kit look:** the Sound System Designer logo replaces the "SSD" badge at the top of the sidebar (the mark alone when the sidebar is narrow); the app, installer, taskbar and shortcut icons are the brand's speaker-and-curve icon; the browser tab has the same icon; the About page leads with the wordmark, LOUDSPEAKER SYSTEM DESIGN, the version and what the app does, then the licence and what the numbers are.
