@@ -7,7 +7,7 @@ driver presets, or enter the Thiele-Small specifications of your actual drivers 
 or measure them with the Driver Probe rig, and use them throughout your enclosure and system designs.
 
 Windows desktop app (also runs in a browser).
-Version 1.22.0.
+Version 1.44.0.
 
 > **Disclaimer:** every number here is a calculated estimate from a simplified model, not a measurement of a real
 > loudspeaker. Use it to explore and compare designs, then check anything you build, or rely on for safety, against real
@@ -84,6 +84,19 @@ SmartScreen warns, choose More info, then Run anyway). The [User Guide (PDF)](do
 - **Brief:** describe a system, a box, a home speaker or a car install in words and a local [Ollama](https://ollama.com) model proposes three variants.
   The model only picks parts and sizes into a strictly checked schema; the same calculators as everywhere else judge the
   result. It can choose any box type: for a 6th- or 8th-order band-pass it names the passband (and layout) and the app sizes the box. Everything stays on your computer: only an Ollama server on `localhost` is ever contacted.
+- **New look (1.39 to 1.44):** a sidebar for the four design modes, wizards and tools, a top bar with the Metric / Imperial
+  switch and Save / Open project, and every page fitted to the window: settings in tabs, the 3D view always in view, plots
+  under it and a strip of key readings (pass in green, faults in scarlet). The brand's logo and icons throughout.
+- **Library and wizards (1.35 to 1.38):** save a PA box, home speaker, car sub, PA system or crossover to a library shared by
+  every project, or as a file, and load it anywhere (undoable). Box, Crossover and System wizards build a design one step at
+  a time on a copy, ending in save to the library, use in the design, or both.
+- **Price list and Estimate / Invoice (1.21):** one price list for sheet goods and hardware, with your business details and
+  logo; an estimate or invoice priced from the Build page's bill of materials, with labour, tax and fees
+  ([docs/price-list-and-invoice.md](docs/price-list-and-invoice.md)).
+- **Built as it will be (1.19, 1.20):** every datasheet number on a driver, real-size cut-outs and true-size drivers in 3D with
+  a clearance check, port air speed and sizing, slot ports, a double baffle, and every horn built inside its cabinet
+  ([docs/port-air-speed-and-double-baffle.md](docs/port-air-speed-and-double-baffle.md)). Braces and ports can be placed by
+  hand in the 3D view.
 - **Projects:** Save project and Open project write and read a `.ssd.json` file; the app also remembers your last
   project on its own.
 
@@ -185,7 +198,7 @@ Every box type has its own screenshots in [docs/box-types.md](docs/box-types.md)
 
 ## Install
 
-Run `Sound System Designer_1.22.0_x64-setup.exe` (a per-user installer: no administrator rights, adds a Start menu entry
+Run `Sound System Designer_1.44.0_x64-setup.exe` (a per-user installer: no administrator rights, adds a Start menu entry
 and a desktop shortcut, and an uninstaller in Settings, Apps). It is not code-signed, so Windows SmartScreen will warn on
 the first run: choose More info, Run anyway. It needs the Microsoft WebView2 runtime, which Windows 11 includes.
 
