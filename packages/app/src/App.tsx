@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The shell: owns the project, stores it in the browser, and shows either the system or one band's box.
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
-import { AudioWaveform, Box, Car, Database, DoorOpen, FolderOpen, Gauge, Hammer, House, Info, LayoutGrid, Library, type LucideIcon, Receipt, Save, ClipboardList, Tags, Wand } from 'lucide-react';
+import { AudioWaveform, Box, Car, Database, DoorOpen, Headphones, FolderOpen, Gauge, Hammer, House, Info, LayoutGrid, Library, type LucideIcon, Receipt, Save, ClipboardList, Tags, Wand } from 'lucide-react';
 import { BoxDesigner } from './BoxDesigner';
 import { APP_DESCRIPTOR, APP_NAME, APP_SUMMARY, APP_TAGLINE, APP_VERSION, LICENCE, SOURCE_URL } from './about';
 import markUrl from './assets/ssd-mark-dark.png';
@@ -35,6 +35,7 @@ import { UNIT_SYSTEMS, type UnitSystem, lengthUnitOf, loadUnitSystem, saveUnitSy
 import { BandBuildControls } from './BandBuild';
 import { LibraryView, SavedBar } from './LibraryView';
 import { RoomView } from './RoomView';
+import { ListenView } from './ListenView';
 import { DEFAULT_ROOM, type RoomState } from './roomplan';
 import { BoxWizard, SystemWizard } from './Wizard';
 import { type SavedItem, loadLibrary, saveLibrary } from './saved';
@@ -79,7 +80,7 @@ export function App() {
   /** A page that replaces the design while it is open: Drivers, Driver Probe, the price list or the invoice. */
   /** The Room page's room, kept while the app is open. */
   const [room, setRoom] = useState<RoomState>(DEFAULT_ROOM);
-  const [page, setPage] = useState<'drivers' | 'probe' | 'prices' | 'invoice' | 'library' | 'room' | 'boxwiz' | 'xowiz' | 'syswiz' | 'about' | null>(null);
+  const [page, setPage] = useState<'drivers' | 'probe' | 'prices' | 'invoice' | 'library' | 'room' | 'listen' | 'boxwiz' | 'xowiz' | 'syswiz' | 'about' | null>(null);
   /** The price list, shared by every project (1.21). */
   const [catalog, setCatalog] = useState<Catalog>(() => loadCatalog());
   const changeCatalog = (next: Catalog): void => {
@@ -201,6 +202,7 @@ export function App() {
     { id: 'xowiz' as const, label: 'Crossover wizard', icon: AudioWaveform },
     { id: 'library' as const, label: 'Library', icon: Library, group: 'Tools' },
     { id: 'room' as const, label: 'Room', icon: DoorOpen },
+    { id: 'listen' as const, label: 'Listen', icon: Headphones },
     { id: 'drivers' as const, label: 'Drivers', icon: Database },
     { id: 'probe' as const, label: 'Driver Probe', icon: Gauge },
     { id: 'prices' as const, label: 'Price list', icon: Tags },
@@ -312,6 +314,8 @@ export function App() {
         <BoxWizard key="xowiz" title="Crossover wizard" kinds={['crossover']} project={project} db={db} items={saved} onItems={changeSaved} onLoad={loadSaved} onClose={() => setPage(null)} />
       ) : page === 'boxwiz' ? (
         <BoxWizard key="boxwiz" project={project} db={db} items={saved} onItems={changeSaved} onLoad={loadSaved} onClose={() => setPage(null)} />
+      ) : page === 'listen' ? (
+        <ListenView project={project} items={saved} room={room} onClose={() => setPage(null)} />
       ) : page === 'room' ? (
         <RoomView room={room} onRoom={setRoom} project={project} items={saved} onClose={() => setPage(null)} />
       ) : page === 'library' ? (

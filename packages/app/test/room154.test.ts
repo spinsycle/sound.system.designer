@@ -2,7 +2,7 @@
 import * as P from '@soundsystemdesigner/physics';
 import { describe, expect, it } from 'vitest';
 import { sanitizeLoudspeaker, defaultSpeaker, loudspeakerEvaluator } from '../src/loudspeaker';
-import { DEFAULT_ROOM, ROOM_FREQS, type RoomSource, type RoomState, findPositions, flatness, sanitizeRoom, seatResponses } from '../src/roomplan';
+import { DEFAULT_ROOM, ROOM_FREQS, type RoomSource, type RoomState, findPositions, flatness, sanitizeRoom, seatResponses, seatTransfers } from '../src/roomplan';
 import * as S from '../src/system';
 
 const flat: RoomSource = { id: 'band:0', label: 'flat', p: () => P.cx(1) };
@@ -77,6 +77,12 @@ describe('room page model (1.54)', () => {
     expect(findPositions(st, [flat])[0]!.subs.every((s) => s.delayMs === 0)).toBe(true);
     const tuned = findPositions({ ...st, tune: true }, [flat]);
     expect(tuned[0]!.score).toBeLessThanOrEqual(findPositions(st, [flat])[0]!.score + 1e-9);
+  });
+  it('every seat gets its own complex response', () => {
+    const st: RoomState = { ...room, seats: [[1.1, 1.3, 1.2], [3.5, 2.5, 1.2], [4.4, 0.6, 1.2]] };
+    const at = seatTransfers(st, [flat])(50);
+    expect(at.length).toBe(3);
+    expect(P.abs(P.add(at[0]!, P.scale(at[1]!, -1)))).toBeGreaterThan(1e-6);
   });
   it('sanitising clamps positions into the room and caps subs and seats', () => {
     const s = sanitizeRoom({ dims: [5, 4, 3], subs: Array.from({ length: 9 }, () => ({ pos: [99, -4, 1] })), seats: Array.from({ length: 9 }, () => [9, 9, 9]) });

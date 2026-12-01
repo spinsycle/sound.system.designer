@@ -91,23 +91,30 @@ export const ROOM_FREQS: readonly number[] = Array.from({ length: 110 }, (_, k) 
 const dims3 = (st: RoomState): P.RoomDims => ({ lx: st.dims[0], ly: st.dims[1], lz: st.dims[2] });
 const delayCx = (f: number, ms: number): P.Cx => P.cx(Math.cos((2 * Math.PI * f * ms) / 1000), -Math.sin((2 * Math.PI * f * ms) / 1000));
 
-/** dB SPL at each seat on the given frequencies. */
-export function seatResponses(st: RoomState, sources: readonly RoomSource[], freqs: readonly number[] = ROOM_FREQS): number[][] {
+/** The complex pressure at each seat as a function of frequency (1.55 plays it; the Room page plots its level). */
+export function seatTransfers(st: RoomState, sources: readonly RoomSource[]): (f: number) => P.Cx[] {
   const d = dims3(st);
   const modes = P.roomModes(d);
   const subShape = st.subs.map((s) => P.modeShapes(modes, d, s.pos));
   const subSrc = st.subs.map((s) => sourceOf(s, sources));
-  return st.seats.map((seat) => {
-    const sh = P.modeShapes(modes, d, seat);
-    return freqs.map((f) => {
+  const seatShape = st.seats.map((seat) => P.modeShapes(modes, d, seat));
+  return (f) =>
+    seatShape.map((sh) => {
       let sum = P.cx(0);
       st.subs.forEach((s, i) => {
         const h = P.roomTransfer(f, modes, subShape[i]!, sh, d, st.rt60);
         sum = P.add(sum, P.scale(P.mul(P.mul(h, subSrc[i]!.p(f)), delayCx(f, s.delayMs)), 10 ** (s.gainDb / 20) * (s.invert ? -1 : 1)));
       });
-      return P.splDb(Math.max(P.abs(sum), 1e-12));
+      return sum;
     });
-  });
+}
+
+/** dB SPL at each seat on the given frequencies. */
+export function seatResponses(st: RoomState, sources: readonly RoomSource[], freqs: readonly number[] = ROOM_FREQS): number[][] {
+  const at = seatTransfers(st, sources);
+  const rows = st.seats.map((): number[] => []);
+  for (const f of freqs) at(f).forEach((c, k) => rows[k]!.push(P.splDb(Math.max(P.abs(c), 1e-12))));
+  return rows;
 }
 
 /** Flatness over seats and frequencies: the standard deviation of every seat's dB values in the search band, pooled, dB. Lower is flatter. */

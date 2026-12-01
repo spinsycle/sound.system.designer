@@ -2632,6 +2632,24 @@ const mutations = [
   [app('roomplan.ts'), 'next.sort((a, b) => a.score - b.score);', 'next.sort((a, b) => b.score - a.score);'],
   [app('roomplan.ts'), 'st.tune && i > 0 ? SEARCH_DELAYS_MS', 'i > 0 ? SEARCH_DELAYS_MS'],
   [app('roomplan.ts'), 'P.clamp(Number.isFinite(p[k]) ? p[k]! : d[k]! / 2, 0, d[k]!)', 'p[k]!'],
+  // 1.55 fft, impulse response and the Listen page
+  [src('fft.ts'), 'const sign = inverse ? 1 : -1;', 'const sign = inverse ? -1 : 1;'],
+  [src('fft.ts'), 're[i] = re[i]! / n;', 're[i] = re[i]!;'],
+  [src('fft.ts'), 'const stepIm = sign * Math.sin((2 * Math.PI) / size);', 'const stepIm = sign * Math.sin(Math.PI / size);'],
+  [src('fft.ts'), 'const w = 0.5 * (1 + Math.cos((Math.PI * (f - 20000)) / (fs / 2 - 20000)));', 'const w = 1;'],
+  [src('fft.ts'), 'const w = 0.5 * (1 - Math.cos((Math.PI * f) / 10));', 'const w = 1;'],
+  [src('fft.ts'), '} else if (f >= 10) v = h(f);', '} else if (f >= 5) v = h(f);'],
+  [src('fft.ts'), 'im[n - k] = -im[k]!;', 'im[n - k] = im[k]!;'],
+  [src('fft.ts'), 'const w = i > half ? 0.5 * (1 + Math.cos((Math.PI * (i - half)) / (n - half))) : 1;', 'const w = 1;'],
+  [src('fft.ts'), 'out[i] = re[(i - IR_PREDELAY + n) % n]! * w;', 'out[i] = re[i]! * w;'],
+  [src('fft.ts'), 'export const IR_PREDELAY = 128;', 'export const IR_PREDELAY = 64;'],
+  [src('fft.ts'), 'i -= taps[t]! * Math.sin(w * t);', 'i += taps[t]! * Math.sin(w * t);'],
+  [app('listen.ts'), 'return m > 1e-9 ? 1 / m : 1;', 'return m > 1e-9 ? m : 1;'],
+  [app('listen.ts'), 'export const MATCH_HZ = 1000;', 'export const MATCH_HZ = 500;'],
+  [app('listen.ts'), 'matchHz: 80,', 'matchHz: 1000,'],
+  [app('listen.ts'), 'return w === 0 ? P.cx(0) : P.scale(at(f)[k]!, w);', 'return P.scale(at(f)[k]!, 1);'],
+  [app('listen.ts'), 'const m = P.abs(h(hz));', 'const m = P.abs(h(MATCH_HZ));'],
+  [app('roomplan.ts'), 'seatShape.map((sh) => {', 'seatShape.slice(0, 1).map((sh) => {'],
 ];
 
 // `check` is the gate without the production build, which no mutation here can affect

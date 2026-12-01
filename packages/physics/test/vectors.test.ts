@@ -1062,6 +1062,28 @@ describe('shared vectors', () => {
     expectVec('room_two_subs', 'db_two', magDb(P.add(ha, hb)));
   });
 
+  it('impulse response (v0.34)', () => {
+    const x = Array.from({ length: 16 }, (_, t) => Math.sin((2 * Math.PI * 3 * t) / 16) + 0.5 * Math.cos((2 * Math.PI * 5 * t) / 16) + (0.25 * t) / 16);
+    const re = Float64Array.from(x);
+    const im = new Float64Array(16);
+    P.fft(re, im);
+    for (let k = 0; k <= 8; k++) {
+      expectVec('fft_dft_16', `re_${k}`, re[k]!);
+      expectVec('fft_dft_16', `im_${k}`, im[k]!);
+    }
+    const h = (f: number): P.Cx => {
+      const s = P.cx(0, f / 50);
+      return P.div(P.div(P.mul(s, s), P.add(P.add(P.mul(s, s), P.scale(s, 1 / 0.7)), P.cx(1))), P.cx(1, f / 9000));
+    };
+    const ir = P.impulseResponse(h);
+    for (const i of [0, 1, 2, 5, 20, 200, 16384, 20000, 32000]) expectVec('impulse_response', `ir_${i}`, ir[i]!);
+    expectVec('impulse_response', 'sum', ir.reduce((a, b) => a + b, 0));
+    const fr = Float64Array.from(ir);
+    const fi = new Float64Array(ir.length);
+    P.fft(fr, fi);
+    for (const k of [20, 68, 683, 6827, 12288]) expectVec('impulse_response', `db_bin_${k}`, 20 * Math.log10(Math.hypot(fr[k]!, fi[k]!)));
+  });
+
   afterAll(() => {
     const missing = file.vectors.flatMap((v) => Object.keys(v.outputs).map((k) => `${v.id}.${k}`)).filter((k) => !asserted.has(k));
     expect(missing, 'vector outputs never asserted').toEqual([]);

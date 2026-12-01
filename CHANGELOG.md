@@ -2,6 +2,12 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.55.0 (2026-12-01)
+
+- **Listen page** (sidebar, Tools): open your own audio file and play it through up to three designs (A, B, C) and the bare file (Flat), switching while it plays with a 20 ms crossfade. Choices: the PA system sum (on axis at the listening distance, with placement and measured responses), the home speaker, each active PA band at 1 m, saved library boxes, and the Room page's seats (bass only). Each is level matched at 1 kHz (80 Hz for a Room seat). Loop region, volume, a note about headphones. The file stays on the computer.
+- Each design's complex response becomes 32768 filter taps at 48 kHz (a radix-2 FFT in `physics/src/fft.ts`) on a convolver. Two changes to the first recipe so the taps read back within 0.1 dB from 30 Hz to 18 kHz: the response is faded to zero from 20 kHz to Nyquist instead of held flat, and delayed 128 samples (the bare file is delayed to match).
+- Shared physics spec v0.34 (impulse response), 2 new vectors (FFT against a direct DFT; an impulse response), 424 in all. 17 new mutations, all caught. The Room page's seat response is now available as a complex function.
+
 ## 1.54.0 (2026-12-01)
 
 - **Placement:** each PA band and the home speaker can stand free, on the floor or against a wall, in an edge or in a corner, with a distance to the boundary (0.1 to 5 m). It is the boundary shelf of the plugin's room stage (6 dB per boundary at the bottom, half of it at c/(4 d)), applied to the band's pressure so bands still add as complex sums. A horn band takes it too (a mouth on the floor or in a corner). Old files open as free field, number for number; free field stores nothing on a speaker.

@@ -1980,3 +1980,7 @@ input[type='checkbox'] {
 .roompage .roomnum input { width: 5.5em; }
 .roompage .roomplan { width: 100%; max-width: 380px; color: var(--fg, #ddd); }
 @media (max-width: 900px) { .roompage .roomgrid { grid-template-columns: 1fr; } }
+
+/* Listen page (1.55) */
+.listenpage button.on { background: var(--amber-core, #e8a33a); color: #000; }
+.listenpage input[type="number"] { width: 5.5em; }
