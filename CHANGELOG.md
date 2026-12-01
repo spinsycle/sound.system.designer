@@ -2,6 +2,12 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.50.0 (2026-12-01)
+
+- **Baffle diffraction (home speaker):** the Baffle setting has three choices. **Diffraction**, the default for new speakers, works out how each driver's sound bends round the baffle's edges from where the cut list puts it (drivers moved in the 3D view included): the same 6 dB baffle step in the bass, and above it the ripple a real baffle gives, so a tweeter's place on the baffle now shows in the response. A tower's baffle narrows towards the top and is modelled that way. **Edge round-over** (0 to 50 mm) weakens the ripple; it is an approximation. **Simple step** is the width-only shelf of earlier versions, and **Off** is for an in-wall speaker.
+- Projects made before 1.50 open with Simple step, so their numbers do not change. A driver moved off the front baffle, or a baffle facing the floor, takes the simple step, and the notes say so.
+- The model is a thin baffle with point-size drivers, on axis only: the cabinet's depth is left out and a big cone's dips come out deeper than real. Shared physics spec v0.27 (393 vectors).
+
 ## 1.49.1 (2026-12-01)
 
 - **Web app keeps your work:** the browser version now always runs at `http://127.0.0.1:47474/`, so projects, the library, the driver database, the price list and settings saved in the browser are there the next time. Before, each start used a new address and the browser treated it as a new site with nothing saved. Starting the app again while the last copy is still closing opens the page on that copy.

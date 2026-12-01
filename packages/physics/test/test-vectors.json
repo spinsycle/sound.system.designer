@@ -8379,6 +8379,206 @@
       "tol": {
         "rel": 1e-09
       }
+    },
+    {
+      "id": "diffr_rect_1hz",
+      "desc": "Baffle diffraction, 0.2 x 0.3 m rectangle, source 0.1 across and 0.08 in from one 0.2 m edge, on axis, at 1.0 Hz",
+      "inputs": {
+        "f": 1.0,
+        "sx": 0.1,
+        "sy": 0.08,
+        "step": 0.005,
+        "edge_radius": 0.0,
+        "x0": 0.0,
+        "y0": 0.0,
+        "x1": 0.2,
+        "y1": 0.0,
+        "x2": 0.2,
+        "y2": 0.3,
+        "x3": 0.0,
+        "y3": 0.3
+      },
+      "outputs": {
+        "re": 0.5000016021667886,
+        "im": 0.0011862446891415428,
+        "db": -6.020547635902949
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "diffr_rect_1000hz",
+      "desc": "Baffle diffraction, 0.2 x 0.3 m rectangle, source 0.1 across and 0.08 in from one 0.2 m edge, on axis, at 1000.0 Hz",
+      "inputs": {
+        "f": 1000.0,
+        "sx": 0.1,
+        "sy": 0.08,
+        "step": 0.005,
+        "edge_radius": 0.0,
+        "x0": 0.0,
+        "y0": 0.0,
+        "x1": 0.2,
+        "y1": 0.0,
+        "x2": 0.2,
+        "y2": 0.3,
+        "x3": 0.0,
+        "y3": 0.3
+      },
+      "outputs": {
+        "re": 1.2039164883891698,
+        "im": 0.2770600240043233,
+        "db": 1.8360495208698917
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "diffr_rect_2000hz",
+      "desc": "Baffle diffraction, 0.2 x 0.3 m rectangle, source 0.1 across and 0.08 in from one 0.2 m edge, on axis, at 2000.0 Hz",
+      "inputs": {
+        "f": 2000.0,
+        "sx": 0.1,
+        "sy": 0.08,
+        "step": 0.005,
+        "edge_radius": 0.0,
+        "x0": 0.0,
+        "y0": 0.0,
+        "x1": 0.2,
+        "y1": 0.0,
+        "x2": 0.2,
+        "y2": 0.3,
+        "x3": 0.0,
+        "y3": 0.3
+      },
+      "outputs": {
+        "re": 1.2546625936811955,
+        "im": -0.1361968522761473,
+        "db": 2.0214156223386253
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "diffr_rect_4000hz",
+      "desc": "Baffle diffraction, 0.2 x 0.3 m rectangle, source 0.1 across and 0.08 in from one 0.2 m edge, on axis, at 4000.0 Hz",
+      "inputs": {
+        "f": 4000.0,
+        "sx": 0.1,
+        "sy": 0.08,
+        "step": 0.005,
+        "edge_radius": 0.0,
+        "x0": 0.0,
+        "y0": 0.0,
+        "x1": 0.2,
+        "y1": 0.0,
+        "x2": 0.2,
+        "y2": 0.3,
+        "x3": 0.0,
+        "y3": 0.3
+      },
+      "outputs": {
+        "re": 0.9788922291871498,
+        "im": 0.14522375838604626,
+        "db": -0.09075404317356735
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "diffr_circle_ka_pi",
+      "desc": "Baffle diffraction, source at the centre of a 0.1 m radius round baffle (720-gon), on axis, ka = pi",
+      "inputs": {
+        "f": 1715.0000000000002,
+        "sx": 0.0,
+        "sy": 0.0,
+        "step": 0.005,
+        "edge_radius": 0.0,
+        "radius": 0.1,
+        "n": 720
+      },
+      "outputs": {
+        "db": 3.5218251802504668
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "diffr_circle_ka_2pi",
+      "desc": "Baffle diffraction, source at the centre of a 0.1 m radius round baffle (720-gon), on axis, ka = 2pi",
+      "inputs": {
+        "f": 3430.0000000000005,
+        "sx": 0.0,
+        "sy": 0.0,
+        "step": 0.005,
+        "edge_radius": 0.0,
+        "radius": 0.1,
+        "n": 720
+      },
+      "outputs": {
+        "db": -6.020599882206744
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "diffr_rect_round_3000hz",
+      "desc": "Baffle diffraction, the same rectangle and source with 20 mm round-over edges, at 3000 Hz",
+      "inputs": {
+        "f": 3000.0,
+        "sx": 0.1,
+        "sy": 0.08,
+        "step": 0.005,
+        "edge_radius": 0.02,
+        "x0": 0.0,
+        "y0": 0.0,
+        "x1": 0.2,
+        "y1": 0.0,
+        "x2": 0.2,
+        "y2": 0.3,
+        "x3": 0.0,
+        "y3": 0.3
+      },
+      "outputs": {
+        "re": 0.7976863821600313,
+        "im": 0.06987595749013946,
+        "db": -1.9301582407561444
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "diffr_tower_1500hz",
+      "desc": "Baffle diffraction, a tower's trapezoid baffle (0.3 m at the bottom, 0.2 m at the top, 1 m tall), source 0.15 m below the top, at 1500 Hz",
+      "inputs": {
+        "f": 1500.0,
+        "sx": 0.15,
+        "sy": 0.85,
+        "step": 0.005,
+        "edge_radius": 0.0,
+        "x0": 0.0,
+        "y0": 0.0,
+        "x1": 0.3,
+        "y1": 0.0,
+        "x2": 0.25,
+        "y2": 1.0,
+        "x3": 0.05,
+        "y3": 1.0
+      },
+      "outputs": {
+        "re": 1.2530572254818746,
+        "im": -0.1997266712436161,
+        "db": 2.068375164619337
+      },
+      "tol": {
+        "abs": 1e-09
+      }
     }
   ]
 }

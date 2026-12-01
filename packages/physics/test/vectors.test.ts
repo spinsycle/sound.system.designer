@@ -884,6 +884,26 @@ describe('shared vectors', () => {
     expectVec('iso_sealed_same_box', 'qtc', ps.qtc);
   });
 
+  it('baffle diffraction (v0.27)', () => {
+    const outlineOf = (v: Record<string, number | undefined>): [number, number][] => {
+      if (v.radius !== undefined) return Array.from({ length: v.n! }, (_, i) => [v.radius! * Math.cos((2 * Math.PI * i) / v.n!), v.radius! * Math.sin((2 * Math.PI * i) / v.n!)]);
+      const pts: [number, number][] = [];
+      for (let i = 0; v[`x${i}`] !== undefined; i++) pts.push([v[`x${i}`]!, v[`y${i}`]!]);
+      return pts;
+    };
+    for (const id of ids('diffr_')) {
+      const v = vec(id).inputs;
+      const src = P.edgeSources(outlineOf(v), v.sx!, v.sy!, v.step!)!;
+      const h = P.diffraction(v.f!, src, v.edge_radius!);
+      const out = vec(id).outputs;
+      if ('re' in out) {
+        expectVec(id, 're', h.re);
+        expectVec(id, 'im', h.im);
+      }
+      expectVec(id, 'db', P.dB(P.abs(h)));
+    }
+  });
+
   afterAll(() => {
     const missing = file.vectors.flatMap((v) => Object.keys(v.outputs).map((k) => `${v.id}.${k}`)).filter((k) => !asserted.has(k));
     expect(missing, 'vector outputs never asserted').toEqual([]);

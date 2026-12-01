@@ -3384,7 +3384,7 @@ dependencies = [
 
 [[package]]
 name = "sound-system-designer"
-version = "1.49.1"
+version = "1.50.0"
 dependencies = [
  "serialport",
  "tauri",

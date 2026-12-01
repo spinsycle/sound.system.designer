@@ -28,6 +28,7 @@ export * from './system';
 export * from './room';
 export * from './cabinet';
 export * from './speaker';
+export * from './diffraction';
 export * from './car';
 export * from './alignments';
 export * from './passive';

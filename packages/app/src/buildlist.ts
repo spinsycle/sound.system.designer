@@ -6,7 +6,7 @@ import * as P from '@soundsystemdesigner/physics';
 import { baffleDepthOf, boxWallsOf, DEFAULT_TAPER, outerOf } from './build';
 import { type FrontRing, checkFront, ringOf, tweeterName, wooferName } from './carfront';
 import { type CarSub, computeCarElectric, computeCarSub, mountDepthCm } from './carsub';
-import { arrangementOf, slotLabel } from './loudspeaker';
+import { type BaffleGeo, arrangementOf, slotLabel } from './loudspeaker';
 import { type Mount, MOTOR_CLEAR_M, designMount, driverLabel, driverPrice } from './mount';
 import type { PriceKey } from './pricing';
 import { type Design, builtHorn, portForSpeed, portLabel, portSpeedOf, bp6RearPortLengthM, bp8InnerPortLengthM, bp8RearPortLengthM, compute, driverOf, flareOf, isIso, portLengthOf, portOpeningM, prOf, tlGeometryOf, tlLineVolumeM3 } from './model';
@@ -1689,6 +1689,27 @@ function fitSpeaker(p: Project): BandBuild {
   }
   if (!fits) v.warnings.push('Speaker: a port tube is longer than the cabinet is deep (it must end a port\'s width short of the back wall). Make the baffle smaller so the cabinet gets deeper, use a narrower port, or put the port on the back.');
   return v;
+}
+
+/**
+ * The speaker's front baffle for the diffraction model (1.50): its outside outline and where each slot's drivers sit on it, m from the
+ * top-left, as the cut list places them (drivers moved by hand included). Null when the baffle fires at the floor.
+ */
+export function speakerBaffle(p: Project): BaffleGeo | null {
+  const sp = p.speaker;
+  const bb = fitSpeaker(p);
+  const c = bb.cabinets[0]!;
+  if (c.facing === 'down') return null;
+  if (sp.driverAt?.length && !sp.slots.some((s) => isIso(s.design))) placeDrivers(c, sp.driverAt, bb.name, p.units, []);
+  const front = wallsWithHoles(c).find((w) => w.wall === 'front');
+  const layout = arrangementOf(sp.arrangement).layout;
+  const spots = (front?.holes ?? []).filter((h) => h.kind === 'driver' && h.dk !== undefined && h.dk < layout.length).map((h) => ({ slot: layout[h.dk!]!, x: h.cx, y: h.cy }));
+  const tg = c.taper;
+  const w = tg ? tg.wideO : c.geometry.wO;
+  const h = c.geometry.hO;
+  // a tower's baffle narrows towards the top; a plan trapezoid's front is its wide end, a rectangle
+  const outline: [number, number][] = tg?.axis === 'height' ? [[(w - tg.narrowO) / 2, 0], [(w + tg.narrowO) / 2, 0], [w, h], [0, h]] : [[0, 0], [w, 0], [w, h], [0, h]];
+  return { outline, spots };
 }
 
 /** The car subwoofer with its port sized for air speed (1.20): at the amplifier's power shared over the subs, 17 m/s and up to 30 where the tube does not fit the box. */

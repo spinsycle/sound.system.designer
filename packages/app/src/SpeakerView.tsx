@@ -32,11 +32,15 @@ import {
   type PortPlace,
   sanitizeLoudspeaker,
   slotLabel,
+  EDGE_RADIUS_RANGE,
+  baffleModelOf,
+  withBaffleModel,
 } from './loudspeaker';
 import { BOX_RANGES, CUSTOM_CLASS, CUSTOM_RANGES, type Design, PR_RANGES, type PassiveDesign, passiveDefaults } from './model';
 import { type Project, sanitizeProject } from './system';
 import { ViewerDock } from './Viewer3D';
-import { DesignPage, Section, Notes, type StripItem, useLocalize, useTab, usePrinting } from './ui';
+import { Choice, DesignPage, Section, Notes, type StripItem, useLocalize, useTab, usePrinting } from './ui';
+import { speakerBaffle } from './buildlist';
 
 /** The box kinds a speaker slot is built as. */
 const SLOT_BOXES = [
@@ -54,7 +58,9 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
   const [template, setTemplate] = useState(1);
   const sp = project.speaker;
   const arr = arrangementOf(sp.arrangement);
-  const c = useMemo(() => computeLoudspeaker(sp), [sp]);
+  // the baffle's layout only matters to the diffraction model (1.50); building it costs a cabinet layout, so only then
+  const geo = useMemo(() => (sp.baffleStep && sp.diffraction ? speakerBaffle(project) : null), [project, sp.baffleStep, sp.diffraction]);
+  const c = useMemo(() => computeLoudspeaker(sp, geo), [sp, geo]);
 
   const setSpeaker = (next: Loudspeaker): void => onChange(sanitizeProject({ ...project, speaker: sanitizeLoudspeaker(next) }));
   const set = (patch: Partial<Loudspeaker>): void => setSpeaker({ ...sp, ...patch });
@@ -68,7 +74,7 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
 
   const strip: StripItem[] = [
     { label: 'Sensitivity', value: `${c.sensitivityDb.toFixed(1)} dB`, title: 'Sensitivity, 300 Hz to 3 kHz, at 2.83 V per driver, 1 m' },
-    { label: 'Baffle step', value: c.stepHz > 0 ? `${c.stepHz.toFixed(0)} Hz` : 'off' },
+    { label: 'Baffle step', value: c.stepHz > 0 ? `${c.stepHz.toFixed(0)} Hz${c.diffraction ? ', diffraction' : ''}` : 'off' },
     ...(wiz ? [] : [{ label: 'Warnings', value: c.warnings.length ? `${c.warnings.length} to check` : 'none', state: c.warnings.length ? ('fault' as const) : ('pass' as const), onClick: () => setTab('readouts') }]),
   ];
   return (
@@ -112,12 +118,18 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
           </button>
           <Field id="baffle-w" range={SPEAKER_RANGES.baffleWidthCm} value={sp.baffleWidthCm} onChange={(v) => set({ baffleWidthCm: v })} />
           <Field id="baffle-h" range={SPEAKER_RANGES.baffleHeightCm} value={sp.baffleHeightCm} onChange={(v) => set({ baffleHeightCm: v })} />
-          <div className="checks">
-            <label>
-              <input type="checkbox" checked={sp.baffleStep} onChange={(e) => set({ baffleStep: e.target.checked })} />
-              Baffle step (free-standing box)
-            </label>
-          </div>
+          <Choice
+            id="baffle-model"
+            label="Baffle"
+            value={baffleModelOf(sp)}
+            options={[
+              { id: 'diffraction', label: 'Diffraction (free-standing)' },
+              { id: 'step', label: 'Simple step (free-standing)' },
+              { id: 'off', label: 'Off (in a wall)' },
+            ]}
+            onPick={(m) => setSpeaker(withBaffleModel(sp, m))}
+          />
+          {sp.baffleStep && sp.diffraction && <Field id="edge-radius" slider range={EDGE_RADIUS_RANGE} value={sp.edgeRadiusMm ?? 0} onChange={(v) => set({ edgeRadiusMm: v })} />}
           {Array.from({ length: nCross }, (_, k) => (
             <Field
               key={k}
@@ -216,7 +228,7 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
                 <th scope="row" className="left">
                   Baffle step
                 </th>
-                <td>{c.stepHz > 0 ? `-6 dB below about ${c.stepHz.toFixed(0)} Hz` : 'off'}</td>
+                <td>{c.stepHz > 0 ? `-6 dB below about ${c.stepHz.toFixed(0)} Hz${c.diffraction ? ', with edge diffraction from where each driver sits' : ''}` : 'off'}</td>
               </tr>
               {c.slots.map((s, k) => (
                 <tr key={k}>

@@ -78,6 +78,13 @@ export interface Loudspeaker {
   /** One chamber for a slot's drivers, or one each. The response is the same; the cut list differs. */
   chambers: 'shared' | 'separate';
   baffleStep: boolean;
+  /**
+   * With the baffle step on: the edge-diffraction model from each driver's place on the baffle (1.50) instead of the width-only step.
+   * Absent on projects made before 1.50, so they keep their numbers.
+   */
+  diffraction?: boolean;
+  /** Round-over radius of the baffle's edges for the diffraction model, mm (absent: sharp). */
+  edgeRadiusMm?: number;
   /** Identical speakers to build (2 is a stereo pair). */
   quantity: number;
   /** Bracing across the cabinet, for the cut list. */
@@ -104,6 +111,18 @@ export interface Loudspeaker {
 }
 
 export type SpeakerField = 'baffleWidthCm' | 'baffleHeightCm';
+export const EDGE_RADIUS_RANGE = { label: 'Edge round-over', unit: 'mm', min: 0, max: 50, linear: true };
+
+/** The front baffle for the diffraction model (1.50): its outline and where each slot's drivers sit on it, m (from the top-left). */
+export interface BaffleGeo {
+  outline: [number, number][];
+  spots: { slot: number; x: number; y: number }[];
+}
+
+/** The baffle model a speaker uses: diffraction needs the cabinet's layout, else it falls back to the simple step. */
+export type BaffleModel = 'diffraction' | 'step' | 'off';
+export const baffleModelOf = (sp: Loudspeaker): BaffleModel => (!sp.baffleStep ? 'off' : sp.diffraction ? 'diffraction' : 'step');
+export const withBaffleModel = (sp: Loudspeaker, m: BaffleModel): Loudspeaker => ({ ...sp, baffleStep: m !== 'off', diffraction: m === 'diffraction' });
 export const SPEAKER_RANGES: Record<SpeakerField, Range> = {
   baffleWidthCm: { label: 'Baffle width', unit: 'cm', min: 8, max: 80 },
   baffleHeightCm: { label: 'Baffle height', unit: 'cm', min: 10, max: 200 },
@@ -146,6 +165,7 @@ export function defaultSpeaker(id: ArrangementId = 'two-way'): Loudspeaker {
     baffleHeightCm: arr.baffleCm[1],
     chambers: 'shared',
     baffleStep: true,
+    diffraction: true,
     quantity: 2,
     brace: 'none',
     boxShape: 'box',
@@ -183,6 +203,9 @@ export function sanitizeLoudspeaker(input: unknown): Loudspeaker {
     baffleHeightCm: num(i.baffleHeightCm, SPEAKER_RANGES.baffleHeightCm, d.baffleHeightCm),
     chambers: i.chambers === 'separate' ? 'separate' : 'shared',
     baffleStep: i.baffleStep !== false,
+    // a stored speaker (it always has baffleStep) keeps its model; one made before 1.50 has no `diffraction` and keeps the simple step
+    ...((typeof i.baffleStep === 'boolean' ? i.diffraction === true : d.diffraction) ? { diffraction: true } : {}),
+    ...(num(i.edgeRadiusMm, EDGE_RADIUS_RANGE, 0) > 0 ? { edgeRadiusMm: num(i.edgeRadiusMm, EDGE_RADIUS_RANGE, 0) } : {}),
     quantity: Math.round(num(i.quantity, QUANTITY_RANGE, d.quantity)),
     brace: i.brace === 'single' || i.brace === 'window' ? i.brace : 'none',
     ...sanitizeBraceAt(i.braceAt),
@@ -231,7 +254,9 @@ const SENS_HI = 3000;
  * The speaker as functions of frequency, set up once. Pressure at 1 m on axis, half space, for REF_VOLTS at each driver,
  * the drivers wired in parallel (a passive crossover, if any, is outside this model).
  */
-export function loudspeakerEvaluator(sp: Loudspeaker) {
+export function loudspeakerEvaluator(sp: Loudspeaker, geo?: BaffleGeo | null) {
+  const diffr = sp.baffleStep && sp.diffraction === true && !!geo;
+  const radiusM = (sp.edgeRadiusMm ?? 0) / 1000;
   const arr = arrangementOf(sp.arrangement);
   const n = arr.slots.length;
   const xs = P.effectiveCrossovers(sp.xover, n);
@@ -255,18 +280,26 @@ export function loudspeakerEvaluator(sp: Loudspeaker) {
     /** The range the slot plays, Hz: 0 and Infinity when it is not bounded on that side. */
     const bottomHz = arr.kind === 'partition' ? (k > 0 ? xs[k - 1]! : 0) : k === 2 ? xs[1]! : 0;
     const topHz = arr.kind === 'partition' ? (k < n - 1 ? xs[k]! : Infinity) : k === 0 ? xs[0]! : k === 1 ? xs[1]! : Infinity;
-    return { spec, s, driver, leg, g, played, box, delayS, bottomHz, topHz };
+    // the diffraction of each of the slot's drivers from its own place, averaged over them (1.50); a driver off the front baffle has none
+    const srcs = diffr ? geo!.spots.filter((p) => p.slot === k).map((p) => P.edgeSources(geo!.outline, p.x, p.y)).filter((x): x is P.EdgeSource[] => x !== null) : [];
+    const baffle = (f: number): P.Cx | null => (srcs.length ? P.scale(srcs.reduce((a, e) => P.add(a, P.diffraction(f, e, radiusM)), P.cx(0)), 1 / srcs.length) : null);
+    return { spec, s, driver, leg, g, played, box, delayS, bottomHz, topHz, baffle, onBaffle: srcs.length > 0 };
   });
   const step = (f: number): P.Cx => (sp.baffleStep ? P.baffleStepShelf(f, sp.baffleWidthCm / 100) : P.cx(1));
-  const total = (f: number): P.Cx => P.mul(P.systemPressure(f, slots.map((x) => ({ pressure: x.played(f), delayS: x.delayS }))), step(f));
-  return { arr, n, xover: xs, slots, step, total };
+  /** A slot as heard: with diffraction each slot carries its own baffle (the simple step for one off the baffle); otherwise none here. */
+  const heard = (x: (typeof slots)[number], f: number): P.Cx => (diffr ? P.mul(x.played(f), x.baffle(f) ?? step(f)) : x.played(f));
+  const total = (f: number): P.Cx => {
+    const sum = P.systemPressure(f, slots.map((x) => ({ pressure: heard(x, f), delayS: x.delayS })));
+    return diffr ? sum : P.mul(sum, step(f));
+  };
+  return { arr, n, xover: xs, slots, step, total, heard, diffraction: diffr };
 }
 
 export interface SlotView {
   name: string;
   /** Driver and chamber, in a line. */
   summary: string;
-  /** Level through its crossover leg, with trim, dB SPL at 1 m, before the baffle step. */
+  /** Level through its crossover leg, with trim, dB SPL at 1 m: with its own diffraction (1.50), otherwise before the baffle step. */
   levelDb: number[];
 }
 
@@ -276,8 +309,10 @@ export interface LoudspeakerView {
   levelDb: number[];
   slots: SlotView[];
   xover: number[];
-  /** Baffle-step -3 dB frequency, Hz (0 when the step is off). */
+  /** Baffle-step -3 dB frequency, Hz (0 when the step is off): the width rule's, also shown as a guide with diffraction. */
   stepHz: number;
+  /** The diffraction model is in use (1.50). */
+  diffraction: boolean;
   /** Average level from 300 Hz to 3 kHz, dB SPL at REF_VOLTS: the speaker's sensitivity. */
   sensitivityDb: number;
   warnings: string[];
@@ -287,15 +322,15 @@ export interface LoudspeakerView {
 const N_POINTS = 320;
 export const SPEAKER_FREQS: readonly number[] = Array.from({ length: N_POINTS }, (_, k) => 20 * 1000 ** (k / (N_POINTS - 1)));
 
-export function computeLoudspeaker(sp: Loudspeaker): LoudspeakerView {
-  const ev = loudspeakerEvaluator(sp);
+export function computeLoudspeaker(sp: Loudspeaker, geo?: BaffleGeo | null): LoudspeakerView {
+  const ev = loudspeakerEvaluator(sp, geo);
   const freqs = SPEAKER_FREQS;
   const floor = (pa: number): number => P.splDb(Math.max(pa, 1e-12));
   const levelDb = freqs.map((f) => floor(P.abs(ev.total(f))));
   const slots: SlotView[] = ev.slots.map((x) => ({
     name: slotLabel(ev.arr, ev.slots.indexOf(x)),
     summary: `${x.driver.name}${x.spec.count > 1 ? ` x ${x.spec.count}` : ''}, ${x.s.open ? 'open baffle' : `${fmt(x.s.design.volumeL, x.s.design.volumeL < 10 ? 1 : 0)} L ${x.s.design.type}${x.spec.count > 1 ? ` (${sp.chambers})` : ''}`}`,
-    levelDb: freqs.map((f) => floor(P.abs(x.played(f)))),
+    levelDb: freqs.map((f) => floor(P.abs(ev.heard(x, f)))),
   }));
   const span = levelDb.filter((_, i) => freqs[i]! >= SENS_LO && freqs[i]! <= SENS_HI);
   const sensitivityDb = span.reduce((a, b) => a + b, 0) / span.length;
@@ -319,9 +354,16 @@ export function computeLoudspeaker(sp: Loudspeaker): LoudspeakerView {
   });
   notes.push(...shapeNotes(sp.shape, slots.map((x) => x.name)));
   const stepHz = sp.baffleStep ? P.baffleStepCornerHz(widthM) : 0;
-  if (sp.baffleStep) notes.push(`Baffle step: the bass falls 6 dB below about ${fmt(stepHz, 0)} Hz for a free-standing box on a ${fmt(sp.baffleWidthCm, 0)} cm baffle. Against a wall the step is smaller; turn it off for an in-wall speaker.`);
-  notes.push(`Levels are for ${REF_VOLTS} V at each driver, on axis at 1 m in half space. Drivers are taken as wired in parallel behind an active crossover; vertical lobing between drivers, the tweeter's beaming and edge diffraction are not modelled.`);
-  return { freqs, levelDb, slots, xover: ev.xover, stepHz, sensitivityDb, warnings, notes };
+  if (ev.diffraction) {
+    notes.push(`Baffle diffraction: each driver's sound bends round the baffle's edges from where it sits, which gives the 6 dB baffle step (about ${fmt(stepHz, 0)} Hz on a ${fmt(sp.baffleWidthCm, 0)} cm baffle) and the ripple above it. A thin flat baffle and point-size drivers: the box's depth is left out and a big cone's dips come out deeper than real${sp.edgeRadiusMm ? `; the ${fmt(sp.edgeRadiusMm, 0)} mm round-over is an approximation` : ''}.`);
+    const off = ev.slots.filter((x) => !x.onBaffle).map((x) => slots[ev.slots.indexOf(x)]!.name);
+    if (off.length) notes.push(`${off.join(', ')}: not on the front baffle, so ${off.length > 1 ? 'they take' : 'it takes'} the simple baffle step.`);
+  } else if (sp.baffleStep) {
+    notes.push(`Baffle step: the bass falls 6 dB below about ${fmt(stepHz, 0)} Hz for a free-standing box on a ${fmt(sp.baffleWidthCm, 0)} cm baffle. Against a wall the step is smaller; turn it off for an in-wall speaker.`);
+    if (sp.diffraction) notes.push('Diffraction needs the cabinet laid out (a baffle facing the listener); shown with the simple step.');
+  }
+  notes.push(`Levels are for ${REF_VOLTS} V at each driver, on axis at 1 m in half space. Drivers are taken as wired in parallel behind an active crossover; vertical lobing between drivers and the tweeter's beaming are not modelled${ev.diffraction ? '' : ', nor is edge diffraction'}.`);
+  return { freqs, levelDb, slots, xover: ev.xover, stepHz, diffraction: ev.diffraction, sensitivityDb, warnings, notes };
 }
 
 /**
