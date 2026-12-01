@@ -5,7 +5,7 @@
 // handed and reports each change through onDb.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Notes, useUnitSystem } from '../ui';
-import { openText, saveText } from '../desktop';
+import { openText, saveText, savedMessage } from '../desktop';
 import { parseRecord } from '../probe/record';
 import { DB_CSV_TEMPLATE, parseDriverCsvEntries } from './csv';
 import { DRIVER_KINDS, DRIVER_SOURCES, KIND_LABEL, type DriverEntry, type DriverSnapshot, buildEntry, entryFromRecord, isGeneric, isUsable, missingFields, snapshotOf } from './entry';
@@ -120,7 +120,7 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
 
   const exportAll = async (): Promise<void> => {
     const r = await saveText('drivers.ssd-drivers.json', exportDb(p.db), 'application/json');
-    setMsg(r.ok ? `Saved ${r.where}` : r.cancelled ? '' : r.error);
+    setMsg(savedMessage(r));
   };
   const importLib = async (): Promise<void> => {
     const f = await openText(['json']);
@@ -151,7 +151,7 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
   };
   const csvTemplate = async (): Promise<void> => {
     const r = await saveText('drivers-template.csv', DB_CSV_TEMPLATE, 'text/csv');
-    setMsg(r.ok ? `Saved ${r.where}` : r.cancelled ? '' : r.error);
+    setMsg(savedMessage(r));
   };
 
   const th = (key: SortKey, label: string) => (

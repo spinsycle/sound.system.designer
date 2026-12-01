@@ -8,6 +8,7 @@ import { DEFAULT_SHAPE, type XoShape, sanitizeShape } from './crossover';
 import { coneDiameterM, kaOf, BEAMING_KA, MIN_XOVER_OVER_FS } from './loudspeaker';
 import { type DriverSnapshot, sanitizeSnapshot } from './drivers/entry';
 import { CUSTOM_CLASS, DEFAULT_DESIGN, type Design, type Range, REF_VOLTS, driverOf, rawEvaluator, sanitize } from './model';
+import { fmt, num } from './units';
 
 export type FrontType = 'component' | 'coaxial';
 export type FrontMount = 'door' | 'kick' | 'dash';
@@ -144,7 +145,6 @@ export const DEFAULT_FRONT: CarFront = {
   tweeterTrimDb: 0,
 };
 
-const num = (v: unknown, r: Range, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? P.clamp(v, r.min, r.max) : fallback);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 
 /** Any stored value to a valid CarFront: classes made consistent with the type, numbers clamped. */
@@ -234,7 +234,6 @@ export function ringScrews(r: FrontRing): { x: number; y: number }[] {
 /** Diameter of a ring's screw holes, cm. */
 export const RING_SCREW_CM = 0.4;
 
-const fmt = (v: number, digits = 1): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(digits));
 
 export interface FrontView {
   /** Sealed corner of the woofer in its air, Hz, and the depth and opening it needs against what is available. */

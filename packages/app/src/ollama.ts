@@ -52,6 +52,8 @@ export function localOnly(url: string): string | null {
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return 'The Ollama address must start with http:// or https://.';
   if (!['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)) return 'Only an Ollama server on this machine (localhost) is allowed: the brief is never sent anywhere else.';
+  // The desktop shell may only reach Ollama's own port (src-tauri/capabilities/default.json), so no other local service.
+  if (u.port !== '11434') return "Only Ollama's own port, 11434, is allowed (for example http://localhost:11434).";
   return null;
 }
 

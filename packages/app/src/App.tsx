@@ -9,7 +9,7 @@ import markUrl from './assets/ssd-mark-dark.png';
 import wordmarkUrl from './assets/ssd-wordmark-dark.png';
 import wordmarkLgUrl from './assets/ssd-wordmark-dark-lg.png';
 import { BriefPanel } from './BriefPanel';
-import { openText, saveText } from './desktop';
+import { openText, saveText, savedMessage } from './desktop';
 import { FILE_EXTENSION, parseProjectFile, serializeProject, suggestedName } from './projectfile';
 import { BuildView } from './BuildView';
 import { CarView } from './CarView';
@@ -150,7 +150,7 @@ export function App() {
     setProject(sanitizeProject({ ...project, car, view: 'system' }));
   };
   const saveProject = (): void => {
-    void saveText(suggestedName(project), serializeProject(project), 'application/json').then((r) => setFileMsg(r.ok ? `Saved ${r.where}` : r.cancelled ? '' : r.error));
+    void saveText(suggestedName(project), serializeProject(project), 'application/json').then((r) => setFileMsg(savedMessage(r)));
   };
   const openProject = (): void => {
     void openText(['json']).then((r) => {

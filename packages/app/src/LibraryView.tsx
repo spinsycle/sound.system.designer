@@ -4,7 +4,7 @@
 // file, open files, export and import the whole library, use one) and the bar on each design page that saves the design shown and
 // loads a saved one. Using an item copies it in; the caller records the undo.
 import { useState } from 'react';
-import { openText, saveText } from './desktop';
+import { openText, saveText, savedMessage } from './desktop';
 import { applyToDesign } from './crossoverapply';
 import { type ItemType, ITEM_TYPES, type SavedItem, TYPE_LABEL, TYPE_PLURAL, TYPE_WORD, applyItem, editItem, exportLibrary, itemFileName, makeItem, mergeItems, parseSavedFile, removeItem, serializeItem } from './saved';
 import { type Project, bandName } from './system';
@@ -51,11 +51,11 @@ export function LibraryView(p: Common & { onClose: () => void }) {
 
   const saveFile = async (it: SavedItem): Promise<void> => {
     const r = await saveText(itemFileName(it), serializeItem(it), 'application/json');
-    setMsg(r.ok ? `Saved ${r.where}` : r.cancelled ? '' : r.error);
+    setMsg(savedMessage(r));
   };
   const exportAll = async (): Promise<void> => {
     const r = await saveText('saved-designs.ssd-library.json', exportLibrary(p.items), 'application/json');
-    setMsg(r.ok ? `Saved ${r.where}` : r.cancelled ? '' : r.error);
+    setMsg(savedMessage(r));
   };
   const use = (it: SavedItem): void => {
     const k = Math.min(band, p.project.nBands - 1);

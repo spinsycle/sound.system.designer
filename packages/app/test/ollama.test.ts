@@ -113,6 +113,8 @@ describe('connection', () => {
     expect(O.localOnly('http://example.com:11434')).toContain('localhost');
     expect(O.localOnly('http://192.168.1.5:11434')).toContain('localhost');
     expect(O.localOnly('ftp://localhost')).toContain('http');
+    expect(O.localOnly('http://localhost:8080')).toContain('11434');
+    expect(O.localOnly('http://localhost')).toContain('11434');
     expect(O.localOnly('not a url')).toContain('not a valid URL');
     const s = script(reply(goodBox));
     await expect(O.chatJson({ ...cfg, baseUrl: 'http://evil.example' }, [], {}, s.fn)).rejects.toThrow('localhost');

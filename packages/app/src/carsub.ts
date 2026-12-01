@@ -8,6 +8,7 @@ import { type BuildOpts, DEFAULT_BUILD, sanitizeBuild } from './build';
 import { type CarFront, DEFAULT_FRONT, checkFront, frontPressures, sanitizeFront } from './carfront';
 import { shapeBands, shapeNotes } from './crossover';
 import { BOX_RANGES, DEFAULT_DESIGN, type Design, type Range, REF_VOLTS, bandpassStart, driverOf, rawEvaluator, sanitize } from './model';
+import { fmt, num } from './units';
 
 export type CarBoxShape = 'box' | 'wedge';
 export type AmpClass = 'd' | 'ab';
@@ -133,7 +134,6 @@ function pick(s: VehicleSpace): { wCm: number; hCm: number; dCm: number } {
   return { wCm: s.wCm, hCm: s.hCm, dCm: s.dCm };
 }
 
-const num = (v: unknown, r: Range, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? P.clamp(v, r.min, r.max) : fallback);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 
 /** n drivers in series strings of `series`: the series count divides n, else everything is parallel. */
@@ -220,7 +220,6 @@ export const CAR_FREQS: readonly number[] = Array.from({ length: 240 }, (_, k) =
 const TOP_HZ = 120;
 const LOW_HZ = 25;
 
-const fmt = (v: number, digits = 1): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(digits));
 
 /**
  * The install as functions of frequency, set up once. Level is the pressure at 1 m in half space for REF_VOLTS at the amplifier, with the

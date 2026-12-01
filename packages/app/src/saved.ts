@@ -11,6 +11,7 @@ import type { XoState } from './crossover';
 import { slug } from './export';
 import { type Store } from './probe/library';
 import { newId } from './drivers/library';
+import { isObj } from './units';
 
 export const ITEM_KIND = 'sound-system-designer-item';
 export const ITEM_VERSION = 1;
@@ -44,7 +45,6 @@ export interface Payloads {
 
 export type SavedItem = { [T in ItemType]: { id: string; type: T; name: string; notes: string; savedAt: string; item: Payloads[T] } }[ItemType];
 
-const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const text = (x: unknown, max: number, fallback: string): string => (typeof x === 'string' ? x.slice(0, max) : fallback);
 
 /** The payload taken from a project: what "Save to library" stores for each type. */

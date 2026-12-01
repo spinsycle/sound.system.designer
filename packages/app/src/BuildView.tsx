@@ -8,7 +8,7 @@ import { MATERIALS, SHOP_RANGES } from './build';
 import type { Range } from './model';
 import { type Cabinet, type BuildView as Build, type HolePos, computeBuild, holePositions, outerCabinet, wallsWithHoles } from './buildlist';
 import { type WallFrame, wallFrames } from './walls';
-import { saveText } from './desktop';
+import { saveText, savedMessage } from './desktop';
 import { baffleHeight, baffleSvg, foldSvg, panelSvg, ringSvg, sheetDxf, sheetSvg, slug, wallSvg } from './export';
 import { type FrontRing, RING_SCREW_CM, ringScrews } from './carfront';
 import { clashWarnings, clearances, layout3d } from './layout3d';
@@ -162,7 +162,7 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
   const [saved, setSaved] = useState('');
   /** Save a file, and say where it went (or why not). */
   const download = (name: string, text: string, mime: string): void => {
-    void saveText(name, text, mime).then((r) => setSaved(r.ok ? `Saved ${r.where}` : r.cancelled ? '' : r.error));
+    void saveText(name, text, mime).then((r) => setSaved(savedMessage(r)));
   };
   const layout = useMemo(() => layout3d(v, project), [v, project]);
   const clashes = useMemo(() => clearances(layout), [layout]);

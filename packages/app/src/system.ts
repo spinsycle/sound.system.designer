@@ -4,7 +4,7 @@
 // polarity, solo and mute, summed as complex pressure in dB SPL. Pure functions; the page draws what computeSystem
 // returns. Spec: "Crossover network and band mixer" and "Absolute level, driver groups and limits".
 import * as P from '@soundsystemdesigner/physics';
-import { type Units } from './units';
+import { type Units, fmt, num } from './units';
 import { type BuildOpts, DEFAULT_BUILD, DEFAULT_SHOP, type Shop, sanitizeBuild, sanitizeShop } from './build';
 import { DEFAULT_DESIGN, type Design, type HornDesign, type Range, REF_VOLTS, driverOf, rawEvaluator, sanitize } from './model';
 import { type Loudspeaker, defaultSpeaker, sanitizeLoudspeaker } from './loudspeaker';
@@ -238,7 +238,6 @@ export const TEMPLATES: readonly Template[] = [
   },
 ];
 
-const num = (v: unknown, r: Range, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? P.clamp(v, r.min, r.max) : fallback);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 
 export const MAX_DRIVERS = 16;
@@ -356,7 +355,6 @@ export interface SystemView {
   notes: string[];
 }
 
-const fmt = (v: number, digits = 1): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(digits));
 
 export function summary(d: Design): string {
   const driver = driverOf(d).name;

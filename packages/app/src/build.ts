@@ -4,6 +4,7 @@
 import * as P from '@soundsystemdesigner/physics';
 import type { Range } from './model';
 import { DRIVER_WALLS, type DriverWall } from './walls';
+import { num } from './units';
 
 /** The shape of a box: rectangular, or tapered (the side walls angle in over the depth, or lean in over the height: a tower). */
 export type BoxShape = 'box' | 'trapezoid' | 'tower';
@@ -194,7 +195,6 @@ export const MATERIALS: readonly { label: string; thicknessMm: number }[] = [
   { label: '25 mm MDF', thicknessMm: 25 },
 ];
 
-const num = (v: unknown, r: Range, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? P.clamp(v, r.min, r.max) : fallback);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 
 export function sanitizeBuild(input: unknown): BuildOpts {

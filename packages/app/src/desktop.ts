@@ -33,6 +33,9 @@ export async function saveText(name: string, text: string, mime: string): Promis
   return { ok: true, where: name };
 }
 
+/** The status line after a save: where it went, nothing if cancelled, else why it failed. */
+export const savedMessage = (r: SaveResult): string => (r.ok ? `Saved ${r.where}` : r.cancelled ? '' : r.error);
+
 export type OpenResult = { ok: true; name: string; text: string } | { ok: false; cancelled: boolean; error: string };
 
 /** Lets the user pick a text file: an Open dialog in the app, a file picker in a browser. */

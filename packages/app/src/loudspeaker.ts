@@ -8,6 +8,7 @@ import * as P from '@soundsystemdesigner/physics';
 import { BOX_SHAPES, type BoxShape, DEFAULT_TAPER, TAPER_RANGE, type DriverAt, type PortOffset, sanitizeBraceAt, sanitizeDriverAt, sanitizeOuterMm, sanitizeExtraBraces, sanitizePortAt, sanitizeWallMm, type WallMm } from './build';
 import { DEFAULT_SHAPE, type XoShape, sanitizeShape, shapeBands, shapeLow, shapeNotes } from './crossover';
 import { BOX_RANGES, DEFAULT_DESIGN, type Design, type Range, REF_VOLTS, driverOf, rawEvaluator, sanitize } from './model';
+import { fmt, num } from './units';
 
 export type Role = 'woofer' | 'mid' | 'tweeter';
 
@@ -155,7 +156,6 @@ export function defaultSpeaker(id: ArrangementId = 'two-way'): Loudspeaker {
   };
 }
 
-const num = (v: unknown, r: Range, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? P.clamp(v, r.min, r.max) : fallback);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 
 /** Any stored value to a valid Loudspeaker: unknown fields dropped, numbers clamped, always three slots. */
@@ -226,7 +226,6 @@ export const slotName = (role: Role, count: number): string => `${count > 1 ? `$
 
 const SENS_LO = 300;
 const SENS_HI = 3000;
-const fmt = (v: number, digits = 1): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(digits));
 
 /**
  * The speaker as functions of frequency, set up once. Pressure at 1 m on axis, half space, for REF_VOLTS at each driver,

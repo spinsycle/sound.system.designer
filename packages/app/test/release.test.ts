@@ -45,11 +45,20 @@ describe('desktop shell', () => {
     expect(csp).not.toMatch(/https?:\/\/(?!ipc\.localhost)/); // nothing remote
   });
 
-  it('the window may only talk HTTP to this machine, and only read and write picked files', () => {
+  it("the window may only talk HTTP to Ollama's port on this machine, and only read and write picked files", () => {
     const http = cap.permissions.find((p): p is { identifier: string; allow: { url: string }[] } => typeof p !== 'string' && p.identifier === 'http:default')!;
-    expect(http.allow.map((a) => a.url).sort()).toEqual(['http://127.0.0.1:*/*', 'http://localhost:*/*']);
+    expect(http.allow.map((a) => a.url).sort()).toEqual(['http://127.0.0.1:11434/*', 'http://localhost:11434/*']);
     const plain = cap.permissions.filter((p): p is string => typeof p === 'string');
     expect(plain).toEqual(['core:default', 'dialog:allow-save', 'dialog:allow-open', 'fs:allow-write-text-file', 'fs:allow-read-text-file']);
     expect(cap.windows).toEqual(['main']);
+  });
+
+  it('web mode checks the Host header, sends a content security policy, and keeps a fixed port', () => {
+    const rs = read('src-tauri/src/lib.rs');
+    expect(rs).toContain('if !host_ok(&req, port)');
+    expect(rs).toContain('Content-Security-Policy: {WEB_CSP}');
+    expect(rs).toMatch(/const WEB_CSP: &str = "default-src 'self'; script-src 'self';/);
+    expect(rs).not.toMatch(/WEB_CSP[^\n]*unsafe-eval/);
+    expect(rs).toContain('TcpListener::bind(("127.0.0.1", WEB_PORT))');
   });
 });

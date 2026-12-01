@@ -29,7 +29,8 @@ export interface Validated<T> {
 /** The PA classes. No "custom": the model may not invent a driver's numbers (1.22 makes the validator agree with the schema); a real driver comes from the database. */
 const CLASS_NAMES: readonly string[] = P.DRIVER_CLASSES.map((d) => d.name);
 export const fmtNum = (n: number): string => (Math.abs(n) >= 100 ? n.toFixed(0) : String(Number(n.toPrecision(4))));
-export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+export { isObj } from './units';
+import { isObj } from './units';
 
 /** A number inside its range, else an error naming the field, the value and the limit. */
 export function num(v: unknown, r: Range, path: string, errors: string[]): number | null {

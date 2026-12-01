@@ -9,7 +9,7 @@ import { type FrontRing, RING_SCREW_CM, ringScrews } from './carfront';
 import type { Project } from './system';
 import { MM_PER_IN, type Units, formatLength } from './units';
 
-const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** Metres to millimetres at 0.1 mm. */
 const mm = (m: number): number => Math.round(m * 10000) / 10;
 /** Metres to the file's unit: millimetres at 0.1, or inches at 0.0001. */

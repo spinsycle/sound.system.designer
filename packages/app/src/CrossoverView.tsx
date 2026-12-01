@@ -28,12 +28,12 @@ import {
 import { applyOptions, applyToDesign } from './crossoverapply';
 import { applyImport, importFromDesign } from './crossoverimport';
 import { bomCsv, bomLines, eng, outputName, partsCsv, partsList, schematicSvg } from './crossoveroutput';
-import { openText, saveText } from './desktop';
+import { openText, saveText, savedMessage } from './desktop';
 import { XoComparePanel } from './XoComparePanel';
 import { type Project, sanitizeProject } from './system';
 import { Choice, DesignPage, Notes, type StripItem, usePrinting, useTab } from './ui';
+import { fmt } from './units';
 
-const fmt = (v: number, digits = 1): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(digits));
 
 const unitOf = (type: P.PartType): 'Ω' | 'F' | 'H' => (type === 'R' ? 'Ω' : type === 'C' ? 'F' : 'H');
 
@@ -103,7 +103,7 @@ export function CrossoverView({ project, onChange, onApply, canUndo, onUndo, wiz
   const bom = useMemo(() => bomLines(rows, c, xo), [rows, c, xo]);
   const svg = useMemo(() => schematicSvg(c, xo, project.name), [c, xo, project.name]);
   const download = (name: string, text: string, mime: string): void => {
-    void saveText(name, text, mime).then((r) => setMsg(r.ok ? `Saved ${r.where}` : r.cancelled ? '' : r.error));
+    void saveText(name, text, mime).then((r) => setMsg(savedMessage(r)));
   };
   const zMax = c.zAmp ? Math.ceil(Math.max(...c.zAmp) / 5) * 5 : 0;
 

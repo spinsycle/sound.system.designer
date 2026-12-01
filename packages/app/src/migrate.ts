@@ -3,11 +3,11 @@
 // Stored-data migrations. Version 1 data (browser key `...project.v1`, project files with version 1) stored the Custom
 // driver as class 8, the end of the old list; version 2 gives it the fixed number CUSTOM_CLASS and uses 8 and up for new classes.
 import { CUSTOM_CLASS } from './model';
+import { isObj } from './units';
 
 /** Custom's number in version 1 data. */
 export const V1_CUSTOM_CLASS = 8;
 
-const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
 /** A version 1 design with Custom renumbered; anything else is returned unchanged. */
 export function migrateDesignV1(raw: unknown): unknown {

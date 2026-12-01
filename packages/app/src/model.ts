@@ -4,6 +4,7 @@
 // compute() returns, and the tests assert the same path against the shared physics vectors.
 import * as P from '@soundsystemdesigner/physics';
 import { type DriverSnapshot, sanitizeSnapshot, snapshotSpec } from './drivers/entry';
+import { fmt, num } from './units';
 
 export type BoxKind = 'sealed' | 'ported' | 'bandpass' | 'bandpass6' | 'bandpass8' | 'horn' | 'passive' | 'tline' | 'tqwt';
 export const BOX_KINDS: readonly { id: BoxKind; label: string }[] = [
@@ -423,8 +424,6 @@ export const HORN_PRESETS: readonly { label: string; patch: Partial<Design> }[] 
   },
 ];
 
-const num = (v: unknown, r: Range, fallback: number): number =>
-  typeof v === 'number' && Number.isFinite(v) ? P.clamp(v, r.min, r.max) : fallback;
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 
 /** Any stored or typed value to a valid Design: unknown fields dropped, numbers clamped to their ranges. */
@@ -947,7 +946,6 @@ export interface Computed {
   horn: HornView | null;
 }
 
-const fmt = (v: number, digits = 1): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(digits));
 const KEYS: (keyof Point)[] = ['responseDb', 'excursionMm', 'impedanceOhm', 'phaseDeg', 'groupDelayMs'];
 const curvesOf = (points: Point[]): Record<keyof Point, number[]> =>
   Object.fromEntries(KEYS.map((k) => [k, points.map((p) => p[k])])) as Record<keyof Point, number[]>;

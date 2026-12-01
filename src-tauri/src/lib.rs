@@ -5,7 +5,9 @@
 // Release builds start with a Desktop / Web / Cancel prompt (`--desktop` / `--web` skip it). Web serves the embedded
 // frontend on 127.0.0.1 and opens the default browser; the page pings `/__ping` every 5 s and the process exits when the
 // pings stop. ponytail: single-threaded static server, GET only, no auth, loopback only; add threads if a page ever
-// needs parallel loads.
+// needs parallel loads. It listens on a fixed port so the browser keeps the page's saved data (stored per origin, port
+// included) from one launch to the next, refuses any Host but its own (DNS rebinding), and sends the same content
+// security policy the desktop window has.
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,8 +17,18 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 const PING_TIMEOUT: Duration = Duration::from_secs(20);
+/// Web mode's port. If our own copy still holds it, the page opens there; a random one only if something else has it
+/// (that launch then starts with empty saved data).
+const WEB_PORT: u16 = 47_474;
+const WEB_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' http://localhost:11434 http://127.0.0.1:11434 ws://*:81; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
-fn serve_one(app: &AppHandle, mut s: TcpStream, pinged: &mut Option<Instant>) {
+/// True when the request's Host header names this server (127.0.0.1 or localhost on our port), not some other name.
+fn host_ok(req: &str, port: u16) -> bool {
+    req.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("host")).map(|(_, v)| v.trim().to_string()))
+        .is_some_and(|h| h == format!("127.0.0.1:{port}") || h == format!("localhost:{port}"))
+}
+
+fn serve_one(app: &AppHandle, mut s: TcpStream, port: u16, pinged: &mut Option<Instant>) {
     let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
     let mut buf = [0u8; 2048];
     let n = s.read(&mut buf).unwrap_or(0);
@@ -24,6 +36,14 @@ fn serve_one(app: &AppHandle, mut s: TcpStream, pinged: &mut Option<Instant>) {
     let mut parts = req.split_whitespace();
     let (method, target) = (parts.next().unwrap_or(""), parts.next().unwrap_or("/"));
     let path = target.split(['?', '#']).next().unwrap_or("/");
+    if !host_ok(&req, port) {
+        let _ = s.write_all(b"HTTP/1.1 421 Misdirected Request
+Content-Length: 0
+Connection: close
+
+");
+        return;
+    }
     if method != "GET" {
         let _ = s.write_all(b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         return;
@@ -34,9 +54,13 @@ fn serve_one(app: &AppHandle, mut s: TcpStream, pinged: &mut Option<Instant>) {
         return;
     }
     let asset = app.asset_resolver().get(path.to_string()).or_else(|| app.asset_resolver().get("index.html".to_string()));
-    match asset.filter(|_| !path.contains("..")) {
+    match asset {
         Some(a) => {
-            let head = format!("HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", a.mime_type, a.bytes.len());
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nContent-Security-Policy: {WEB_CSP}\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+                a.mime_type,
+                a.bytes.len()
+            );
             let _ = s.write_all(head.as_bytes());
             let _ = s.write_all(&a.bytes);
         }
@@ -46,14 +70,35 @@ fn serve_one(app: &AppHandle, mut s: TcpStream, pinged: &mut Option<Instant>) {
     }
 }
 
+/// True when this app's own web server already answers on `port` (a copy still running, e.g. in the 20 s after its tab closed).
+fn ours_on(port: u16) -> bool {
+    let Ok(mut s) = TcpStream::connect_timeout(&(std::net::Ipv4Addr::LOCALHOST, port).into(), Duration::from_millis(500)) else { return false };
+    let _ = s.set_read_timeout(Some(Duration::from_secs(1)));
+    let req = format!("GET /__ping HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    let mut buf = [0u8; 64];
+    s.write_all(req.as_bytes()).is_ok() && s.read(&mut buf).is_ok_and(|n| buf[..n].starts_with(b"HTTP/1.1 204"))
+}
+
+fn open_browser(port: u16) {
+    let _ = std::process::Command::new("cmd").args(["/C", "start", "", &format!("http://127.0.0.1:{port}/")]).spawn();
+}
+
 fn run_web(app: AppHandle) {
-    let listener = match TcpListener::bind("127.0.0.1:0") {
+    let listener = match TcpListener::bind(("127.0.0.1", WEB_PORT)) {
         Ok(l) => l,
-        Err(_) => return app.exit(1),
+        // Our own copy still holds the port: open the page there (same origin, same saved data) and leave.
+        Err(_) if ours_on(WEB_PORT) => {
+            open_browser(WEB_PORT);
+            return app.exit(0);
+        }
+        Err(_) => match TcpListener::bind("127.0.0.1:0") {
+            Ok(l) => l,
+            Err(_) => return app.exit(1),
+        },
     };
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
     let _ = listener.set_nonblocking(true);
-    let _ = std::process::Command::new("cmd").args(["/C", "start", "", &format!("http://127.0.0.1:{port}/")]).spawn();
+    open_browser(port);
     std::thread::spawn(move || {
         let started = Instant::now();
         let mut pinged: Option<Instant> = None;
@@ -61,7 +106,7 @@ fn run_web(app: AppHandle) {
             match listener.accept() {
                 Ok((s, _)) => {
                     let _ = s.set_nonblocking(false);
-                    serve_one(&app, s, &mut pinged);
+                    serve_one(&app, s, port, &mut pinged);
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(100)),
             }
@@ -181,4 +226,40 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running Sound System Designer");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{host_ok, ours_on};
+    use std::io::{Read, Write};
+
+    /// A one-shot server on a free port that answers with `reply`.
+    fn answering(reply: &'static [u8]) -> u16 {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = l.accept() {
+                let _ = s.read(&mut [0u8; 512]);
+                let _ = s.write_all(reply);
+            }
+        });
+        port
+    }
+
+    #[test]
+    fn finds_only_our_own_server_on_the_port() {
+        assert!(ours_on(answering(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")));
+        assert!(!ours_on(answering(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")));
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        assert!(!ours_on(free));
+    }
+
+    #[test]
+    fn host_header_must_name_this_server() {
+        assert!(host_ok("GET / HTTP/1.1\r\nHost: 127.0.0.1:47474\r\n\r\n", 47474));
+        assert!(host_ok("GET / HTTP/1.1\r\nhost: localhost:47474\r\n\r\n", 47474));
+        assert!(!host_ok("GET / HTTP/1.1\r\nHost: evil.example:47474\r\n\r\n", 47474));
+        assert!(!host_ok("GET / HTTP/1.1\r\nHost: 127.0.0.1:1234\r\n\r\n", 47474));
+        assert!(!host_ok("GET / HTTP/1.1\r\n\r\n", 47474));
+    }
 }

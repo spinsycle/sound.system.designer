@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Length units for the Build page and the exported files: millimetres or inches. Everything is stored in millimetres (or
 // metres inside the libraries); only what is shown, typed and written to files is converted. Pure functions.
+import * as P from '@soundsystemdesigner/physics';
 import type { Shop } from './build';
+import type { Range } from './model';
 
 export type Units = 'mm' | 'in';
 export const MM_PER_IN = 25.4;
@@ -186,3 +188,10 @@ export const MATERIALS_IN: readonly { label: string; thicknessMm: number }[] = [
   { label: '3/4 in ply', thicknessMm: 19.05 },
   { label: '1 in MDF', thicknessMm: 25.4 },
 ];
+
+// Small helpers shared across the app; here because this module has no runtime imports from the app (no cycles).
+/** A readout number: whole above 100, else `digits` decimals. */
+export const fmt = (v: number, digits = 1): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(digits));
+/** A stored or typed value clamped into its range, or the fallback when it is not a finite number. */
+export const num = (v: unknown, r: Range, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? P.clamp(v, r.min, r.max) : fallback);
+export const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);

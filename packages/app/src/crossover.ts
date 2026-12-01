@@ -5,6 +5,7 @@
 // Spec: "Crossover filters", "Active crossover circuits", "Driver load model", "Passive crossover networks", "Crossover optimiser".
 import * as P from '@soundsystemdesigner/physics';
 import type { Range } from './model';
+import { fmt, num } from './units';
 
 export const ROLES = ['sub', 'woofer', 'mid', 'tweeter'] as const;
 export type Role = (typeof ROLES)[number];
@@ -141,7 +142,6 @@ export function startingPoint(s: XoState, ways: number, sub = false): XoState {
 // -- sanitising -----------------------------------------------------------------------------------------------------------
 
 const obj = (x: unknown): Record<string, unknown> => (typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
-const num = (x: unknown, r: Range, fallback: number): number => (typeof x === 'number' && Number.isFinite(x) ? P.clamp(x, r.min, r.max) : fallback);
 const pick = <T extends string>(x: unknown, all: readonly T[], fallback: T): T => (all.includes(x as T) ? (x as T) : fallback);
 
 export function sanitizeCurve(input: unknown): Curve | null {
@@ -315,7 +315,6 @@ export function driverLoad(d: XoDriver): P.LoadFn {
 }
 
 const sumAt = (terms: readonly P.Cx[]): P.Cx => terms.reduce((a, b) => P.add(a, b), P.cx(0));
-const fmt = (v: number, digits = 1): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(digits));
 
 /** Wiring advice for a split, and what each driver's polarity ends up being. */
 export interface Advice {

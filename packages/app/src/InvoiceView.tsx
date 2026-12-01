@@ -7,7 +7,7 @@ import { computeBuild } from './buildlist';
 import { computeCrossover } from './crossover';
 import { bomLines as xoBomLines, partsList } from './crossoveroutput';
 import appLogoUrl from './assets/ssd-wordmark-on-white.png';
-import { openText, saveText } from './desktop';
+import { openText, saveText, savedMessage } from './desktop';
 import { slug } from './export';
 import {
   type Catalog, type ExtraLine, type Invoice, type InvoiceLine, type LineEdit, MAX_SHEETS, UNIT_PRICES,
@@ -131,7 +131,7 @@ export function PriceListView(p: { catalog: Catalog; onCatalog: (c: Catalog) => 
   const shop = p.project.shop;
   const exportList = async (): Promise<void> => {
     const r = await saveText('prices.ssd-prices.json', serializeCatalog(c), 'application/json');
-    setMsg(r.ok ? `Saved ${r.where}` : r.cancelled ? '' : r.error);
+    setMsg(savedMessage(r));
   };
   const importList = async (): Promise<void> => {
     const f = await openText(['json']);
@@ -291,7 +291,7 @@ export function InvoiceView(p: { project: Project; onChange: (p: Project) => voi
 
   const download = async (): Promise<void> => {
     const r = await saveText(`${slug(p.project.name)}-${title.toLowerCase()}-${slug(inv.number || '1')}.csv`, invoiceCsv(lines, inv.fees, t), 'text/csv');
-    setMsg(r.ok ? `Saved ${r.where}` : r.cancelled ? '' : r.error);
+    setMsg(savedMessage(r));
   };
 
   const row = (l: InvoiceLine) => {

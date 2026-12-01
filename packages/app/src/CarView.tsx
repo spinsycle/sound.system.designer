@@ -54,10 +54,10 @@ import { BOX_KINDS, BOX_RANGES, BP6_RANGES, BP8_LAYOUTS, BP8_RANGES, CUSTOM_CLAS
 import { type Project, sanitizeProject } from './system';
 import { ViewerDock } from './Viewer3D';
 import { Choice, DesignPage, Section, Notes, type StripItem, useLocalize, useTab, usePrinting } from './ui';
+import { fmt } from './units';
 
 const CAUSES = { amp: 'the amp', heat: 'driver power', excursion: 'cone excursion' } as const;
 const divisors = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1).filter((s) => n % s === 0);
-const fmt = (v: number, digits = 1): string => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(digits));
 /** First class that is a car sub: the picker lists these before the others. */
 /** The box types a car sub can be (a horn, a transmission line and a TQWT are too big for a car). */
 /** Which database drivers the front pickers offer: a component woofer, a coaxial, a tweeter. */

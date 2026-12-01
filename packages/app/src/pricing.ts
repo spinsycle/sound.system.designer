@@ -4,6 +4,7 @@
 // imported as a file like the driver library); the invoice belongs to the project. Every bill-of-materials line carries a
 // price key, so its price comes from the list (a driver's from its database entry). All money is whole cents.
 import type { BomLine } from './buildlist';
+import { isObj } from './units';
 
 /** What a bill-of-materials line is priced by. `per` on the line is how many of the key's units one unit of its quantity is. */
 export type PriceKey =
@@ -73,7 +74,6 @@ export const DEFAULT_CATALOG: Catalog = {
   logo: '',
 };
 
-const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const text = (x: unknown, max: number): string => (typeof x === 'string' ? x.slice(0, max) : '');
 const cents = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= MAX_CENTS ? Math.round(x) : null);
 const finite = (x: unknown, lo: number, hi: number): number | null => (typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi ? x : null);

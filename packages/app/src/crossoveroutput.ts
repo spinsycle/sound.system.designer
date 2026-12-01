@@ -6,7 +6,7 @@ import * as P from '@soundsystemdesigner/physics';
 import type { BomLine } from './buildlist';
 import type { ActiveDesign, Section } from '@soundsystemdesigner/physics';
 import type { Computed, XoState } from './crossover';
-import { slug } from './export';
+import { esc, slug } from './export';
 
 /** 4.7e-6 as "4.7 µF" and so on, three significant figures at most. */
 export function eng(v: number, unit: 'Ω' | 'F' | 'H'): string {
@@ -128,7 +128,6 @@ export const outputName = (name: string, what: string, ext: string): string => `
 
 // -- the schematic ---------------------------------------------------------------------------------------------------------
 
-const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const INK = 'fill="none" stroke="#111" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
 const f = (n: number): string => String(Math.round(n * 10) / 10);
 
