@@ -141,10 +141,10 @@ describe('stored boards', () => {
     expect(B.sanitizeBuild({ wallMm: { inner: 0.5 } }).wallMm).toEqual({ inner: B.SHOP_RANGES.thicknessMm.min });
   });
 
-  it('a project keeps them through a save and load, as a file at the current version', () => {
+  it('a project keeps them through a save and load, as a plain (version 8) file', () => {
     const p = proj({ wallMm: MIX });
     const text = serializeProject(p);
-    expect(JSON.parse(text).version).toBe(9);
+    expect(JSON.parse(text).version).toBe(8); // no measured curves in it
     const r = parseProjectFile(text);
     expect(r.ok && r.project!.bands[0]!.build.wallMm).toEqual(MIX);
   });

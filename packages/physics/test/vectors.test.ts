@@ -995,6 +995,47 @@ describe('shared vectors', () => {
     expectVec('splice_identity', 'max_abs_phase', Math.max(...grid2.map((f) => Math.abs(id.phase(f)))));
   });
 
+  it('calibrated splice and measured phase (v0.32)', () => {
+    const simDb = (f: number): number => {
+      const s = P.cx(0, f / 50);
+      const hp = P.div(P.mul(s, s), P.add(P.add(P.mul(s, s), P.scale(s, 1 / 0.7)), P.cx(1)));
+      return P.dB(P.abs(P.div(hp, P.cx(1, f / 9000))));
+    };
+    const simC = (f: number): P.Cx => {
+      const s = P.cx(0, f / 50);
+      return P.div(P.div(P.mul(s, s), P.add(P.add(P.mul(s, s), P.scale(s, 1 / 0.7)), P.cx(1))), P.cx(1, f / 9000));
+    };
+    const simPhase = (f: number): number => Math.atan2(simC(f).im, simC(f).re);
+    const sc = vec('splice_calibrated').inputs;
+    const measDb = (f: number): number => simDb(f) + sc.off_db! + sc.rip_db! * Math.sin(2 * Math.PI * Math.log2(f / 1000));
+    const cal = P.spliceSetup(simDb, measDb, sc.center!, { calibrated: true });
+    expectVec('splice_calibrated', 'shift_db', cal.shiftDb);
+    for (const f of [100, 250, 300, 350, 1000, 5000]) expectVec('splice_calibrated', `mag_db_${f}`, simDb(f) + cal.correctionDb(f));
+    const ci = vec('splice_calibrated_identity').inputs;
+    const calId = P.spliceSetup(simDb, (f) => simDb(f) + ci.off_db!, ci.center!, { calibrated: true });
+    for (const f of [30, 100, 300, 3000]) expectVec('splice_calibrated_identity', `delta_db_${f}`, calId.correctionDb(f));
+
+    const mp = vec('splice_measured_phase').inputs;
+    const base = P.spliceSetup(simDb, measDb, mp.center!);
+    const grid = P.logGrid(P.PHASE_GRID.lo, P.PHASE_GRID.hi, P.PHASE_GRID.n);
+    const phS = P.unwrapRad(grid.map((f) => simPhase(f) + base.phase(f)));
+    const tau0 = mp.tau_ms! / 1000;
+    const eTrue = (f: number): number => 0.3 * Math.sin(2 * Math.PI * Math.log2(f / 2500));
+    const measPhase = (f: number): number => P.interpLog(grid, phS, f) - 2 * Math.PI * f * tau0 + mp.a0! + eTrue(f);
+    const ex = P.excessPhase(simPhase, base.phase, measPhase, mp.center!, mp.top!, mp.bottom!);
+    expectVec('splice_measured_phase', 'trusted', ex.trusted ? 1 : 0);
+    expectVec('splice_measured_phase', 'tau_ms', ex.tauS * 1000);
+    expectVec('splice_measured_phase', 'offset_rad', ex.offsetRad);
+    for (const f of [400, 1000, 2500, 8000]) expectVec('splice_measured_phase', `excess_rad_${f}`, P.interpLog(ex.grid, ex.e, f));
+
+    const pg = vec('splice_phase_guard').inputs;
+    const noisy = P.excessPhase(simPhase, base.phase, (f) => 3 * Math.sin(40 * Math.log(f)), pg.center!, pg.top!, 20);
+    const narrow = P.excessPhase(simPhase, base.phase, measPhase, 3000, 5000, 20);
+    expectVec('splice_phase_guard', 'noisy', noisy.trusted ? 1 : 0);
+    expectVec('splice_phase_guard', 'narrow', narrow.trusted ? 1 : 0);
+    expectVec('splice_phase_guard', 'good', ex.trusted ? 1 : 0);
+  });
+
   afterAll(() => {
     const missing = file.vectors.flatMap((v) => Object.keys(v.outputs).map((k) => `${v.id}.${k}`)).filter((k) => !asserted.has(k));
     expect(missing, 'vector outputs never asserted').toEqual([]);

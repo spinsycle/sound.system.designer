@@ -107,10 +107,12 @@ export interface DriverEntry {
   zma?: Curve;
   /** The response was measured on a baffle, so the baffle's own diffraction is left out above the splice. Only stored when false (the default is true). */
   frdOnBaffle?: boolean;
+  /** The response is calibrated (dB SPL at 2.83 V and 1 m, on axis): the splice takes the level from it, not from the simulation (1.53.1). Only stored when true. */
+  frdCalibrated?: boolean;
 }
 
 /** What a form, CSV row or probe record can hand in: any numbers, text optional. Everything is checked by buildEntry. */
-export type DriverInput = Partial<Pick<DriverEntry, 'id' | 'name' | 'manufacturer' | 'series' | 'model' | 'partNumber' | 'kind' | 'favourite' | 'source' | 'notes' | 'addedAt' | 'record' | 'frd' | 'zma' | 'frdOnBaffle'>> &
+export type DriverInput = Partial<Pick<DriverEntry, 'id' | 'name' | 'manufacturer' | 'series' | 'model' | 'partNumber' | 'kind' | 'favourite' | 'source' | 'notes' | 'addedAt' | 'record' | 'frd' | 'zma' | 'frdOnBaffle' | 'frdCalibrated'>> &
   Partial<Record<(typeof CORE_KEYS)[number] | OptionalKey, number>>;
 
 /** Accepted range per number (SI). Outside it the entry is refused, not clamped: a wrong number that looks fine is worse than none. */
@@ -258,6 +260,7 @@ export function buildEntry(input: DriverInput, id: string, now: string): { ok: t
   if (frd) entry.frd = frd;
   if (zma) entry.zma = zma;
   if ((frd || zma) && input.frdOnBaffle === false) entry.frdOnBaffle = false;
+  if (frd && input.frdCalibrated === true) entry.frdCalibrated = true;
   for (const key of OPTIONAL_KEYS) if (v[key] !== undefined) entry[key] = v[key] as number;
   entry.name = text(input.name, '') || autoName(entry);
   return { ok: true, entry };
@@ -303,6 +306,7 @@ export interface DriverSnapshot {
   frd?: Curve;
   zma?: Curve;
   frdOnBaffle?: boolean;
+  frdCalibrated?: boolean;
 }
 const SNAP_KEYS = ['fs', 're', 'qes', 'qms', 'vasM3', 'sd', 'xmax', 'pe'] as const;
 const SNAP_OPTIONAL = ['le', 'cutoutWM', 'cutoutHM', 'depthM', 'outsideDiaM', 'flangeM', 'price'] as const;
@@ -315,6 +319,7 @@ export function snapshotOf(e: DriverEntry): DriverSnapshot | null {
   if (e.frd) snap.frd = e.frd;
   if (e.zma) snap.zma = e.zma;
   if (e.frdOnBaffle === false) snap.frdOnBaffle = false;
+  if (e.frdCalibrated) snap.frdCalibrated = true;
   return snap;
 }
 export const snapshotSpec = (s: DriverSnapshot): DriverSpec => ({ name: s.name, fs: s.fs, qes: s.qes, qms: s.qms, vasM3: s.vasM3, sd: s.sd, re: s.re, xmax: s.xmax, pe: s.pe, ...(s.le !== undefined ? { le: s.le } : {}) });
@@ -341,6 +346,7 @@ export function sanitizeSnapshot(x: unknown): DriverSnapshot | undefined {
   if (frd) out.frd = frd;
   if (zma) out.zma = zma;
   if (o.frdOnBaffle === false && frd) out.frdOnBaffle = false;
+  if (o.frdCalibrated === true && frd) out.frdCalibrated = true;
   return out as unknown as DriverSnapshot;
 }
 

@@ -2,6 +2,14 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.53.1 (2026-12-01)
+
+- **Calibrated:** a tick on a driver's measured response (Drivers page, under "Measured on the baffle"). Unticked, as before, the measurement is moved to the simulation's level and only its shape counts. Ticked, the level comes from the measurement (dB SPL at 2.83 V and 1 m on axis): above the splice the response is the file, and the simulation below it is moved by the same amount to meet it. The box page's note says which.
+- **The file's phase is used:** its time of flight is found (a delay fitted to the file's phase against the splice's own, from twice the splice frequency up to 12 kHz or the file's top) and taken out, and the excess phase that is left is faded in across the splice. A file with no phase, a phase that is not a delay plus something smooth (more than 1 rad rms left), or under an octave to fit over keeps the minimum-phase correction, and the note says so. The box page's note gives the time of flight it found.
+- **Off axis from the measurement:** a driver measured on its baffle is, on the Directivity tab and in the VituixCAD export, the measurement times the simulated pattern's change from on axis (limited to 12 dB). The Directivity tab's on-axis curve now equals the main plot's for such a driver.
+- **File versions:** a project, a saved design, a library of them or a driver library is written at the newer file version only when it holds measured curves, so an older app refuses exactly those files and opens every other one (1.53.0 wrote every file at the newer version).
+- Shared physics spec v0.32 (calibration, the file's phase and off axis), 418 vectors.
+
 ## 1.53.0 (2026-12-01)
 
 - **Measured driver files:** a driver in the database can carry a measured response (an FRD file, dB SPL at 2.83 V and 1 m) and impedance (ZMA). On the Drivers page, a driver's form has **Measured data (optional)**: load each file (checked line by line, thinned to 500 points), see its name and range, remove it, and say whether the response was **measured on the baffle** (the default).

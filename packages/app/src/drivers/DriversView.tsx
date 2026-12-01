@@ -36,6 +36,7 @@ interface Editing {
   frd?: Curve;
   zma?: Curve;
   frdOnBaffle?: boolean;
+  frdCalibrated?: boolean;
 }
 
 /** A pair of unit buttons; `on` is the system shown as pressed. */
@@ -91,7 +92,7 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
     if (!editing) return null;
     const { input, errors } = inputFromForm(editing.form, editing.copy ? undefined : editing.base, editing.units, editing.sys);
     if (errors.length) return { ok: false as const, errors };
-    return buildEntry({ ...input, frd: editing.frd, zma: editing.zma, frdOnBaffle: editing.frdOnBaffle }, editing.copy || !editing.base ? newId() : editing.base.id, today());
+    return buildEntry({ ...input, frd: editing.frd, zma: editing.zma, frdOnBaffle: editing.frdOnBaffle, frdCalibrated: editing.frdCalibrated }, editing.copy || !editing.base ? newId() : editing.base.id, today());
   }, [editing]);
 
   // the form sits above the list; editing a row far down scrolls back up to it
@@ -100,8 +101,8 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
   useEffect(() => { if (opened) formRef.current?.scrollIntoView({ block: 'start' }); }, [opened]);
   const open = (ed: Editing): void => { setEditing(ed); setOpened(opened + 1); };
   const startNew = (): void => open({ copy: false, form: blankForm(), sys: us, units: {} });
-  const startEdit = (e: DriverEntry): void => open({ base: e, copy: false, form: formFromEntry(e, us), sys: us, units: {}, frd: e.frd, zma: e.zma, frdOnBaffle: e.frdOnBaffle });
-  const startCopy = (e: DriverEntry): void => open({ base: e, copy: true, form: { ...formFromEntry(e, us), name: `${e.name} copy` }, sys: us, units: {}, frd: e.frd, zma: e.zma, frdOnBaffle: e.frdOnBaffle });
+  const startEdit = (e: DriverEntry): void => open({ base: e, copy: false, form: formFromEntry(e, us), sys: us, units: {}, frd: e.frd, zma: e.zma, frdOnBaffle: e.frdOnBaffle, frdCalibrated: e.frdCalibrated });
+  const startCopy = (e: DriverEntry): void => open({ base: e, copy: true, form: { ...formFromEntry(e, us), name: `${e.name} copy` }, sys: us, units: {}, frd: e.frd, zma: e.zma, frdOnBaffle: e.frdOnBaffle, frdCalibrated: e.frdCalibrated });
   /** Reads a response (FRD) or impedance (ZMA) file onto the form: checked like the Crossover page's, thinned to 500 points. */
   const loadCurve = (kind: P.CurveKind): void => {
     void openText(['frd', 'zma', 'txt', 'csv', 'tsv', 'dat']).then((r) => {
@@ -309,12 +310,18 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
               );
             })}
             {editing.frd && (
-              <label className="checks">
-                <input type="checkbox" checked={editing.frdOnBaffle !== false} onChange={(ev) => setEditing({ ...editing, frdOnBaffle: ev.target.checked ? undefined : false })} />
-                Measured on the baffle (the app then leaves the baffle&rsquo;s diffraction out above the splice)
-              </label>
+              <>
+                <label className="checks">
+                  <input type="checkbox" checked={editing.frdOnBaffle !== false} onChange={(ev) => setEditing({ ...editing, frdOnBaffle: ev.target.checked ? undefined : false })} />
+                  Measured on the baffle (the app then leaves the baffle&rsquo;s diffraction out above the splice)
+                </label>
+                <label className="checks">
+                  <input type="checkbox" checked={editing.frdCalibrated === true} onChange={(ev) => setEditing({ ...editing, frdCalibrated: ev.target.checked ? true : undefined })} />
+                  Calibrated (dB SPL at 2.83 V and 1 m on axis): take the level from the measurement, not from the simulation
+                </label>
+              </>
             )}
-            <p className="hint">A design using this driver joins the response onto the simulated box above the splice frequency (300 Hz unless you change it), at the simulation&rsquo;s level; the impedance goes to the Crossover page.</p>
+            <p className="hint">A design using this driver joins the response onto the simulated box above the splice frequency (300 Hz unless you change it). Unless it is calibrated, the response is moved to the simulation&rsquo;s level and only its shape counts; the impedance goes to the Crossover page.</p>
           </fieldset>
           {built && !built.ok && (
             <ul role="alert" className="error">

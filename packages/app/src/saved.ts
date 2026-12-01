@@ -3,6 +3,7 @@
 // Saved designs (1.35): a PA band box, a home speaker, a car sub, a PA system or a crossover kept on its own, in the app's library
 // and as a file of its own to share. Every item is read back through the design's own sanitiser, so a damaged or hand-edited file
 // can never produce an invalid design. Using an item copies it into the design; nothing links back to the library.
+import { hasMeasuredSnapshot } from './curves';
 import type { Band, Project } from './system';
 import { sanitizeProject } from './system';
 import type { Loudspeaker } from './loudspeaker';
@@ -14,6 +15,7 @@ import { newId } from './drivers/library';
 import { isObj } from './units';
 
 export const ITEM_KIND = 'sound-system-designer-item';
+/** The newest versions this app reads (2: a driver snapshot with measured curves, 1.53) and the ones it writes when there are none. */
 export const ITEM_VERSION = 2;
 export const LIBRARY_KIND = 'sound-system-designer-library';
 export const LIBRARY_VERSION = 2;
@@ -98,7 +100,7 @@ export const makeItem = <T extends ItemType>(p: Project, type: T, name: string, 
 
 export function serializeItem(it: SavedItem): string {
   const { id: _id, ...rest } = it;
-  return JSON.stringify({ kind: ITEM_KIND, version: ITEM_VERSION, ...rest }, null, 2) + '\n';
+  return JSON.stringify({ kind: ITEM_KIND, version: hasMeasuredSnapshot(rest) ? ITEM_VERSION : 1, ...rest }, null, 2) + '\n';
 }
 export const itemFileName = (it: SavedItem): string => `${slug(it.name)}${TYPE_EXT[it.type]}`;
 
@@ -180,7 +182,7 @@ export function saveLibrary(items: readonly SavedItem[], store: Store | null = d
   }
 }
 
-export const exportLibrary = (items: readonly SavedItem[]): string => JSON.stringify({ kind: LIBRARY_KIND, version: LIBRARY_VERSION, items }, null, 1) + '\n';
+export const exportLibrary = (items: readonly SavedItem[]): string => JSON.stringify({ kind: LIBRARY_KIND, version: hasMeasuredSnapshot(items) ? LIBRARY_VERSION : 1, items }, null, 1) + '\n';
 
 const sameKey = (a: SavedItem, b: SavedItem): boolean => a.type === b.type && a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
 

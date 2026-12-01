@@ -44,5 +44,24 @@ export function storeCurve(name: string, c: P.MeasuredCurve): Curve {
 
 export const asMeasured = (c: Curve, kind: P.CurveKind): P.MeasuredCurve => ({ kind, freqHz: c.freqHz, mag: c.mag, phaseDeg: c.phaseDeg });
 
+const SNAPSHOT_KEYS = new Set(['libDriver', 'wooferDriver', 'tweeterDriver']);
+/**
+ * True when anything inside carries a driver snapshot with a measured response or impedance (1.53): a design's `libDriver` or a car front's
+ * woofer and tweeter driver. The files that hold such a thing are written at the newer file version, so an older app, which would drop the
+ * curves, refuses them; every other file stays at the version before. (The crossover page's own curves date from 1.10 and do not count.)
+ */
+export function hasMeasuredSnapshot(x: unknown, depth = 0): boolean {
+  if (depth > 12 || x === null || typeof x !== 'object') return false;
+  if (Array.isArray(x)) return x.some((v) => hasMeasuredSnapshot(v, depth + 1));
+  for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+    if (SNAPSHOT_KEYS.has(k) && v && typeof v === 'object' && Boolean((v as Record<string, unknown>).frd || (v as Record<string, unknown>).zma)) return true;
+    if (hasMeasuredSnapshot(v, depth + 1)) return true;
+  }
+  return false;
+}
+
+/** A stored response curve's phase at f, radians (unwrapped, interpolated against log frequency, the end values held); null when it has none. */
+export const curvePhaseRad = (c: Curve, f: number): number | null => (c.phaseDeg ? (P.interpLog(c.freqHz, c.phaseDeg, f) * Math.PI) / 180 : null);
+
 /** A stored response curve's level at f, dB (interpolated against log frequency, the end values held). */
 export const curveDb = (c: Curve, f: number): number => P.dB(P.abs(P.curveValue(asMeasured(c, 'frd'), f)));

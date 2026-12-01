@@ -21,7 +21,7 @@ describe('saving and opening', () => {
     const text = F.serializeProject(roots);
     const j = JSON.parse(text) as { kind: string; version: number; project: S.Project };
     expect(j.kind).toBe('sound-system-designer-project');
-    expect(j.version).toBe(9);
+    expect(j.version).toBe(8);
     expect(j.project.name).toBe('My Rig');
     expect(text.endsWith('\n')).toBe(true);
     expect(text).toContain('\n  "kind"');

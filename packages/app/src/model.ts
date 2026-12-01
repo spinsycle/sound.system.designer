@@ -3,7 +3,7 @@
 // The design a user edits and everything derived from it. Pure functions, no UI: the page only draws what
 // compute() returns, and the tests assert the same path against the shared physics vectors.
 import * as P from '@soundsystemdesigner/physics';
-import { type Curve, curveDb } from './curves';
+import { type Curve, curveDb, curvePhaseRad } from './curves';
 import { type DriverSnapshot, sanitizeSnapshot, snapshotSpec } from './drivers/entry';
 import { fmt, num } from './units';
 
@@ -955,22 +955,30 @@ export interface Measured {
   spliceHz: number;
   /** The response was measured on a baffle: that baffle's diffraction is left out above the splice. */
   onBaffle: boolean;
+  /** The response is calibrated: the level comes from it, not from the simulation. */
+  calibrated: boolean;
 }
 export function measuredOf(d: Design): Measured | null {
   const frd = d.libDriver?.frd;
   if (!frd || d.useMeasured === false || d.type === 'horn' || isIso(d)) return null;
-  return { frd, spliceHz: d.spliceHz ?? P.DEFAULT_SPLICE_HZ, onBaffle: d.libDriver?.frdOnBaffle !== false };
+  return { frd, spliceHz: d.spliceHz ?? P.DEFAULT_SPLICE_HZ, onBaffle: d.libDriver?.frdOnBaffle !== false, calibrated: d.libDriver?.frdCalibrated === true };
 }
 
 /**
- * The box's response with the driver's measured response spliced on (1.53, spec v0.31): the model below the splice, the measurement's shape
- * (moved to the model's level where they join) above it, and the minimum phase of that correction. Only the response changes.
+ * The box's response with the driver's measured response spliced on (1.53, spec v0.31 and v0.32): the model below the splice, the measurement's
+ * shape above it (moved to the model's level where they join, or, calibrated, the model moved to the measurement's), and the minimum phase of
+ * that correction plus the file's excess phase when it has a phase that is a time of flight plus something smooth. Only the response changes.
  */
 export function spliceOf(d: Design, raw: (f: number) => Raw): P.Splice | null {
   const m = measuredOf(d);
   if (!m) return null;
   const pRef = P.referencePressure(driverOf(d), REF_VOLTS);
-  return P.spliceSetup((f) => P.splDb(Math.max(P.abs(raw(f).g) * pRef, 1e-12)), (f) => curveDb(m.frd, f), m.spliceHz);
+  const frd = m.frd;
+  const hasPhase = frd.phaseDeg !== null;
+  return P.spliceSetup((f) => P.splDb(Math.max(P.abs(raw(f).g) * pRef, 1e-12)), (f) => curveDb(frd, f), m.spliceHz, {
+    calibrated: m.calibrated,
+    ...(hasPhase ? { simPhase: (f: number) => Math.atan2(raw(f).g.im, raw(f).g.re), measPhase: (f: number) => curvePhaseRad(frd, f) ?? 0, topHz: frd.freqHz[frd.freqHz.length - 1]!, bottomHz: frd.freqHz[0]! } : {}),
+  });
 }
 function withMeasured(d: Design, raw: (f: number) => Raw): (f: number) => Raw {
   const sp = spliceOf(d, raw);
@@ -1127,7 +1135,9 @@ export function compute(input: Design, wallM = DEFAULT_WALL_M, portPowerW = inpu
   if (measured) {
     const sp = spliceOf(d, withLe(d, directRaw(d)));
     markers.push({ f: measured.spliceHz, label: 'splice' });
-    notes.push(`Above ${fmt(measured.spliceHz, 0)} Hz the response is your measurement (${measured.frd.name}), joined to the simulation at that frequency and moved ${sp ? fmt(sp.shiftDb) : '0'} dB to meet its level; below it is the simulation. The measurement's phase is not used: the change from the simulation gets the minimum phase.`);
+    const level = measured.calibrated ? `Its level is taken as calibrated: the simulation below it is moved ${sp ? fmt(-sp.shiftDb) : '0'} dB to meet it.` : `It is moved ${sp ? fmt(sp.shiftDb) : '0'} dB to meet the simulation's level; below the splice the response is the simulation.`;
+    const phase = !measured.frd.phaseDeg ? 'It has no phase column, so the change from the simulation gets the minimum phase.' : sp?.excess?.trusted ? `Its phase is used with its time of flight (${fmt(sp.excess.tauS * 1000, 2)} ms) taken out.` : "Its phase is not used (it is not a time of flight plus something smooth), so the change gets the minimum phase.";
+    notes.push(`Above ${fmt(measured.spliceHz, 0)} Hz the response is your measurement (${measured.frd.name}), joined to the simulation at that frequency. ${level} ${phase}`);
   }
   const vb = d.volumeL / 1000;
   let curves: Record<keyof Point, number[]>;

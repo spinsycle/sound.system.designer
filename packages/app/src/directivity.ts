@@ -43,6 +43,22 @@ export function directivityBlocked(sp: Loudspeaker, geo: BaffleGeo | null): stri
 
 type Slot = ReturnType<typeof loudspeakerEvaluator>['slots'][number];
 
+const AXIS: P.Dir = { x: 0, y: 0, z: 1 };
+/** Most the measured-on-baffle correction may lift the pattern, as a ratio (12 dB), so a null of the simulated on-axis pattern the measurement does not share cannot blow it up. */
+const MAX_CORRECTION = 4;
+
+/**
+ * For a driver measured on its baffle (1.53.1, spec v0.32) the measurement already holds the baffle's diffraction on axis, so off axis it is
+ * that measurement times the simulated pattern's change from on axis: P(u) [(1 - w) P0 + w] / P0 above the splice, w the splice's weight.
+ * This is the factor on P(u): (1 - w) + w / P0, limited to 12 dB.
+ */
+export function measuredPatternCorrection(w: number, p0: P.Cx): P.Cx {
+  if (w === 0) return P.cx(1);
+  const m = P.add(P.cx(1 - w), P.scale(P.cx(p0.re, -p0.im), w / Math.max(p0.re * p0.re + p0.im * p0.im, 1e-12)));
+  const a = P.abs(m);
+  return a > MAX_CORRECTION ? P.scale(m, MAX_CORRECTION / a) : m;
+}
+
 /**
  * A slot's own pattern factor seen from u: the mean over its drivers of each one's piston and baffle (`H`) with the phase of its place
  * on the baffle. In a wall there are no edges (an infinite baffle): the piston in front, nothing behind. A slot with no driver on the
@@ -74,13 +90,20 @@ export function speakerDirectivity(sp: Loudspeaker, geo: BaffleGeo, freqs: reado
       return src ? [{ x: s.x, y: s.y, src }] : [];
     });
     const a = Math.sqrt(x.driver.sd / Math.PI);
-    return { slot: x, a, spots };
+    const meas = measuredOf(sp.slots[k]!.design);
+    return { slot: x, a, spots, meas: meas?.onBaffle && !wall ? meas : null, p0: new Map<number, P.Cx>() };
   });
   const at = (f: number, u: P.Dir): P.Cx => {
     let sum = P.cx(0);
     for (const q of pats) {
       const ka = ((2 * Math.PI * f) / P.C) * q.a;
-      const pat = slotPattern(q.spots, ka, wall, radiusM, stepOf)(f, u);
+      let pat = slotPattern(q.spots, ka, wall, radiusM, stepOf)(f, u);
+      if (q.meas && q.spots.length) {
+        // a driver measured on its baffle: the measurement times the simulated pattern's change from on axis
+        let p0 = q.p0.get(f);
+        if (!p0) q.p0.set(f, (p0 = slotPattern(q.spots, ka, wall, radiusM, stepOf)(f, AXIS)));
+        pat = P.mul(pat, measuredPatternCorrection(P.spliceWeight(f, q.meas.spliceHz), p0));
+      }
       const ph = -2 * Math.PI * f * q.slot.delayS;
       sum = P.add(sum, P.mul(P.mul(q.slot.played(f), pat), P.cx(Math.cos(ph), Math.sin(ph))));
     }
@@ -115,7 +138,7 @@ export function speakerDirectivity(sp: Loudspeaker, geo: BaffleGeo, freqs: reado
     'Sound power and the in-room curve are estimates: the 70 points are weighted by the part of the sphere each stands for, derived from the geometry, not taken from the CTA-2034 standard’s own table.',
   ];
   const measured = ev.slots.map((x, k) => (measuredOf(sp.slots[k]!.design) ? slotLabel(ev.arr, k) : '')).filter(Boolean);
-  if (measured.length) notes.push(`${measured.join(', ')}: on axis the response is your measurement above its splice; off axis it is simulated (a piston with the baffle's diffraction), so the on-axis curve and the others no longer share one model.`);
+  if (measured.length) notes.push(`${measured.join(', ')}: on axis the response is your measurement above its splice; off axis it is that measurement times the simulated pattern's change from on axis (a piston with the baffle's diffraction). The measurement's own off-axis curves would be better: this is an estimate from the model.`);
   const unplaced = pats.filter((q) => !q.spots.length).map((q) => slotLabel(ev.arr, ev.slots.indexOf(q.slot)));
   if (unplaced.length) notes.push(`${unplaced.join(', ')}: not on the front baffle, taken as the same in every direction.`);
   return {
@@ -157,6 +180,7 @@ export function vituixFiles(sp: Loudspeaker, geo: BaffleGeo, name: string, freqs
     const label = slotLabel(ev.arr, k);
     const spots = geo.spots.filter((s) => s.slot === k);
     const a = Math.sqrt(x.driver.sd / Math.PI);
+    const meas = measuredOf(sp.slots[k]!.design);
     const head = (what: string): string => `* Sound System Designer: ${label}, ${x.driver.name}, ${what}\n* Simulated, not measured: a rigid piston on a thin baffle${wall ? ' in a wall' : ' with edge diffraction'}\n`;
     files.push({
       name: `${base}_${fileSafe(label)}.zma`,
@@ -173,7 +197,8 @@ export function vituixFiles(sp: Loudspeaker, geo: BaffleGeo, name: string, freqs
           const u = P.direction(plane, deg);
           const lines = freqs.map((f) => {
             const ka = ((2 * Math.PI * f) / P.C) * a;
-            const h = wall || !src ? P.cx(u.z >= 0 ? P.pistonD(ka, Math.hypot(u.x, u.y)) : 0) : P.offAxis(f, src, u, ka, radiusM);
+            let h = wall || !src ? P.cx(u.z >= 0 ? P.pistonD(ka, Math.hypot(u.x, u.y)) : 0) : P.offAxis(f, src, u, ka, radiusM);
+            if (meas?.onBaffle && !wall && src) h = P.mul(h, measuredPatternCorrection(P.spliceWeight(f, meas.spliceHz), P.offAxis(f, src, AXIS, ka, radiusM)));
             const p = P.mul(one(f), h);
             return `${fmtNum(f, 2)}\t${fmtNum(P.splDb(Math.max(P.abs(p), 1e-12)), 3)}\t${fmtNum((Math.atan2(p.im, p.re) * 180) / Math.PI, 2)}`;
           });

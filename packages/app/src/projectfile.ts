@@ -2,18 +2,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The project file: a design saved outside the browser's storage. Plain JSON with a kind and a version, read back through
 // the same sanitiser the browser storage uses, so a damaged or hand-edited file can never produce an invalid project.
+import { hasMeasuredSnapshot } from './curves';
 import { type Project, sanitizeProject } from './system';
 import { slug } from './export';
 import { migrateProjectV1 } from './migrate';
 
 export const FILE_KIND = 'sound-system-designer-project';
+/** The newest version this app reads (9: a driver snapshot with measured curves, 1.53) and the one it writes when there are none. */
 export const FILE_VERSION = 9;
+export const PLAIN_FILE_VERSION = 8;
 export const FILE_EXTENSION = '.ssd.json';
 /** A project is a few kilobytes; anything near this size is not one. */
 export const MAX_FILE_BYTES = 2_000_000;
 
 export function serializeProject(p: Project): string {
-  return JSON.stringify({ kind: FILE_KIND, version: FILE_VERSION, project: p }, null, 2) + '\n';
+  return JSON.stringify({ kind: FILE_KIND, version: hasMeasuredSnapshot(p) ? FILE_VERSION : PLAIN_FILE_VERSION, project: p }, null, 2) + '\n';
 }
 
 export interface Opened {

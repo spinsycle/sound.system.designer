@@ -9,6 +9,7 @@ import { type Store, loadLibrary } from '../probe/library';
 
 export const DB_KEY = 'soundsystemdesigner.drivers.v2';
 export const DB_FILE_KIND = 'sound-system-designer-drivers';
+/** The newest version this app reads (2: entries with measured curves, 1.53); a library with none is written at version 1. */
 export const DB_FILE_VERSION = 2;
 /** A whole library is a few hundred kilobytes at most; anything near this is not one. */
 export const MAX_DB_BYTES = 5_000_000;
@@ -126,7 +127,7 @@ export function mergeImported(db: DriverDb, incoming: DriverEntry[]): { db: Driv
 }
 
 export function exportDb(db: DriverDb): string {
-  return JSON.stringify({ kind: DB_FILE_KIND, version: DB_FILE_VERSION, drivers: db.user, genericFavourites: db.genericFav }, null, 1) + '\n';
+  return JSON.stringify({ kind: DB_FILE_KIND, version: db.user.some((e) => e.frd || e.zma) ? DB_FILE_VERSION : 1, drivers: db.user, genericFavourites: db.genericFav }, null, 1) + '\n';
 }
 
 /** Reads a library file and merges it in. Never throws. */

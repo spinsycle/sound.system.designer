@@ -9024,6 +9024,85 @@
       "tol": {
         "abs": 1e-09
       }
+    },
+    {
+      "id": "splice_calibrated",
+      "desc": "The same splice with the measurement calibrated (dB SPL at 2.83 V and 1 m): above the band the spliced magnitude is the measurement itself and below it the simulation moved by the same amount (dB), at 100, 250, 300, 350, 1000 and 5000 Hz",
+      "inputs": {
+        "center": 300.0,
+        "off_db": -4.0,
+        "rip_db": 1.5
+      },
+      "outputs": {
+        "shift_db": 2.7848551882998005,
+        "mag_db_100": -3.090190652367634,
+        "mag_db_250": -2.802221524457951,
+        "mag_db_300": -2.6580313473908386,
+        "mag_db_350": -3.874829036053478,
+        "mag_db_1000": -4.053758610627581,
+        "mag_db_5000": -3.8188222650462773
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "splice_calibrated_identity",
+      "desc": "A calibrated measurement that is the simulation plus 7 dB: the whole spliced response is 7 dB above the simulation at 30, 100, 300 and 3000 Hz",
+      "inputs": {
+        "center": 300.0,
+        "off_db": 7.0
+      },
+      "outputs": {
+        "delta_db_30": 7.0,
+        "delta_db_100": 7.0,
+        "delta_db_300": 7.0,
+        "delta_db_3000": 7.0
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "splice_measured_phase",
+      "desc": "A measurement of the spliced response (simulation: 50 Hz second-order high-pass Q 0.7 with a 9 kHz first-order low-pass; splice 300 Hz) with 2.3 ms of time of flight, a 0.7 rad offset and 0.3 rad of excess phase rippling an octave: the time of flight found (ms), the fitted constant (rad) and the excess phase left at 400, 1000, 2500 and 8000 Hz",
+      "inputs": {
+        "center": 300.0,
+        "off_db": -4.0,
+        "rip_db": 1.5,
+        "tau_ms": 2.3,
+        "a0": 0.7,
+        "top": 20000.0,
+        "bottom": 20.0
+      },
+      "outputs": {
+        "trusted": 1.0,
+        "tau_ms": 2.3000690835567656,
+        "offset_rad": 0.7132636418157006,
+        "excess_rad_400": 0.22194877358779655,
+        "excess_rad_1000": -0.28253306616966506,
+        "excess_rad_2500": -0.012157392028824258,
+        "excess_rad_8000": -0.27914910125800146
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "splice_phase_guard",
+      "desc": "A measured phase that is not a delay plus a smooth excess (3 rad of fast ripple) is not trusted (0), and neither is one with under an octave to fit over; a good one is (1)",
+      "inputs": {
+        "center": 300.0,
+        "top": 20000.0
+      },
+      "outputs": {
+        "noisy": 0.0,
+        "narrow": 0.0,
+        "good": 1.0
+      },
+      "tol": {
+        "abs": 0.0
+      }
     }
   ]
 }
