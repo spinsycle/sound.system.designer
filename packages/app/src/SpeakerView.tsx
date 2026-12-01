@@ -9,7 +9,7 @@ import { DriverPicker } from './drivers/DriverPicker';
 import { slotKinds } from './drivers/pick';
 import { type DriverDb, emptyDb } from './drivers/library';
 import { Field, FillControl } from './BoxDesigner';
-import { DoubleBaffleControls, ExtraBraceControls, IsoControls, LayoutControls, PortControls } from './LayoutControls';
+import { BoardControls, DoubleBaffleControls, ExtraBraceControls, IsoControls, LayoutControls, PortControls } from './LayoutControls';
 import { BOX_SHAPES, BRACES, DEFAULT_TAPER, TAPER_RANGE } from './build';
 import { Chart } from './Chart';
 import { ShapeControls } from './ShapeControls';
@@ -195,6 +195,7 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
           </div>
           {sp.boxShape === 'box' && <ExtraBraceControls idp="sp" items={sp.extraBraces} onChange={(patch) => set(patch)} />}
           <DoubleBaffleControls idp="sp" on={sp.doubleBaffle} outerMm={sp.outerMm} wallMm={project.shop.thicknessMm} onChange={(patch) => set(patch)} />
+          <BoardControls idp="sp" wallMm={sp.wallMm} shopMm={project.shop.thicknessMm} units={project.units} why={sp.boxShape !== 'box' ? 'A board per panel is for a rectangular cabinet; a trapezoid or tower is cut from the wall material.' : undefined} onChange={(patch) => set(patch)} />
           <button type="button" onClick={() => onChange(sanitizeProject({ ...project, view: 'build' }))}>
             Cut list and drawings
           </button>

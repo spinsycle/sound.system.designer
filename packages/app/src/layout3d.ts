@@ -268,21 +268,22 @@ const LIFT = 0.001;
  */
 function wedgeBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout3): number {
   const w = c.wedge!;
+  const W = c.walls ?? P.sameWalls(t);
   const { wO, hO, dBottomI: db, dTopI: dt } = w;
   const delta = db - dt;
   const origin: [number, number, number] = [cx, hO / 2, -db / 2];
   const box = (part: Wall, size: Box3['size'], x: number, y: number, z: number): void => {
     out.boxes.push({ band, kind: 'panel', part, size, center: [cx + x, y, z], origin });
   };
-  box('back', [wO, hO, t], 0, hO / 2, -db - t / 2);
-  box('bottom', [wO, t, db], 0, t / 2, -db / 2);
-  box('top', [wO, t, dt], 0, hO - t / 2, -db + dt / 2);
+  box('back', [wO, hO, W.back], 0, hO / 2, -db - W.back / 2);
+  box('bottom', [wO, W.bottom, db], 0, W.bottom / 2, -db / 2);
+  box('top', [wO, W.top, dt], 0, hO - W.top / 2, -db + dt / 2);
   const side = (part: Wall, x0: number): void => {
     const quad = (x: number): [number, number, number][] => [[x, 0, -db], [x, 0, 0], [x, hO, -delta], [x, hO, -db]];
-    out.prisms.push({ band, part, points: [...quad(x0), ...quad(x0 + t)], origin });
+    out.prisms.push({ band, part, points: [...quad(x0), ...quad(x0 + W.sides)], origin });
   };
   side('left', cx - wO / 2);
-  side('right', cx + wO / 2 - t);
+  side('right', cx + wO / 2 - W.sides);
   // the baffle: its outer face runs from the bottom front edge to the top front edge; the plate is t thick, towards the back
   const len = Math.hypot(hO, delta);
   const nz = -hO / len;
@@ -291,7 +292,7 @@ function wedgeBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
   const xl = cx - wO / 2;
   const xr = cx + wO / 2;
   const A = [face(xl, 0, 0), face(xr, 0, 0), face(xr, hO, -delta), face(xl, hO, -delta)];
-  const B = A.map(([x, y, z]) => face(x, y + t * ny, z + t * nz));
+  const B = A.map(([x, y, z]) => face(x, y + W.front * ny, z + W.front * nz));
   const baffle: Prism3 = { band, part: 'front', points: [...A, ...B], holes: [], origin };
   out.prisms.push(baffle);
   // holes lie on the slope: cy runs down the baffle from its top edge
@@ -305,11 +306,11 @@ function wedgeBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
       // the outward normal of the sloping baffle is (0, -ny, -nz); a motor out puts the flange on the inner face, t behind it
       const n: [number, number, number] = [0, -ny, -nz];
       const motorOut = c.magnetOut === true;
-      const back = motorOut ? -t : 0;
+      const back = motorOut ? -W.front : 0;
       out.drivers.push({ band, flange: [cx + h.cx - wO / 2, y + n[1] * back, z + n[2] * back], dir: motorOut ? n : [0, ny, nz], radius: h.r, ...mountOf3(h) });
     }
   }
-  return -db - t;
+  return -db - W.back;
 }
 
 /**
@@ -481,27 +482,35 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
     return b;
   };
   const wall = (part: Wall, size: Box3['size'], dx: number, dy: number, dz: number): Box3 => Object.assign(add('panel', size, dx, dy, dz), { part });
-  const frontPlate = wall('front', [g.wO, g.hO, t], 0, 0, g.dO / 2 - t / 2);
+  // each wall its own board (1.48); the parts inside are placed from the middle of the inside, which sits off the box's middle when
+  // the top and bottom (or the front and back) differ
+  const W = c.walls ?? P.sameWalls(t);
+  const iy = (W.bottom - W.top) / 2;
+  const iz = (W.back - W.front) / 2;
+  const addIn = (kind: Box3['kind'], size: Box3['size'], dx: number, dy: number, dz: number, tilt?: number): Box3 => add(kind, size, dx, dy + iy, dz + iz, tilt);
+  const between = g.dO - W.front - W.back;
+  const frontPlate = wall('front', [g.wO, g.hO, W.front], 0, 0, g.dO / 2 - W.front / 2);
   // a double baffle's outer layer, glued in front with holes the frames sit in (1.20)
   if (c.outerM) wall('baffle2', [g.wO, g.hO, c.outerM], 0, 0, g.dO / 2 + c.outerM / 2).holes = outerHoles3(c, g.wO, g.hO);
-  wall('back', [g.wO, g.hO, t], 0, 0, -g.dO / 2 + t / 2);
-  wall('top', [g.wO, t, g.dO - 2 * t], 0, g.hO / 2 - t / 2, 0);
-  const bottomPlate = wall('bottom', [g.wO, t, g.dO - 2 * t], 0, -g.hO / 2 + t / 2, 0);
-  wall('right', [t, g.hO - 2 * t, g.dO - 2 * t], g.wO / 2 - t / 2, 0, 0);
-  wall('left', [t, g.hO - 2 * t, g.dO - 2 * t], -g.wO / 2 + t / 2, 0, 0);
+  wall('back', [g.wO, g.hO, W.back], 0, 0, -g.dO / 2 + W.back / 2);
+  wall('top', [g.wO, W.top, between], 0, g.hO / 2 - W.top / 2, iz);
+  const bottomPlate = wall('bottom', [g.wO, W.bottom, between], 0, -g.hO / 2 + W.bottom / 2, iz);
+  wall('right', [W.sides, g.hO - W.top - W.bottom, between], g.wO / 2 - W.sides / 2, iy, iz);
+  wall('left', [W.sides, g.hO - W.top - W.bottom, between], -g.wO / 2 + W.sides / 2, iy, iz);
+  const ti = W.inner;
   // a window brace is a frame: bars BRACE_BAR wide round an opening (solid when the bars would meet)
   const frame: Hole3[] = g.wI > 2 * BRACE_BAR && g.hI > 2 * BRACE_BAR ? [{ u: 0, v: 0, radius: 0, shape: 'rect', w: g.wI - 2 * BRACE_BAR, h: g.hI - 2 * BRACE_BAR }] : [];
-  const braceAt = g.braceAt ?? P.braceSpots(g.braces, g.dI, t);
+  const braceAt = g.braceAt ?? P.braceSpots(g.braces, g.dI, ti);
   braceAt.forEach((d, k) => {
     // braceAt runs back from the inside of the front; the box's z runs forward from its centre
-    const b = add('brace', [g.wI, g.hI, t], 0, 0, g.dI / 2 - d);
+    const b = addIn('brace', [g.wI, g.hI, ti], 0, 0, g.dI / 2 - d);
     b.brace = { k, at: braceAt.map((x) => x / g.dI), dI: g.dI };
     if (frame.length) b.holes = frame;
   });
-  for (const share of dividerShares) add('divider', [g.wI, g.hI, t], 0, 0, -g.dI / 2 + g.dI * share);
+  for (const share of dividerShares) addIn('divider', [g.wI, g.hI, ti], 0, 0, -g.dI / 2 + g.dI * share);
   // a speaker's chamber shelves lie flat, wI x dI, at the depth the cut list's air shares put them
-  for (const fromTop of c.shelves ?? []) add('divider', [g.wI, t, g.dI], 0, g.hO / 2 - t - fromTop, 0);
-  if (c.extraBraces) extraBraces3d(c, t, add, (pts) => out.prisms.push({ band, kind: 'brace', points: pts.map(([x, y, z]) => [cx + x, cy + y, cz + z] as [number, number, number]), origin }));
+  for (const fromTop of c.shelves ?? []) addIn('divider', [g.wI, ti, g.dI], 0, g.hI / 2 - fromTop, 0);
+  if (c.extraBraces) extraBraces3d(c, ti, addIn, (pts) => out.prisms.push({ band, kind: 'brace', points: pts.map(([x, y, z]) => [cx + x, cy + iy + y, cz + iz + z] as [number, number, number]), origin }), iy);
   // a folded horn's septa: fixed to the front wall (even index) or the back wall, stopping short of the other for the U-turn.
   // A sloped septum (tapered fold) runs from its top height at one wall to its height at the other, so it is tilted about x.
   const fold = c.fold;
@@ -561,7 +570,7 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
       out.discs.push({ band, kind: h.kind, part: 'bottom', center: [cx + h.cx - g.wO / 2, lift - LIFT, z0 - h.cy], radius: h.r, tilt: Math.PI / 2, ...rect(h) });
       if (h.kind === 'driver') {
         const mo = h.magnetOut ?? motorOut;
-        out.drivers.push({ band, flange: [cx + h.cx - g.wO / 2, lift + (mo ? t : 0), z0 - h.cy], dir: mo ? [0, -1, 0] : [0, 1, 0], radius: h.r, ...mountOf3(h) });
+        out.drivers.push({ band, flange: [cx + h.cx - g.wO / 2, lift + (mo ? W.bottom : 0), z0 - h.cy], dir: mo ? [0, -1, 0] : [0, 1, 0], radius: h.r, ...mountOf3(h) });
       }
     }
   } else {
@@ -570,7 +579,7 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
       out.discs.push({ band, kind: h.kind, part: 'front', center: [cx + h.cx - g.wO / 2, g.hO - h.cy, z0 + LIFT], radius: h.r, ...rect(h) });
       if (h.kind === 'driver') {
         const mo = h.magnetOut ?? motorOut;
-        out.drivers.push({ band, flange: [cx + h.cx - g.wO / 2, g.hO - h.cy, z0 - (mo ? t : 0)], dir: mo ? [0, 0, 1] : [0, 0, -1], radius: h.r, ...mountOf3(h) });
+        out.drivers.push({ band, flange: [cx + h.cx - g.wO / 2, g.hO - h.cy, z0 - (mo ? W.front : 0)], dir: mo ? [0, 0, 1] : [0, 0, -1], radius: h.r, ...mountOf3(h) });
       }
     }
   }
@@ -784,7 +793,7 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
  * own size. Shelves and dowels (round) fill the depth behind the drivers' reach; ribs and blocks go on the sides, alternating; corner
  * braces are right-triangle prisms in the upright corners; a magnet support runs from the back wall to each driver's motor, on its axis.
  */
-function extraBraces3d(c: Cabinet, t: number, add: (kind: Box3['kind'], size: Box3['size'], dx: number, dy: number, dz: number) => Box3, prism: (pts: [number, number, number][]) => void): void {
+function extraBraces3d(c: Cabinet, t: number, add: (kind: Box3['kind'], size: Box3['size'], dx: number, dy: number, dz: number) => Box3, prism: (pts: [number, number, number][]) => void, iy = 0): void {
   const g = c.geometry;
   const { items, reachM } = c.extraBraces!;
   const room = P.magnetBarLength(g.dI, reachM);
@@ -817,7 +826,7 @@ function extraBraces3d(c: Cabinet, t: number, add: (kind: Box3['kind'], size: Bo
       holePositions(c)
         .filter((h) => h.kind === 'driver')
         .slice(0, n)
-        .forEach((h) => add('brace', [t, s, room], h.cx - g.wO / 2, g.hO / 2 - h.cy, backZ + room / 2));
+        .forEach((h) => add('brace', [t, s, room], h.cx - g.wO / 2, g.hO / 2 - h.cy - iy, backZ + room / 2));
     }
   }
 }

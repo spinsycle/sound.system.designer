@@ -9,7 +9,7 @@ import { DriverPicker } from './drivers/DriverPicker';
 import { CAR_SUB_KINDS } from './drivers/pick';
 import { type DriverDb, emptyDb } from './drivers/library';
 import { Field, FillControl } from './BoxDesigner';
-import { DoubleBaffleControls, ExtraBraceControls, IsoControls, LayoutControls, PortControls } from './LayoutControls';
+import { BoardControls, DoubleBaffleControls, ExtraBraceControls, IsoControls, LayoutControls, PortControls } from './LayoutControls';
 import { BRACES, BUILD_RANGES } from './build';
 import { computeBuild } from './buildlist';
 import {
@@ -280,6 +280,7 @@ export function CarView({ project, onChange, db = emptyDb(), wiz }: { project: P
           )}
           {c.shape === 'box' && <ExtraBraceControls idp="car" items={c.build.extraBraces} onChange={(patch) => setBuildOpts(patch)} />}
           {c.shape === 'box' && <DoubleBaffleControls idp="car" on={c.build.doubleBaffle === true} outerMm={c.build.outerMm ?? 0} wallMm={project.shop.thicknessMm} onChange={(patch) => setBuildOpts(patch)} />}
+          <BoardControls idp="car" wallMm={c.build.wallMm} shopMm={project.shop.thicknessMm} units={project.units} onChange={(patch) => setBuildOpts(patch)} />
           <h3>Vehicle space</h3>
           <div className="field">
             <label htmlFor="car-space">Space</label>

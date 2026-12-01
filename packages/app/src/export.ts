@@ -39,7 +39,8 @@ export function sheetSvg(v: BuildView, p: Project, sheet: number): string {
       return `${shape}<text x="${mm(px) + 10}" y="${mm(py) + 30}" font-size="24" font-family="sans-serif">${label}</text>`;
     })
     .join('\n');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${physical(L, p.units)}" height="${physical(W, p.units)}" viewBox="0 0 ${L} ${W}">\n<rect x="0" y="0" width="${L}" height="${W}" ${STYLE} stroke-dasharray="20 10"/>\n${body}\n</svg>\n`;
+  const board = `<title>Sheet ${sheet + 1}, ${esc(formatLength((v.sheetT[sheet] ?? p.shop.thicknessMm / 1000) * 1000, p.units))} ${p.units} board</title>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${physical(L, p.units)}" height="${physical(W, p.units)}" viewBox="0 0 ${L} ${W}">\n${board}\n<rect x="0" y="0" width="${L}" height="${W}" ${STYLE} stroke-dasharray="20 10"/>\n${body}\n</svg>\n`;
 }
 
 /** Height of a cabinet's baffle: the box height, or the depth when the drivers fire at the floor from the bottom panel. */

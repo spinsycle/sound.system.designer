@@ -70,7 +70,7 @@ export function wallFrames(c: Cabinet, t: number): Partial<Record<DriverWall, Wa
     const delta = db - w.dTopI;
     const len = Math.hypot(hO, delta);
     const x = wO / 2;
-    const deep = db + t;
+    const deep = db + (c.walls?.back ?? t);
     return put([
       // the sloping baffle: from its top edge down to the bottom front edge
       frame('front', [-x, hO, -delta], [1, 0, 0], [0, -hO / len, delta / len], rect(wO, len)),

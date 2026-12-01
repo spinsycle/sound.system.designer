@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 import { Field } from './BoxDesigner';
 import { BOX_SHAPES, BRACES, BUILD_RANGES, DEFAULT_TAPER, TAPER_RANGE } from './build';
 import { BOOK_PROPORTIONS, computeBuild, usesProportions } from './buildlist';
-import { DoubleBaffleControls, ExtraBraceControls } from './LayoutControls';
+import { BoardControls, DoubleBaffleControls, ExtraBraceControls } from './LayoutControls';
 import type { Band, Project } from './system';
 import { sanitizeProject } from './system';
 import { Choice, Section } from './ui';
@@ -14,6 +14,10 @@ import { formatLength } from './units';
 
 /** The box already has these proportions (scaled alike: 3.2 : 5.2 : 2 is Thiele too), so it shows as the one picked. */
 const sameRatio = (b: { rw: number; rh: number; rd: number }, r: { rw: number; rh: number; rd: number }): boolean => Math.abs(b.rw / b.rd - r.rw / r.rd) < 0.005 && Math.abs(b.rh / b.rd - r.rh / r.rd) < 0.005;
+
+/** Why a band's box cannot take a board per panel (1.48): it is not built as a plain rectangular box. */
+const boardWhy = (b: Band, shape: string): string | undefined =>
+  shape !== 'box' ? 'A board per panel is for a rectangular box; a tapered box is cut from the wall material.' : !usesProportions(b.design) ? "A board per panel is for a plain box; a horn or line's walls are cut from the wall material." : undefined;
 
 export function BandBuildControls({ project, k, onChange }: { project: Project; k: number; onChange: (p: Project) => void }) {
   const band = project.bands[k]!;
@@ -41,6 +45,7 @@ export function BandBuildControls({ project, k, onChange }: { project: Project; 
       <Choice id={`brace-${k}`} label="Bracing" value={band.build.brace} options={BRACES} onPick={(brace) => setBuild({ brace })} />
       <ExtraBraceControls idp={`band-${k}`} items={band.build.extraBraces} onChange={setBuild} />
       <DoubleBaffleControls idp={`band-${k}`} on={band.build.doubleBaffle === true} outerMm={band.build.outerMm ?? 0} wallMm={project.shop.thicknessMm} onChange={setBuild} />
+      <BoardControls idp={`band-${k}`} wallMm={band.build.wallMm} shopMm={project.shop.thicknessMm} units={u} why={boardWhy(band, shape)} onChange={setBuild} />
       <p className="hint">
         {usesProportions(band.design) ? 'Proportions of the inside, width : height : depth' : 'Inside size'}
         {shape !== 'box' ? ' (the width is the wide end; a tapered box is for sealed, ported and passive-radiator boxes with one driver)' : ''}. {(cabinets.map((c) => `${c.title}: ${mm(c.geometry.wI)} x ${mm(c.geometry.hI)} x ${mm(c.geometry.dI)} ${u} inside`).join('; ') || 'Horn sections only') + '.'} Wall material and sheets are on the Build page.

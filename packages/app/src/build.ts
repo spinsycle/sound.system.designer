@@ -40,7 +40,44 @@ export interface BuildOpts {
   extraBraces?: P.BraceItem[];
   /** Drivers placed by hand (1.46): per driver of one cabinet (passive radiators too), the wall it goes on and its offset there. */
   driverAt?: DriverAt[];
+  /** Board per panel (1.48), mm: a wall left out is the project's wall material. Rectangular boxes and the car wedge. */
+  wallMm?: WallMm;
 }
+
+/** The panels that can take their own board (1.48). */
+export type WallKey = keyof P.BoxWalls;
+export type WallMm = Partial<Record<WallKey, number>>;
+export const WALL_KEYS: readonly { id: WallKey; label: string }[] = [
+  { id: 'front', label: 'Front baffle' },
+  { id: 'back', label: 'Back' },
+  { id: 'top', label: 'Top' },
+  { id: 'bottom', label: 'Bottom' },
+  { id: 'sides', label: 'Sides' },
+  { id: 'inner', label: 'Braces, dividers, shelves' },
+];
+
+/** Stored boards per panel: known panels, each clamped to the wall thickness range; none: absent (every panel the wall material). */
+export const sanitizeWallMm = (v: unknown): { wallMm?: WallMm } => {
+  if (!v || typeof v !== 'object') return {};
+  const out: WallMm = {};
+  for (const { id } of WALL_KEYS) {
+    const x = (v as Record<string, unknown>)[id];
+    if (typeof x === 'number' && Number.isFinite(x) && x > 0) out[id] = P.clamp(x, SHOP_RANGES.thicknessMm.min, SHOP_RANGES.thicknessMm.max);
+  }
+  return Object.keys(out).length ? { wallMm: out } : {};
+};
+
+/** Each wall's board, m, from the boards set per panel and the wall material `tM` (m); undefined when no panel has its own (one board, as before 1.48). */
+export const boxWallsOf = (o: { wallMm?: WallMm }, tM: number): P.BoxWalls | undefined => {
+  const w = o.wallMm;
+  if (!w || !WALL_KEYS.some((k) => w[k.id] !== undefined)) return undefined;
+  const of = (k: WallKey): number => (w[k] !== undefined ? w[k]! / 1000 : tM);
+  return { front: of('front'), back: of('back'), top: of('top'), bottom: of('bottom'), sides: of('sides'), inner: of('inner') };
+};
+
+/** The baffle's board plus a double baffle's outer layer, m: what a front port runs through before it is inside the box. A baffle facing down is the bottom. */
+export const baffleDepthOf = (o: { wallMm?: WallMm; doubleBaffle?: boolean; outerMm?: number }, wallMm: number, down = false): number =>
+  (o.wallMm?.[down ? 'bottom' : 'front'] ?? wallMm) / 1000 + outerOf(o, wallMm);
 
 /**
  * A port moved by hand: cm across (right) and down its wall from its automatic place there. `wall` (1.47): the wall it is on, absent the one
@@ -176,6 +213,7 @@ export function sanitizeBuild(input: unknown): BuildOpts {
     ...sanitizePortAt(i.portAt),
     ...sanitizeExtraBraces(i.extraBraces),
     ...sanitizeDriverAt(i.driverAt),
+    ...sanitizeWallMm(i.wallMm),
   };
 }
 

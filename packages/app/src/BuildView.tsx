@@ -138,7 +138,7 @@ function Sheet({ v, sheet, p }: { v: Build; sheet: number; p: Project }) {
         ))}
       </svg>
       <figcaption>
-        Sheet {sheet + 1} of {v.sheets}: {here.length} pieces, {formatLength(p.shop.sheetLmm, p.units)} x {formatLength(p.shop.sheetWmm, p.units)} {p.units}.
+        Sheet {sheet + 1} of {v.sheets}: {here.length} pieces, {formatLength(p.shop.sheetLmm, p.units)} x {formatLength(p.shop.sheetWmm, p.units)} {p.units}, {formatLength((v.sheetT[sheet] ?? p.shop.thicknessMm / 1000) * 1000, p.units)} {p.units} board.
       </figcaption>
     </figure>
   );
@@ -360,7 +360,7 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
         <section>
           <h2>Sheets</h2>
           <p className="hint">
-            {v.sheets} {v.sheets === 1 ? 'sheet' : 'sheets'}, {(v.waste * 100).toFixed(0)} % waste. Pieces lie long side along the sheet.
+            {v.sheets} {v.sheets === 1 ? 'sheet' : 'sheets'}, {(v.waste * 100).toFixed(0)} % waste. Pieces lie long side along the sheet; each board has its sheets of its own.
           </p>
           <div className="drawings sheets">
             {Array.from({ length: v.sheets }, (_, s) => (

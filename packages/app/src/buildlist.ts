@@ -3,7 +3,7 @@
 // Cut list, sheet layout and bill of materials for a project. Pure functions; the Build page draws what comes back.
 // Spec: "Cabinet, cut list and sheets". Metric only (millimetres on the page, metres inside).
 import * as P from '@soundsystemdesigner/physics';
-import { DEFAULT_TAPER, outerOf } from './build';
+import { baffleDepthOf, boxWallsOf, DEFAULT_TAPER, outerOf } from './build';
 import { type FrontRing, checkFront, ringOf, tweeterName, wooferName } from './carfront';
 import { type CarSub, computeCarElectric, computeCarSub, mountDepthCm } from './carsub';
 import { arrangementOf, slotLabel } from './loudspeaker';
@@ -110,6 +110,8 @@ export interface Cabinet {
   liningM2: number;
   /** A double baffle's outer layer in front of this cabinet's baffle, m thick (1.20). */
   outerM?: number;
+  /** Each wall's own board (1.48), m; absent: every wall `wallOf`. */
+  walls?: P.BoxWalls;
   /** Drivers placed by hand on a wall other than the baffle and the back (1.46), positions as seen from outside that wall (walls.ts). */
   wallHoles?: Partial<Record<DriverWall, Hole[]>>;
   /** Front ports moved by hand (1.26): each one's offset from its automatic place, m (x right, y down the baffle). holePositions applies it. */
@@ -150,8 +152,6 @@ export interface BandBuild {
   fit?: { fits: boolean; outside: [number, number, number]; space: [number, number, number] | null };
   /** Loose fibre stuffing for a transmission line, kg per cabinet set. */
   stuffingKg?: number;
-  /** Panels cut from other stock than the walls (an outer baffle of its own thickness): listed, not packed on the wall sheets (1.20). */
-  thinParts?: { part: string; l: number; w: number; qty: number; note: string; thicknessM: number }[];
   /** What the band's port does: its air speed and how it was sized (1.20). */
   notes?: string[];
   warnings: string[];
@@ -165,6 +165,8 @@ export interface CutRow {
   w: number;
   qty: number;
   note: string;
+  /** Its board, mm, when the build uses more than one (1.48). */
+  tMm?: number;
 }
 
 export interface BomLine {
@@ -194,6 +196,8 @@ export interface BuildView {
   /** One entry per physical piece, with where it sits on its sheet (metres). */
   pieces: SheetPiece[];
   sheets: number;
+  /** Each sheet's board, m (1.48): a layout per board, thickest first. */
+  sheetT: number[];
   /** Share of the sheet area not covered by pieces, 0 to 1. */
   waste: number;
   bom: BomLine[];
@@ -400,8 +404,11 @@ export function driverFixed(c: Cabinet): string | null {
   return null;
 }
 
-/** A cabinet's wall thickness, m. */
-const wallOf = (c: Cabinet): number => (c.geometry.wO - c.geometry.wI) / 2;
+/** A cabinet's wall thickness, m: with a board per wall (1.48), the thickest, so a hole held that far in clears every wall. */
+/** Panels cut from a board of their own (1.48); undefined: the wall material. */
+const withT = (ps: P.Panel[], t?: number): P.Panel[] => (t === undefined ? ps : ps.map((p) => ({ ...p, t })));
+
+const wallOf = (c: Cabinet): number => (c.walls ? Math.max(c.walls.front, c.walls.back, c.walls.top, c.walls.bottom, c.walls.sides) : (c.geometry.wO - c.geometry.wI) / 2);
 
 /**
  * Drivers placed by hand (1.46). Driver k (as wallsWithHoles numbers them) moves to its wall: on the wall it is on already it moves by the
@@ -676,12 +683,16 @@ function cabinet(title: string, vNetM3: number, dispM3: number, b: Band, tM: num
     return { title, geometry: bg, panels: P.taperPanels(tg), cutouts, taper: tg, liningM2: taperLining(tg) };
   }
   const extra = o.extraBraces ?? [];
-  const reachM = reachOf(cutouts, tM);
-  const g = P.solveBox(vNetM3, dispM3, o.rw, o.rh, o.rd, tM, o.brace, divider, o.braceAt, extra, reachM);
+  // a board per wall (1.48): the inside is solved with the inner panels' board, the outside adds each wall's own
+  const bw = boxWallsOf(o, tM);
+  const reachM = reachOf(cutouts, bw ? bw.front : tM);
+  const g0 = P.solveBox(vNetM3, dispM3, o.rw, o.rh, o.rd, bw ? bw.inner : tM, o.brace, divider, o.braceAt, extra, reachM);
+  const g = bw ? P.outsideOf(g0, bw) : g0;
   return {
     title,
     geometry: g,
-    panels: [...P.boxPanels(g, tM, divider), ...P.extraBracePanels(extra, g.wI, g.hI, g.dI, reachM)],
+    ...(bw ? { walls: bw } : {}),
+    panels: [...P.boxPanels(g, bw ?? tM, divider), ...withT(P.extraBracePanels(extra, g.wI, g.hI, g.dI, reachM), bw?.inner)],
     ...(extra.length ? { extraBraces: { items: extra, reachM } } : {}),
     cutouts,
     liningM2: ceilTenth(2 * (g.wI * g.hI + g.wI * g.dI + g.hI * g.dI) - g.wI * g.hI),
@@ -1049,7 +1060,7 @@ function bandBuild(b: Band, name: string, shop: Project['shop'], u: Units): Band
     if (lay.pushPull && n < 2) warnings.push(`${name}: push-pull needs at least two drivers in the box; this box has one.`);
     if (lay.pushPull && n % 2 === 1) warnings.push(`${name}: push-pull works in pairs; ${n} drivers leaves one unpaired ${side ? 'with the first magnet position' : 'on the front'}.`);
     const frontDrivers: Cutout[] = Array.from({ length: split.front }, (_, i) => (side ? { ...driverHole, magnetOut: (i < Math.ceil(n / 2)) === (lay.mount === 'out') } : driverHole));
-    main.holes = gridHoles(frontDrivers, ports.map(portCut), lay.cols, g.wO, bh, t);
+    main.holes = gridHoles(frontDrivers, ports.map(portCut), lay.cols, g.wO, bh, main.walls?.sides ?? t, main.walls ? (down ? main.walls.back : main.walls.bottom) : t);
     if (split.back > 0) main.rearHoles = gridHoles(Array.from({ length: split.back }, () => driverHole), [], lay.cols, g.wO, bh);
     main.facing = lay.facing;
     main.magnetOut = lay.mount === 'out';
@@ -1099,8 +1110,13 @@ export function speakerBuild(p: Project): BandBuild {
   const t = p.shop.thicknessMm / 1000;
   const outerT = outerOf(sp, p.shop.thicknessMm);
   const warnings: string[] = [];
-  const wI = Math.max(sp.baffleWidthCm / 100 - 2 * t, MIN_INTERIOR);
-  const hI = Math.max(sp.baffleHeightCm / 100 - 2 * t, MIN_INTERIOR);
+  // a board per wall (1.48), rectangular cabinets only: the baffle size you asked for is the outside, so the inside loses each wall's own
+  const bw0 = boxWallsOf(sp, t);
+  const bwRect = bw0 && sp.boxShape === 'box' ? bw0 : undefined;
+  if (bw0 && !bwRect) warnings.push(`${name}: a board per panel is for a rectangular cabinet; this ${sp.boxShape === 'trapezoid' ? 'trapezoid' : 'tower'} is built from the wall material throughout.`);
+  const W = bwRect ?? P.sameWalls(t);
+  const wI = Math.max(sp.baffleWidthCm / 100 - 2 * W.sides, MIN_INTERIOR);
+  const hI = Math.max(sp.baffleHeightCm / 100 - W.top - W.bottom, MIN_INTERIOR);
   const drivers: BandBuild['drivers'] = [];
   const ports: BandBuild['ports'] = [];
   const prHoles: Cutout[] = [];
@@ -1166,15 +1182,15 @@ export function speakerBuild(p: Project): BandBuild {
   const partitions = Math.max(chamberAir.length - 1, 0);
   // the other brace kinds (1.33) in a rectangular cabinet; the magnet support reaches the deepest driver
   const spExtra = sp.extraBraces ?? [];
-  const spReach = Math.max(0, ...mounts.map((m) => m.depthM - t + MOTOR_CLEAR_M));
+  const spReach = Math.max(0, ...mounts.map((m) => m.depthM - W.front + MOTOR_CLEAR_M));
   let braces = 0;
   let nBraces = 0;
   let dI = MIN_DEPTH;
   for (let pass = 0; pass < 8; pass++) {
     // the shelves are wI x dI x t each, so their wood grows with the depth: solve for it directly
-    dI = Math.max((air + disp + braces) / (wI * Math.max(hI - partitions * t, MIN_INTERIOR)), MIN_DEPTH);
+    dI = Math.max((air + disp + braces) / (wI * Math.max(hI - partitions * W.inner, MIN_INTERIOR)), MIN_DEPTH);
     nBraces = P.braceCount(sp.brace, dI);
-    braces = nBraces * P.braceVolume(wI, hI, t) + P.extraBracesVolume(spExtra, wI, hI, dI, t, spReach);
+    braces = nBraces * P.braceVolume(wI, hI, W.inner) + P.extraBracesVolume(spExtra, wI, hI, dI, W.inner, spReach);
   }
   // a trapezoid or tower: the baffle is its wide end; it needs one chamber, one column, a baffle facing front and the ports under the drivers
   const lay1 = sp.slots[0]!.design.layout;
@@ -1193,10 +1209,10 @@ export function speakerBuild(p: Project): BandBuild {
   }
   const g: P.BoxGeometry = tg
     ? { wI: tg.wideI, hI: tg.hI, dI: tg.dI, wO: tg.wideO, hO: tg.hO, dO: tg.dO, braces: tg.braces, braceAt: tg.braceAt, netM3: tg.netM3 }
-    : { wI, hI, dI, wO: wI + 2 * t, hO: hI + 2 * t, dO: dI + 2 * t, braces: nBraces, braceAt: P.braceSpots(nBraces, dI, t, sp.braceAt), netM3: wI * hI * dI - disp - braces - partitions * wI * dI * t };
-  const panels = tg ? P.taperPanels(tg) : [...P.boxPanels(g, t, false), ...P.extraBracePanels(spExtra, wI, hI, dI, spReach)];
+    : P.outsideOf({ wI, hI, dI, wO: 0, hO: 0, dO: 0, braces: nBraces, braceAt: P.braceSpots(nBraces, dI, W.inner, sp.braceAt), netM3: wI * hI * dI - disp - braces - partitions * wI * dI * W.inner }, W);
+  const panels = tg ? P.taperPanels(tg) : [...P.boxPanels(g, bwRect ?? t, false), ...withT(P.extraBracePanels(spExtra, wI, hI, dI, spReach), bwRect?.inner)];
   if (tg && spExtra.length) warnings.push(`${name}: the shelf, dowel, rib, corner, block and magnet braces are for a rectangular cabinet; this ${wantShape === 'trapezoid' ? 'trapezoid' : 'tower'} is built without them.`);
-  if (partitions > 0 && !tg) panels.push({ name: 'Chamber partition', l: wI, w: dI, qty: partitions });
+  if (partitions > 0 && !tg) panels.push({ name: 'Chamber partition', l: wI, w: dI, qty: partitions, ...(bwRect ? { t: bwRect.inner } : {}) });
   // each shelf sits where the air above it has run out: the interior is shared out in proportion to the chambers' air
   const shelves = tg ? tg.shelfAt : shelfFrac.map((f) => hI * f);
 
@@ -1215,7 +1231,7 @@ export function speakerBuild(p: Project): BandBuild {
   const stack: Cutout[] = [...arr.layout.map((k) => ({ kind: 'driver' as const, diameterM: diameters[k]!, mount: mounts[k]! })), ...(below ? portHoles.filter((x) => !x.onWall) : []), ...prHoles];
   let holes: Hole[];
   if (lay0.cols > 1) {
-    holes = gridHoles(arr.layout.map((k) => ({ kind: 'driver' as const, diameterM: diameters[k]!, mount: mounts[k]! })), [...(below ? portHoles : []), ...prHoles], lay0.cols, g.wO, baffleH, t);
+    holes = gridHoles(arr.layout.map((k) => ({ kind: 'driver' as const, diameterM: diameters[k]!, mount: mounts[k]! })), [...(below ? portHoles : []), ...prHoles], lay0.cols, g.wO, baffleH, W.sides, down ? W.back : W.bottom);
   } else {
     const room = (h: Cutout): number => h.diameterM + 2 * frameRing(h);
     const total = stack.reduce((a, h) => a + room(h), 0) + HOLE_GAP * Math.max(stack.length - 1, 0);
@@ -1226,8 +1242,8 @@ export function speakerBuild(p: Project): BandBuild {
       // driver sits wholly inside one chamber and no motor runs into a shelf. Shelves are measured from the top of the interior.
       if (!down) {
         for (const s of shelves) {
-          const shelfTop = t + s - HOLE_GAP;
-          const shelfBottom = t + s + t + HOLE_GAP;
+          const shelfTop = W.top + s - HOLE_GAP;
+          const shelfBottom = W.top + s + W.inner + HOLE_GAP;
           if (y < shelfBottom && y + room(h) > shelfTop) y = shelfBottom;
         }
       }
@@ -1236,7 +1252,7 @@ export function speakerBuild(p: Project): BandBuild {
       return { ...h, cx: g.wO / 2, cy };
     });
     // a slot lies on the bottom wall (or against a side when it stands up), not in the stack
-    for (const sl of slotHoles) holes.push(sl.hM! > sl.wM! ? { ...sl, cx: t + sl.wM! / 2, cy: baffleH / 2 } : { ...sl, cx: g.wO / 2, cy: baffleH - t - sl.hM! / 2 });
+    for (const sl of slotHoles) holes.push(sl.hM! > sl.wM! ? { ...sl, cx: W.sides + sl.wM! / 2, cy: baffleH / 2 } : { ...sl, cx: g.wO / 2, cy: baffleH - (down ? W.back : W.bottom) - sl.hM! / 2 });
     const bottom = holes.length ? Math.max(...holes.map((h) => h.cy + h.diameterM / 2)) : 0;
     const widest = Math.max(...stack.map((h) => h.diameterM));
     if (widest + 2 * HOLE_MARGIN > g.wO) warnings.push(`${name}: the ${fl(widest, u)} hole does not fit the ${formatLength(g.wO * 1000, u)} wide baffle. Make the baffle wider or choose a smaller driver.`);
@@ -1266,7 +1282,7 @@ export function speakerBuild(p: Project): BandBuild {
   if (rearHoles) fitHoles(`${name} (back wall)`, rearHoles, rearW, baffleH, u, warnings);
   floorWarning(name, lay0, Math.max(...stack.map((h) => h.diameterM)), u, warnings);
   const parts = [...rectPortParts(ports, t), ...isoParts];
-  const cab: Cabinet = { title: 'Cabinet', geometry: g, panels, cutouts: [...stack, ...slotHoles, ...(below ? [] : portHoles)], holes, ...(rearHoles ? { rearHoles } : {}), shelves, facing: down ? 'down' : 'front', clearanceM: down ? lay0.clearanceCm / 100 : 0, magnetOut: sp.slots.some((s) => s.design.layout.mount === 'out'), liningM2: tg ? taperLining(tg) : ceilTenth(2 * (g.wI * g.hI + g.wI * g.dI + g.hI * g.dI) - g.wI * g.hI), ...(tg ? { taper: tg } : {}), ...(!tg && spExtra.length ? { extraBraces: { items: spExtra, reachM: spReach } } : {}) };
+  const cab: Cabinet = { title: 'Cabinet', geometry: g, panels, cutouts: [...stack, ...slotHoles, ...(below ? [] : portHoles)], holes, ...(bwRect ? { walls: bwRect } : {}), ...(rearHoles ? { rearHoles } : {}), shelves, facing: down ? 'down' : 'front', clearanceM: down ? lay0.clearanceCm / 100 : 0, magnetOut: sp.slots.some((s) => s.design.layout.mount === 'out'), liningM2: tg ? taperLining(tg) : ceilTenth(2 * (g.wI * g.hI + g.wI * g.dI + g.hI * g.dI) - g.wI * g.hI), ...(tg ? { taper: tg } : {}), ...(!tg && spExtra.length ? { extraBraces: { items: spExtra, reachM: spReach } } : {}) };
   if (tg?.axis === 'height') {
     for (const h of [...holePositions(cab), ...holePositions(cab, true)]) {
       const wide = taperHoleNarrow(tg, h);
@@ -1311,7 +1327,7 @@ export function frameClashes(name: string, holes: readonly HolePos[], wO: number
  * one row and it fits the width, otherwise in a row under them. Positions in metres from the top-left of the baffle.
  * With one column count of 0 and round holes this is the car box's original row layout, unchanged.
  */
-export function gridHoles(drivers: Cutout[], allPorts: Cutout[], cols: number, wO: number, hO: number, wallM?: number): Hole[] {
+export function gridHoles(drivers: Cutout[], allPorts: Cutout[], cols: number, wO: number, hO: number, wallM?: number, wallY = wallM): Hole[] {
   // a slot against a wall (when the wall's thickness is known) is placed on its wall, not in a row
   const slots = wallM === undefined ? [] : allPorts.filter((x) => x.onWall);
   const ports = allPorts.filter((x) => !slots.includes(x));
@@ -1339,7 +1355,7 @@ export function gridHoles(drivers: Cutout[], allPorts: Cutout[], cols: number, w
   }
   for (const sl of slots) {
     const sz = sizeOf(sl);
-    out.push(sz.h > sz.w ? { ...sl, cx: wallM! + sz.w / 2, cy: hO / 2 } : { ...sl, cx: wO / 2, cy: hO - wallM! - sz.h / 2 });
+    out.push(sz.h > sz.w ? { ...sl, cx: wallM! + sz.w / 2, cy: hO / 2 } : { ...sl, cx: wO / 2, cy: hO - wallY! - sz.h / 2 });
   }
   return out;
 }
@@ -1460,28 +1476,32 @@ export function carBuild(p: Project): BandBuild {
   let outside: [number, number, number];
   let lining: number;
   let carReach = 0;
+  // a board per wall (1.48)
+  const bw = boxWallsOf(o, t);
+  const W = bw ?? P.sameWalls(t);
   if (wedge) {
-    const w = P.solveWedge(vNet, disp, o.rw, o.rh, o.rd, c.taper, t);
+    const w = P.solveWedge(vNet, disp, o.rw, o.rh, o.rd, c.taper, W);
     cabWedge = w;
-    g = { wI: w.wI, hI: w.slantO - 2 * t, dI: w.dBottomI, wO: w.wO, hO: w.slantO, dO: w.dBottomI + 2 * t, braces: 0, netM3: w.netM3 };
-    panels = P.wedgePanels(w);
+    g = { wI: w.wI, hI: w.slantO - W.top - W.bottom, dI: w.dBottomI, wO: w.wO, hO: w.slantO, dO: w.dBottomI + W.front + W.back, braces: 0, netM3: w.netM3 };
+    panels = P.wedgePanels(w, bw);
     baffleH = w.slantO;
-    outside = [w.wO, w.hO, w.dBottomI + 2 * t];
+    outside = [w.wO, w.hO, w.dBottomI + W.front + W.back];
     lining = ceilTenth(w.wI * w.hI + w.wI * w.dBottomI + w.wI * w.dTopI + w.hI * (w.dBottomI + w.dTopI));
   } else {
-    carReach = reachOf(frontDrivers0, t);
-    g = P.solveBox(vNet, disp, o.rw, o.rh, o.rd, t, o.brace, false, o.braceAt, o.extraBraces ?? [], carReach);
-    panels = [...P.boxPanels(g, t, false), ...P.extraBracePanels(o.extraBraces ?? [], g.wI, g.hI, g.dI, carReach)];
+    carReach = reachOf(frontDrivers0, W.front);
+    const g0 = P.solveBox(vNet, disp, o.rw, o.rh, o.rd, W.inner, o.brace, false, o.braceAt, o.extraBraces ?? [], carReach);
+    g = bw ? P.outsideOf(g0, bw) : g0;
+    panels = [...P.boxPanels(g, bw ?? t, false), ...withT(P.extraBracePanels(o.extraBraces ?? [], g.wI, g.hI, g.dI, carReach), bw?.inner)];
     baffleH = g.hO;
     outside = [g.wO, g.hO, g.dO];
     lining = ceilTenth(2 * (g.wI * g.hI + g.wI * g.dI + g.hI * g.dI) - g.wI * g.hI);
   }
   if (down) baffleH = g.dO;
-  let holes = gridHoles(frontDrivers0, [...ports.map(portCut), ...prHoles], lay.cols, g.wO, baffleH, t);
+  let holes = gridHoles(frontDrivers0, [...ports.map(portCut), ...prHoles], lay.cols, g.wO, baffleH, W.sides, down ? W.back : W.bottom);
   if (cabWedge) {
     // a slot on the bottom of a wedge lies level on the bottom panel (1.30): its opening in the slope is taller by slant / height
     const k = cabWedge.slantO / cabWedge.hO;
-    holes = holes.map((h) => (slotSlide(h) === 'x' ? { ...h, hM: h.hM! * k, cy: baffleH - (t + h.hM! / 2) * k } : h));
+    holes = holes.map((h) => (slotSlide(h) === 'x' ? { ...h, hM: h.hM! * k, cy: baffleH - (W.bottom + h.hM! / 2) * k } : h));
   }
   const rearHoles = rearDrivers0.length ? gridHoles(rearDrivers0, [], lay.cols, g.wO, baffleH) : undefined;
   const cutouts: Cutout[] = holes.map((h) => ({ kind: h.kind, diameterM: h.diameterM, shape: h.shape, wM: h.wM, hM: h.hM, ...(h.mount ? { mount: h.mount } : {}), ...(h.onWall ? { onWall: true } : {}) }));
@@ -1502,7 +1522,7 @@ export function carBuild(p: Project): BandBuild {
 
   // a port runs along the depth of the box: one longer than the inside is deep has to be folded
   const longest = ports.length ? Math.max(...ports.map((x) => x.lengthM)) : 0;
-  const portRoom = cabWedge ? Math.min(...holes.filter((h) => h.kind === 'port').map((h) => wedgePortRoom(cabWedge!, h.cy, t, slotSlide(h) === 'x'))) : g.dI;
+  const portRoom = cabWedge ? Math.min(...holes.filter((h) => h.kind === 'port').map((h) => wedgePortRoom(cabWedge!, h.cy, W.bottom, slotSlide(h) === 'x'))) : g.dI;
   if (longest > portRoom + 1e-9) warnings.push(`${name}: the ports are ${fl(longest, u)} long and the box ${cabWedge ? `has ${fl(portRoom, u)} of room behind the baffle` : `is ${fl(portRoom, u)} deep inside`}. Fold them (a bent tube or a slot port), use a narrower port, tune higher or add air.`);
   const sp = c.space;
   const limited = sp.id !== 'none';
@@ -1517,7 +1537,7 @@ export function carBuild(p: Project): BandBuild {
   const ring = fx.ring;
   if (wedge && o.extraBraces?.length) warnings.push(braceShapeWarning(name));
   const parts: NonNullable<BandBuild['parts']> = [...iso.parts, ...rectPortParts(ports, t, cabWedge ? (Math.atan2(cabWedge.dBottomI - cabWedge.dTopI, cabWedge.hO) * 180) / Math.PI : undefined), ...fx.parts];
-  const cab: Cabinet = { title: wedge ? 'Wedge box' : 'Box', geometry: g, panels, cutouts, holes, ...(rearHoles ? { rearHoles } : {}), facing: down ? 'down' : 'front', magnetOut: lay.mount === 'out', clearanceM: down ? lay.clearanceCm / 100 : 0, wedge: cabWedge, outside, liningM2: lining, ...(!wedge && o.extraBraces?.length ? { extraBraces: { items: o.extraBraces, reachM: carReach } } : {}) };
+  const cab: Cabinet = { title: wedge ? 'Wedge box' : 'Box', geometry: g, panels, cutouts, holes, ...(bw ? { walls: bw } : {}), ...(rearHoles ? { rearHoles } : {}), facing: down ? 'down' : 'front', magnetOut: lay.mount === 'out', clearanceM: down ? lay.clearanceCm / 100 : 0, wedge: cabWedge, outside, liningM2: lining, ...(!wedge && o.extraBraces?.length ? { extraBraces: { items: o.extraBraces, reachM: carReach } } : {}) };
   const sum = `${c.count > 1 ? `${c.count} x ` : ''}${driver.name}, ${fmtL(d.volumeL)} L ${d.type}${wedge ? ' wedge' : ''}`;
   return { name, summary: sum, count: 1, driver: dname, drivers: [{ name: dname, qty: c.count * driversPer(d), ...driverPrice(d) }, ...(prDriver ? [prDriver] : []), ...frontDrivers], cabinets: [cab], horn: null, port: ports[0] ?? null, ports, warnings, fit: { fits, outside, space }, parts, rings: ring ? [ring] : [] };
 }
@@ -1597,8 +1617,8 @@ function fitBand(b: Band, name: string, shop: Project['shop'], u: Units): BandBu
   const d = b.design;
   if (d.type !== 'ported') return bandBuild(b, name, shop, u);
   const power = bandDriverPowerW(b);
-  const frontM = shop.thicknessMm / 1000 + outerOf(b.build, shop.thicknessMm);
   const down = d.layout.facing === 'down';
+  const frontM = baffleDepthOf(b.build, shop.thicknessMm, down);
   const at = (des: Design, grow: number): BandBuild => bandBuild({ ...b, design: des, build: { ...b.build, rd: b.build.rd * grow } }, name, shop, u);
   let des = d;
   let grow = 1;
@@ -1634,7 +1654,7 @@ function fitBand(b: Band, name: string, shop: Project['shop'], u: Units): BandBu
 function fitSpeaker(p: Project): BandBuild {
   const sp = p.speaker;
   const arr = arrangementOf(sp.arrangement);
-  const frontM = p.shop.thicknessMm / 1000 + outerOf(sp, p.shop.thicknessMm);
+  const frontM = baffleDepthOf(sp, p.shop.thicknessMm, sp.slots[0]!.design.layout.facing === 'down');
   const ported = arr.slots.map((spec, k) => ({ k, count: spec.count, s: sp.slots[k]! })).filter((x) => x.s.design.type === 'ported' && !x.s.open);
   const withSpeed = (speed: number): Project => ({
     ...p,
@@ -1678,7 +1698,7 @@ function fitCar(p: Project): BandBuild {
   if (d.type !== 'ported') return carBuild(p);
   const power = c.ampPowerW / c.count;
   const chamberL = d.volumeL / c.count;
-  const frontM = p.shop.thicknessMm / 1000 + outerOf(c.build, p.shop.thicknessMm);
+  const frontM = baffleDepthOf(c.build, p.shop.thicknessMm, d.layout.facing === 'down');
   let des = d;
   let grow = 1;
   let v = carBuild(p);
@@ -1731,14 +1751,13 @@ export function outerCabinet(c: Cabinet): Cabinet {
  * holes of outerHoles, glued over it. Folded, wedge and column boxes, horns and a baffle facing down keep a single baffle, with a
  * warning. The outer layer's thickness against each driver's flange is checked: a flange thicker than the layer stands proud.
  */
-function applyDoubleBaffle(bb: BandBuild, outerM: number, wallM: number, u: Units): void {
+function applyDoubleBaffle(bb: BandBuild, outerM: number, u: Units): void {
   if (!(outerM > 0)) return;
   const name = bb.name;
   if (bb.cabinets.some((c) => c.wedge || c.column || c.facing === 'down')) {
     bb.warnings.push(`${name}: a double baffle is for a plain front baffle; this box keeps a single baffle.`);
     return;
   }
-  const sameStock = Math.abs(outerM - wallM) < 1e-9;
   for (const c of bb.cabinets) {
     const front = c.panels.find((pn) => pn.name.startsWith('Front baffle'));
     if (!front || c.cutouts.length === 0) continue;
@@ -1746,8 +1765,8 @@ function applyDoubleBaffle(bb: BandBuild, outerM: number, wallM: number, u: Unit
     const holes = outerHoles(c);
     const sizes = [...new Set(holes.filter((h) => h.kind === 'driver').map((h) => fl(h.diameterM, u)))].join(', ');
     const note = `glued over the front baffle; driver holes ${sizes} for the frames to sit in`;
-    if (sameStock) c.panels.push({ ...front, name: bb.cabinets.length === 1 ? 'Outer baffle' : `Outer baffle (${c.title})` });
-    else (bb.thinParts ??= []).push({ part: 'Outer baffle', l: front.l, w: front.w, qty: front.qty, note: `${fl(outerM, u)} stock; ${note}`, thicknessM: outerM });
+    // its own board (1.48): nested on the sheets of that thickness
+    c.panels.push({ ...front, name: bb.cabinets.length === 1 ? 'Outer baffle' : `Outer baffle (${c.title})`, t: outerM, note });
     // the ports and a horn's mouth are the inner baffle's own openings (checked there); only the frame-sized driver holes are new
     fitHoles(`${name} (outer baffle)`, holes.filter((h) => h.kind === 'driver'), c.geometry.wO, c.geometry.hO, u, bb.warnings);
     const mounts = new Set(holePositions(c).filter((x) => x.kind === 'driver' && x.mount).map((x) => x.mount!));
@@ -1794,24 +1813,25 @@ export function computeBuild(p: Project): BuildView {
       for (const [w, hs] of Object.entries(c.wallHoles) as [DriverWall, Hole[]][]) bb.warnings.push(...frameClashes(`${bb.name} (${w} wall)`, hs.map((h) => holePos(h, h.cx, h.cy)), frames[w]!.w, frames[w]!.h, p.units));
     }
   }
-  if (p.kind === 'speaker') applyDoubleBaffle(bands[0]!, outerOf(p.speaker, p.shop.thicknessMm), wallM, p.units);
-  else if (p.kind === 'car') applyDoubleBaffle(bands[0]!, outerOf(p.car.build, p.shop.thicknessMm), wallM, p.units);
-  else bands.forEach((bb, k) => applyDoubleBaffle(bb, outerOf(p.bands[k]!.build, p.shop.thicknessMm), wallM, p.units));
+  if (p.kind === 'speaker') applyDoubleBaffle(bands[0]!, outerOf(p.speaker, p.shop.thicknessMm), p.units);
+  else if (p.kind === 'car') applyDoubleBaffle(bands[0]!, outerOf(p.car.build, p.shop.thicknessMm), p.units);
+  else bands.forEach((bb, k) => applyDoubleBaffle(bb, outerOf(p.bands[k]!.build, p.shop.thicknessMm), p.units));
   for (const bb of bands) for (const c of bb.cabinets) if (!c.fold) bb.warnings.push(...frameClashes(bb.name, holePositions(c), c.taper ? c.taper.wideO : c.geometry.wO, c.wedge ? c.wedge.slantO ?? c.geometry.hO : c.geometry.hO, p.units));
   const cutList: CutRow[] = [];
-  const raw: { label: string; band: number; l: number; w: number; poly?: [number, number][] }[] = [];
-  const add = (band: BandBuild, part: string, l: number, w: number, qtyEach: number, note: string, poly?: [number, number][]): void => {
+  const raw: { label: string; band: number; l: number; w: number; t: number; poly?: [number, number][] }[] = [];
+  // more than one board in the build (1.48): every cut-list line says its own
+  const boards = new Set([wallM, ...bands.flatMap((b) => b.cabinets.flatMap((c) => c.panels.map((pn) => pn.t ?? wallM)))].map((x) => Math.round(x * 1e6)));
+  const add = (band: BandBuild, part: string, l: number, w: number, qtyEach: number, note: string, poly?: [number, number][], t = wallM): void => {
     const qty = qtyEach * band.count;
-    cutList.push({ band: band.name, part, l: mm(l), w: mm(w), qty, note: band.count > 1 ? `${note}${note ? '; ' : ''}${band.count} cabinets` : note });
-    for (let i = 0; i < qty; i++) raw.push({ label: `${band.name} ${part}`, band: bands.indexOf(band), l, w, ...(poly ? { poly } : {}) });
+    const n = [boards.size > 1 ? `${fl(t, p.units)} board` : '', note].filter(Boolean).join('; ');
+    cutList.push({ band: band.name, part, l: mm(l), w: mm(w), qty, note: band.count > 1 ? `${n}${n ? '; ' : ''}${band.count} cabinets` : n, ...(boards.size > 1 ? { tMm: Math.round(t * 1e5) / 100 } : {}) });
+    for (let i = 0; i < qty; i++) raw.push({ label: `${band.name} ${part}`, band: bands.indexOf(band), l, w, t, ...(poly ? { poly } : {}) });
   };
   for (const bb of bands) {
     for (const c of bb.cabinets) {
-      for (const pn of c.panels) add(bb, bb.cabinets.length > 1 ? `${c.title}: ${pn.name}` : pn.name, pn.l, pn.w, pn.qty, [panelNote(pn, p.units), bracePlaces(c, pn, p.units), wallHoleNote(c, pn, p.units)].filter(Boolean).join('; '), pn.poly);
+      for (const pn of c.panels) add(bb, bb.cabinets.length > 1 ? `${c.title}: ${pn.name}` : pn.name, pn.l, pn.w, pn.qty, [panelNote(pn, p.units), bracePlaces(c, pn, p.units), wallHoleNote(c, pn, p.units), pn.note].filter(Boolean).join('; '), pn.poly, pn.t);
     }
     for (const pt of bb.parts ?? []) add(bb, pt.part, pt.l, pt.w, pt.qty, pt.note);
-    // other stock than the walls: in the cut list, but not packed on the wall sheets (the bill of materials buys it by area)
-    for (const pt of bb.thinParts ?? []) cutList.push({ band: bb.name, part: pt.part, l: mm(pt.l), w: mm(pt.w), qty: pt.qty * bb.count, note: bb.count > 1 ? `${pt.note}; ${bb.count} cabinets` : pt.note });
     bb.horn?.sections.forEach((s, k) => {
       const u = p.units;
       add(bb, `Horn ${k + 1}: top and bottom`, s.slant, s.width, 2, 'straight, across the horn width');
@@ -1821,7 +1841,23 @@ export function computeBuild(p: Project): BuildView {
 
   const sheetL = p.shop.sheetLmm / 1000;
   const sheetW = p.shop.sheetWmm / 1000;
-  const packed = P.packNested(raw, sheetL, sheetW, p.shop.kerfMm / 1000);
+  // one layout per board (1.48), thickest first; sheets numbered on across the boards
+  const byBoard = [...new Set(raw.map((r) => r.t))].sort((a, b) => b - a);
+  const placements: P.Placement[] = new Array(raw.length);
+  const sheetT: number[] = [];
+  const perBoard: { t: number; sheets: number; used: number }[] = [];
+  for (const t of byBoard) {
+    const idx = raw.flatMap((r, i) => (r.t === t ? [i] : []));
+    const pk = P.packNested(idx.map((i) => raw[i]!), sheetL, sheetW, p.shop.kerfMm / 1000);
+    const first = sheetT.length;
+    idx.forEach((i, k) => {
+      const pl = pk.placements[k]!;
+      placements[i] = pl.sheet < 0 ? pl : { ...pl, sheet: pl.sheet + first };
+    });
+    for (let s = 0; s < pk.sheets; s++) sheetT.push(t);
+    perBoard.push({ t, sheets: pk.sheets, used: idx.filter((i) => placements[i]!.sheet >= 0).reduce((a, i) => a + (placements[i]!.poly ? P.polyArea(placements[i]!.poly!) : placements[i]!.w * placements[i]!.h), 0) });
+  }
+  const packed = { sheets: sheetT.length, placements };
   const pieces = raw.map((r, i) => ({ label: r.label, band: r.band, placement: packed.placements[i]! }));
   const warnings = bands.flatMap((b) => b.warnings);
   const oversize = [...new Set(pieces.filter((x) => x.placement.sheet < 0).map((x) => x.label))];
@@ -1831,7 +1867,12 @@ export function computeBuild(p: Project): BuildView {
 
   const jointM = raw.reduce((a, r) => a + 2 * (r.l + r.w), 0) / 2;
   const bom: BomLine[] = [];
-  if (packed.sheets > 0) bom.push({ item: `Sheet ${formatLength(p.shop.sheetLmm, p.units)} x ${formatLength(p.shop.sheetWmm, p.units)} ${p.units}, ${fl(p.shop.thicknessMm / 1000, p.units)}`, qty: packed.sheets, unit: 'sheets', note: `${(waste * 100).toFixed(0)} % waste with this layout`, key: 'sheet', sheet: { thicknessMm: p.shop.thicknessMm, lengthMm: p.shop.sheetLmm, widthMm: p.shop.sheetWmm } });
+  for (const b of perBoard) {
+    if (b.sheets === 0) continue;
+    const w = 1 - b.used / (b.sheets * sheetL * sheetW);
+    const tMm = b.t === wallM ? p.shop.thicknessMm : Math.round(b.t * 1e5) / 100;
+    bom.push({ item: `Sheet ${formatLength(p.shop.sheetLmm, p.units)} x ${formatLength(p.shop.sheetWmm, p.units)} ${p.units}, ${fl(b.t, p.units)}`, qty: b.sheets, unit: 'sheets', note: `${(w * 100).toFixed(0)} % waste with this layout`, key: 'sheet', sheet: { thicknessMm: tMm, lengthMm: p.shop.sheetLmm, widthMm: p.shop.sheetWmm } });
+  }
   const byDriver = new Map<string, { qty: number; price?: number }>();
   for (const bb of bands) {
     for (const dr of bb.drivers) {
@@ -1884,14 +1925,14 @@ export function computeBuild(p: Project): BuildView {
     bom.push({ item: 'Wood glue for the outer baffle', qty: Math.ceil(outerFace / OUTER_GLUE_M2_PER_BOTTLE - 1e-9), unit: 'bottles', note: `spread over the whole face (${(Math.round(outerFace * 100) / 100).toString()} m2), about ${OUTER_GLUE_M2_PER_BOTTLE} m2 a bottle; clamp or screw while it sets`, key: 'glue' });
     bom.push({ item: 'Wood screws for the outer baffle', qty: Math.ceil(outerFace / (SCREW_SPACING * SCREW_SPACING) - 1e-9), unit: 'pcs', note: `driven from inside the box on a ${fl(SCREW_SPACING, p.units)} grid, short enough not to break through the face`, key: 'screws100', per: 0.01 });
   }
-  const thin = new Map<number, number>();
-  for (const b of bands) for (const pt of b.thinParts ?? []) thin.set(pt.thicknessM, (thin.get(pt.thicknessM) ?? 0) + pt.l * pt.w * pt.qty * b.count);
-  for (const [tM, area] of thin) bom.push({ item: `Sheet stock, ${fl(tM, p.units)}, for the outer baffles`, qty: Math.ceil(area * 1.15 * 10 - 1e-9) / 10, unit: 'm2', note: 'the face area plus 15 % for the saw; not on the sheet layout', key: 'sheetArea', sheet: { thicknessMm: Math.round(tM * 10000) / 10 } });
   const wallArea = bands.reduce((a, b) => a + b.count * b.cabinets.reduce((s, c) => s + 2 * (c.geometry.wO * c.geometry.hO + c.geometry.wO * c.geometry.dO + c.geometry.hO * c.geometry.dO), 0), 0);
   if (p.shop.thicknessMm < 15 && wallArea > 0) bom.push({ item: 'Wall damping sheet (roofing felt or bitumen)', qty: Math.ceil(wallArea * 0.6 * 10 - 1e-9) / 10, unit: 'm2', note: 'Cookbook p. 114: thin walls need heavy damping; 4 to 6 layers of felt over 50 to 75 % of the walls and the baffle, or a constrained layer', key: 'feltM2' });
 
-  if (p.shop.thicknessMm < 12) warnings.push(`The ${fl(p.shop.thicknessMm / 1000, p.units)} wall is thinner than the Cookbook's lightest approach (1/2 in, 12 mm, marine plywood with heavy damping): large panels will ring. Use thicker sheet, brace each panel and damp the walls.`);
-  if (p.shop.thicknessMm < THIN_STOCK_MM) warnings.push(`At ${fl(p.shop.thicknessMm / 1000, p.units)} the walls are flat stock: glue the joints only, no screws (they split it or break through), and brace every panel.`);
+  // the walls' boards: an outer baffle is glued to one, so it is not a wall of its own
+  const walls = raw.filter((r) => !r.label.includes('Outer baffle'));
+  const thinnest = walls.length ? Math.min(...walls.map((r) => r.t)) : wallM;
+  if (thinnest < 0.012 - 1e-9) warnings.push(`The ${fl(thinnest, p.units)} wall is thinner than the Cookbook's lightest approach (1/2 in, 12 mm, marine plywood with heavy damping): large panels will ring. Use thicker sheet, brace each panel and damp the walls.`);
+  if (thinnest * 1000 < THIN_STOCK_MM - 1e-9) warnings.push(`At ${fl(thinnest, p.units)} the walls are flat stock: glue the joints only, no screws (they split it or break through), and brace every panel.`);
   const rooms = bands.filter((b) => b.cabinets.some((c) => !c.fold && !c.wedge && !c.taper));
   const modes = rooms.slice(0, 1).flatMap((b) => {
     const g = b.cabinets.find((c) => !c.fold && !c.wedge && !c.taper)!.geometry;
@@ -1910,5 +1951,5 @@ export function computeBuild(p: Project): BuildView {
     ...(p.kind === 'speaker' ? ['Driver position (Cookbook ch. 6): keep the baffle symmetrical; put the woofer at the top with the tweeter below it or at the bottom with the tweeter above it so the tilts cancel; a tweeter offset to the side smooths the response but tilts the pattern about 15 degrees; a 2.5-way trades lobing for vertical asymmetry and loses some depth of image; centre-channel woofers sit close or 5 to 8 in from the centre each.'] : []),
     ...bands.flatMap((b) => b.notes ?? []),
   ];
-  return { bands, cutList, pieces, sheets: packed.sheets, waste, bom, warnings, notes };
+  return { bands, cutList, pieces, sheets: packed.sheets, sheetT, waste, bom, warnings, notes };
 }

@@ -5,8 +5,9 @@
 import { Field } from './BoxDesigner';
 import * as P from '@soundsystemdesigner/physics';
 import { BOX_RANGES, type Design, type DriverLayout, ISO_MOUNTS, type IsoMount, LAYOUT_RANGES, isoAllowed, sanitizeLayout } from './model';
-import { OUTER_RANGE } from './build';
+import { MATERIALS, OUTER_RANGE, WALL_KEYS, type WallMm } from './build';
 import { Choice, Notes } from './ui';
+import { MATERIALS_IN, type Units, formatLength } from './units';
 
 /**
  * Port: round (diameter), a rectangular tube or a slot along a wall (width, height, horizontal or vertical), and for a ported box the
@@ -123,6 +124,31 @@ export function ExtraBraceControls({ items, onChange, idp }: { items: readonly P
         );
       })}
     </Notes>
+  );
+}
+
+/**
+ * A board per panel (1.48): off, every panel is the wall material; on, each of the front, back, top, bottom, sides and the inner panels
+ * picks its stock. `why` says why a shape cannot take it (it is then shown off and greyed).
+ */
+export function BoardControls({ wallMm, shopMm, units, why, onChange, idp }: { wallMm?: WallMm; shopMm: number; units: Units; why?: string; onChange: (patch: { wallMm?: WallMm }) => void; idp: string }) {
+  const on = wallMm !== undefined && !why;
+  const stock = units === 'in' ? MATERIALS_IN : MATERIALS;
+  const options = [{ id: 0, label: `Wall material (${formatLength(shopMm, units)} ${units})` }, ...stock.map((m) => ({ id: m.thicknessMm, label: m.label }))];
+  const set = (k: keyof WallMm, mm: number): void => {
+    const next: WallMm = { ...wallMm };
+    if (mm > 0) next[k] = mm;
+    else delete next[k];
+    onChange({ wallMm: Object.keys(next).length ? next : { front: shopMm } });
+  };
+  return (
+    <div className="boards">
+      <label className="check">
+        <input type="checkbox" id={`${idp}-boards`} checked={on} disabled={!!why} onChange={(e) => onChange({ wallMm: e.target.checked ? { front: shopMm } : undefined })} /> A board per panel
+      </label>
+      {why && <p className="hint">{why}</p>}
+      {on && WALL_KEYS.map((k) => <Choice key={k.id} id={`${idp}-board-${k.id}`} label={k.label} value={wallMm[k.id] === undefined || wallMm[k.id] === shopMm ? 0 : wallMm[k.id]!} options={options} onPick={(mm) => set(k.id, mm)} other="Other thickness" />)}
+    </div>
   );
 }
 

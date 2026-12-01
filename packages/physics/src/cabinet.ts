@@ -113,19 +113,60 @@ export interface Panel {
   bevelDeg?: number;
   /** Which edges the bevel is on, in words for the cut list. */
   bevelEdges?: string;
+  /** Its board thickness, m, when not the project's wall material (1.48). */
+  t?: number;
+  /** A word for the cut list (an outer baffle's holes). */
+  note?: string;
 }
 
-/** Cut list of the box: front and back full size, top and bottom full width between them, sides between top and bottom. */
-export function boxPanels(g: BoxGeometry, t: number, divider: boolean | number): Panel[] {
+/** The board of each wall of a rectangular box, m (1.48): front, back, top, bottom, both sides, and the braces and inner panels. */
+export interface BoxWalls {
+  front: number;
+  back: number;
+  top: number;
+  bottom: number;
+  sides: number;
+  inner: number;
+}
+
+/** Every wall the same board. */
+export const sameWalls = (t: number): BoxWalls => ({ front: t, back: t, top: t, bottom: t, sides: t, inner: t });
+
+/** A box geometry's outside from its inside, each wall its own board: the width takes both sides, the height the top and bottom, the depth the front and back. */
+export const outsideOf = <G extends { wI: number; hI: number; dI: number }>(g: G, w: BoxWalls): G & { wO: number; hO: number; dO: number } => ({ ...g, wO: g.wI + 2 * w.sides, hO: g.hI + w.top + w.bottom, dO: g.dI + w.front + w.back });
+
+/**
+ * Cut list of the box: front and back full size, top and bottom full width between them, sides between top and bottom. `t` is one board
+ * for every wall, or each wall's own (1.48): then each panel carries its board, and a top and bottom of different boards are two lines.
+ */
+export function boxPanels(g: BoxGeometry, t: number | BoxWalls, divider: boolean | number): Panel[] {
   const nDiv = typeof divider === 'number' ? divider : divider ? 1 : 0;
+  if (typeof t === 'number') {
+    const p: Panel[] = [
+      { name: 'Front baffle', l: g.wO, w: g.hO, qty: 1 },
+      { name: 'Back', l: g.wO, w: g.hO, qty: 1 },
+      { name: 'Top and bottom', l: g.wO, w: g.dO - 2 * t, qty: 2 },
+      { name: 'Sides', l: g.hO - 2 * t, w: g.dO - 2 * t, qty: 2 },
+    ];
+    if (g.braces > 0) p.push({ name: 'Brace frame', l: g.wI, w: g.hI, qty: g.braces });
+    if (nDiv > 0) p.push({ name: 'Divider', l: g.wI, w: g.hI, qty: nDiv });
+    return p;
+  }
+  const w = t;
+  const between = g.dO - w.front - w.back;
   const p: Panel[] = [
-    { name: 'Front baffle', l: g.wO, w: g.hO, qty: 1 },
-    { name: 'Back', l: g.wO, w: g.hO, qty: 1 },
-    { name: 'Top and bottom', l: g.wO, w: g.dO - 2 * t, qty: 2 },
-    { name: 'Sides', l: g.hO - 2 * t, w: g.dO - 2 * t, qty: 2 },
+    { name: 'Front baffle', l: g.wO, w: g.hO, qty: 1, t: w.front },
+    { name: 'Back', l: g.wO, w: g.hO, qty: 1, t: w.back },
+    ...(w.top === w.bottom
+      ? [{ name: 'Top and bottom', l: g.wO, w: between, qty: 2, t: w.top }]
+      : [
+          { name: 'Top', l: g.wO, w: between, qty: 1, t: w.top },
+          { name: 'Bottom', l: g.wO, w: between, qty: 1, t: w.bottom },
+        ]),
+    { name: 'Sides', l: g.hO - w.top - w.bottom, w: between, qty: 2, t: w.sides },
   ];
-  if (g.braces > 0) p.push({ name: 'Brace frame', l: g.wI, w: g.hI, qty: g.braces });
-  if (nDiv > 0) p.push({ name: 'Divider', l: g.wI, w: g.hI, qty: nDiv });
+  if (g.braces > 0) p.push({ name: 'Brace frame', l: g.wI, w: g.hI, qty: g.braces, t: w.inner });
+  if (nDiv > 0) p.push({ name: 'Divider', l: g.wI, w: g.hI, qty: nDiv, t: w.inner });
   return p;
 }
 
@@ -148,14 +189,15 @@ export interface WedgeGeometry {
  * front of the bottom up to the front of the top. Interior proportions width : height : bottom depth, `taper` = top depth /
  * bottom depth in (0, 1] (1 is a plain box). Interior volume w h (dBottom + dTop) / 2; `disp` is taken out of it.
  */
-export function solveWedge(vNet: number, disp: number, rw: number, rh: number, rd: number, taper: number, t: number): WedgeGeometry {
+export function solveWedge(vNet: number, disp: number, rw: number, rh: number, rd: number, taper: number, t: number | BoxWalls): WedgeGeometry {
+  const w = typeof t === 'number' ? sameWalls(t) : t;
   const s = ((vNet + disp) / ((rw * rh * rd * (1 + taper)) / 2)) ** (1 / 3);
   const wI = s * rw;
   const hI = s * rh;
   const dBottomI = s * rd;
   const dTopI = taper * dBottomI;
-  const wO = wI + 2 * t;
-  const hO = hI + 2 * t;
+  const wO = wI + 2 * w.sides;
+  const hO = hI + w.top + w.bottom;
   return { wI, hI, dBottomI, dTopI, wO, hO, slantO: Math.hypot(hO, dBottomI - dTopI), netM3: (wI * hI * (dBottomI + dTopI)) / 2 - disp };
 }
 
@@ -164,14 +206,15 @@ export function solveWedge(vNet: number, disp: number, rw: number, rh: number, r
  * bounding rectangle (height x bottom depth) with the outline in poly (bottom depth along x, height up y, the vertical edge at x = 0), unless the
  * top is as deep as the bottom, when they are rectangles.
  */
-export function wedgePanels(g: WedgeGeometry): Panel[] {
+export function wedgePanels(g: WedgeGeometry, w?: BoxWalls): Panel[] {
   const slanted = g.dTopI < g.dBottomI - 1e-12;
+  const tOf = (k: keyof BoxWalls): { t?: number } => (w ? { t: w[k] } : {});
   return [
-    { name: 'Back', l: g.wO, w: g.hO, qty: 1 },
-    { name: 'Front baffle', l: g.wO, w: g.slantO, qty: 1 },
-    { name: 'Bottom', l: g.wO, w: g.dBottomI, qty: 1 },
-    { name: 'Top', l: g.wO, w: g.dTopI, qty: 1 },
-    { name: 'Sides', l: g.hI, w: g.dBottomI, qty: 2, ...(slanted ? { poly: [[0, 0], [g.dBottomI, 0], [g.dTopI, g.hI], [0, g.hI]] as [number, number][] } : {}) },
+    { name: 'Back', l: g.wO, w: g.hO, qty: 1, ...tOf('back') },
+    { name: 'Front baffle', l: g.wO, w: g.slantO, qty: 1, ...tOf('front') },
+    { name: 'Bottom', l: g.wO, w: g.dBottomI, qty: 1, ...tOf('bottom') },
+    { name: 'Top', l: g.wO, w: g.dTopI, qty: 1, ...tOf('top') },
+    { name: 'Sides', l: g.hI, w: g.dBottomI, qty: 2, ...(slanted ? { poly: [[0, 0], [g.dBottomI, 0], [g.dTopI, g.hI], [0, g.hI]] as [number, number][] } : {}), ...tOf('sides') },
   ];
 }
 

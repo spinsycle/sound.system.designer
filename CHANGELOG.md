@@ -2,6 +2,13 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.48.0 (2026-12-01)
+
+- **A board per panel:** a rectangular box (PA band, home speaker, car box) or a car wedge can cut each of the front baffle, back, top, bottom, sides, and the braces, dividers and shelves from its own stock (A board per panel, under Double baffle). The inside and the air are unchanged; the outside adds each wall's own board, each panel is cut to meet its neighbours, and the 3D view draws every wall at its thickness. On the home speaker page the baffle you type stays the outside.
+- **Sheets per board:** every board gets its own sheet layout (thickest first, each sheet captioned with its board), the cut list names the board on every line when there is more than one, and the bill of materials has one sheet line per board. A double baffle's outer layer of other stock is now nested and bought by the sheet, where before it was bought by area and left off the layout.
+- The flat-stock and thin-wall warnings follow the thinnest wall (an outer baffle alone does not count). Tapered boxes, horns, folded horns, TQWTs and transmission lines keep one board.
+- Project files are version 8.
+
 ## 1.47.0 (2026-11-30)
 
 - **Ports on any wall:** every port has a wall list above the 3D view, next to the drivers' (front, back, top, bottom, left, right). A port put on another wall leaves its place and is centred there; click it in the 3D view to drag it across its own wall or type its place, and **Reset ports** puts them back. A slot built against a wall slides along it and stays on that wall; a horn's mouth stays put.

@@ -171,12 +171,17 @@ describe('double baffle', () => {
     const single = L.computeBuild(project([band(lib())])).bands[0]!.cabinets[0]!.geometry;
     expect(g.dI).toBeCloseTo(single.dI, 12);
   });
-  it('a thinner outer baffle is its own stock: listed, bought by area, not on the wall sheets', () => {
+  it('a thinner outer baffle is its own board (1.48): listed, nested on a 9 mm sheet of its own and bought as a sheet', () => {
     const v = L.computeBuild(withDb(lib(), 9));
-    expect(v.cutList.find((r) => r.part === 'Outer baffle')!.note).toContain('9 mm stock');
-    expect(v.pieces.some((p) => p.label.includes('Outer baffle'))).toBe(false);
-    const g = v.bands[0]!.cabinets[0]!.geometry;
-    expect(v.bom.find((b) => b.item.startsWith('Sheet stock, 9 mm'))!.qty).toBe(Math.ceil(g.wO * g.hO * 1.15 * 10 - 1e-9) / 10);
+    const row = v.cutList.find((r) => r.part === 'Outer baffle')!;
+    expect(row.note).toContain('9 mm board');
+    expect(row.tMm).toBe(9);
+    const piece = v.pieces.find((p) => p.label.includes('Outer baffle'))!;
+    expect(v.sheetT[piece.placement.sheet]).toBeCloseTo(0.009, 12);
+    expect(v.sheetT[0]).toBeGreaterThan(0.009);
+    const sheet = v.bom.find((b) => b.key === 'sheet' && b.sheet?.thicknessMm === 9)!;
+    expect(sheet.qty).toBe(1);
+    expect(v.bom.some((b) => b.key === 'sheetArea')).toBe(false);
   });
   it('the ring sits below the face when the stock is thicker than the flange, and stands proud when it is thinner', () => {
     expect(L.computeBuild(withDb(lib())).notes.some((n) => n.includes('sits 8 mm below the face'))).toBe(true);

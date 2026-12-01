@@ -5,7 +5,7 @@
 // sum as complex pressure and the baffle step multiplies the sum. Pure functions; the page draws what computeLoudspeaker
 // returns. Spec: "Loudspeaker cabinets" (v0.11).
 import * as P from '@soundsystemdesigner/physics';
-import { BOX_SHAPES, type BoxShape, DEFAULT_TAPER, TAPER_RANGE, type DriverAt, type PortOffset, sanitizeBraceAt, sanitizeDriverAt, sanitizeOuterMm, sanitizeExtraBraces, sanitizePortAt } from './build';
+import { BOX_SHAPES, type BoxShape, DEFAULT_TAPER, TAPER_RANGE, type DriverAt, type PortOffset, sanitizeBraceAt, sanitizeDriverAt, sanitizeOuterMm, sanitizeExtraBraces, sanitizePortAt, sanitizeWallMm, type WallMm } from './build';
 import { DEFAULT_SHAPE, type XoShape, sanitizeShape, shapeBands, shapeLow, shapeNotes } from './crossover';
 import { BOX_RANGES, DEFAULT_DESIGN, type Design, type Range, REF_VOLTS, driverOf, rawEvaluator, sanitize } from './model';
 
@@ -89,6 +89,8 @@ export interface Loudspeaker {
   extraBraces?: P.BraceItem[];
   /** Drivers placed by hand (1.46), as in a band's build options. */
   driverAt?: DriverAt[];
+  /** Board per panel (1.48), mm; a panel left out is the wall material. Rectangular cabinets only. */
+  wallMm?: WallMm;
   /** The cabinet's shape: a rectangle, or a trapezoid or tower with the baffle at the wide end (one column of drivers, facing front). */
   boxShape: BoxShape;
   /** Narrow end over wide end of a trapezoid or tower. */
@@ -187,6 +189,7 @@ export function sanitizeLoudspeaker(input: unknown): Loudspeaker {
     ...sanitizePortAt(i.portAt),
     ...sanitizeExtraBraces(i.extraBraces),
     ...sanitizeDriverAt(i.driverAt),
+    ...sanitizeWallMm(i.wallMm),
     boxShape: BOX_SHAPES.some((b) => b.id === i.boxShape) ? (i.boxShape as BoxShape) : 'box',
     taper: num(i.taper, TAPER_RANGE, DEFAULT_TAPER),
     doubleBaffle: i.doubleBaffle === true,
@@ -395,5 +398,5 @@ export const SPEAKER_TEMPLATES: readonly SpeakerTemplate[] = [
 /** A starting design as the speaker, keeping how many to build and the bracing. */
 export function applySpeakerTemplate(sp: Loudspeaker, index: number): Loudspeaker {
   const t = SPEAKER_TEMPLATES[index]!.speaker;
-  return sanitizeLoudspeaker({ ...t, quantity: sp.quantity, brace: sp.brace, chambers: sp.chambers, boxShape: sp.boxShape, taper: sp.taper, doubleBaffle: sp.doubleBaffle, outerMm: sp.outerMm });
+  return sanitizeLoudspeaker({ ...t, quantity: sp.quantity, brace: sp.brace, chambers: sp.chambers, boxShape: sp.boxShape, taper: sp.taper, doubleBaffle: sp.doubleBaffle, outerMm: sp.outerMm, ...(sp.wallMm ? { wallMm: sp.wallMm } : {}) });
 }
