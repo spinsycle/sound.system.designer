@@ -3,7 +3,8 @@
 // File exports as plain strings: SVG of a sheet layout or a baffle, ASCII DXF (R12) of a sheet layout. Millimetres or inches, as the project's units say.
 // No dependencies; the page turns the strings into downloads.
 import type * as P from '@soundsystemdesigner/physics';
-import { type BuildView, type Cabinet, holePositions } from './buildlist';
+import { type BuildView, type Cabinet, type HolePos, holePositions } from './buildlist';
+import type { WallFrame } from './walls';
 import { type FrontRing, RING_SCREW_CM, ringScrews } from './carfront';
 import type { Project } from './system';
 import { MM_PER_IN, type Units, formatLength } from './units';
@@ -62,6 +63,20 @@ export function baffleSvg(c: Cabinet, title: string, u: Units = 'mm', rear = fal
 <title>${esc(title)}</title>
 ${outline}
 ${holes}
+</svg>
+`;
+}
+
+/** A wall a driver was put on by hand (1.46), to scale as seen from outside it: its outline and its holes. */
+export function wallSvg(f: WallFrame, holes: readonly HolePos[], title: string, u: Units = 'mm'): string {
+  const W = mm(f.w);
+  const H = mm(f.h);
+  const body = holes.map((h) => (h.shape === 'rect' ? `<rect x="${mm(h.cx - h.w / 2)}" y="${mm(h.cy - h.h / 2)}" width="${mm(h.w)}" height="${mm(h.h)}" ${STYLE}/>` : `<circle cx="${mm(h.cx)}" cy="${mm(h.cy)}" r="${mm(h.r)}" ${STYLE}/>`)).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${physical(W, u)}" height="${physical(H, u)}" viewBox="0 0 ${W} ${H}">
+<title>${esc(title)}</title>
+<polygon points="${f.poly.map(([x, y]) => `${mm(x)},${mm(y)}`).join(' ')}" ${STYLE}/>
+${body}
 </svg>
 `;
 }

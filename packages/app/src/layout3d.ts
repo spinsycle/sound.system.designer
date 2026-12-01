@@ -7,7 +7,8 @@ import { type Mount, MOTOR_CLEAR_M, designMount } from './mount';
 import { isIso } from './model';
 import { arrangementOf } from './loudspeaker';
 import { type Units, formatLength } from './units';
-import { ISO_TUNNEL_GAP, frontPortCount, holePositions, outerHoles, wedgePortRoom } from './buildlist';
+import { ISO_TUNNEL_GAP, baffleWall, driverFixed, frontPortCount, holePositions, outerHoles, wallsWithHoles, wedgePortRoom } from './buildlist';
+import { type DriverWall, type WallFrame, wallFrames, wallPoint } from './walls';
 import * as P from '@soundsystemdesigner/physics';
 import { BRACE_BAR } from '@soundsystemdesigner/physics';
 import type { Project } from './system';
@@ -55,8 +56,8 @@ export interface Box3 {
   tilt?: number;
   /** Holes cut through the plate (driver and port cut-outs, a brace's window). Absent: a solid box. */
   holes?: Hole3[];
-  /** The thin direction of a holed plate: 'z' (default, a front or back panel, u = x, v = y) or 'y' (the baffle is the bottom panel, u = x, v = z). */
-  holeAxis?: 'z' | 'y';
+  /** The thin direction of a holed plate: 'z' (default, a front or back panel, u = x, v = y), 'y' (a top or bottom panel, u = x, v = z) or 'x' (a side, u = z, v = y; 1.46). */
+  holeAxis?: 'z' | 'y' | 'x';
   /** A round bar along x, its diameter the box's height (a dowel brace, 1.33). */
   round?: boolean;
 }
@@ -76,6 +77,28 @@ export interface Disc3 {
   h?: number;
   /** Rotation about the y axis, radians (a hole on the back wall faces away). */
   rotY?: number;
+  /** Laid on a wall by its axes (1.46): which way the wall faces out and which way is across it; overrides the rotations. */
+  normal?: [number, number, number];
+  across?: [number, number, number];
+  /** A driver's hole, so the 3D view can pick and move the driver (1.46). */
+  driver?: DriverRef;
+}
+
+/**
+ * A driver's place, so the 3D view can pick and move it (1.46): its number in the cabinet, the wall it is on, how far it landed from where the
+ * app puts it (m, across and down as seen from outside), the wall's across and down directions in the scene, and the walls it may go on (none
+ * when the design fixes it).
+ */
+export interface DriverRef {
+  k: number;
+  wall: DriverWall;
+  dx: number;
+  dy: number;
+  eu: [number, number, number];
+  ev: [number, number, number];
+  walls: DriverWall[];
+  /** Passive radiator (no motor). */
+  passive: boolean;
 }
 
 /** One driver installed: the flange centre, the way its frame, cone dish and motor extend from the flange, and the cone radius. */
@@ -332,14 +355,12 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
   };
   let front: Box3 | null = null;
   let towerFront: Prism3 | null = null;
-  let backPlate: Box3 | null = null;
-  let towerBack: Prism3 | null = null;
   if (g.axis === 'plan') {
     // half width at depth z (z from 0 at the front to -dO at the back)
     const hw = (z: number): number => F + ((B - F) * -z) / g.dO;
     front = box('front', [g.wideO, g.hO, t], 0, g.hO / 2, -t / 2);
     if (c.outerM) box('baffle2', [g.wideO, g.hO, c.outerM], 0, g.hO / 2, c.outerM / 2).holes = outerHoles3(c, g.wideO, g.hO);
-    backPlate = box('back', [g.narrowO, g.hO, t], 0, g.hO / 2, -g.dO + t / 2);
+    box('back', [g.narrowO, g.hO, t], 0, g.hO / 2, -g.dO + t / 2);
     const z0 = -t;
     const z1 = -(g.dO - t);
     const flat = (y: number): V3[] => [[cx - hw(z0), y, z0], [cx + hw(z0), y, z0], [cx + hw(z1), y, z1], [cx - hw(z1), y, z1]];
@@ -351,13 +372,14 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
     const nz = (B - F) / len;
     const wall = (sign: 1 | -1): void => {
       const xo = (z: number): number => cx + sign * hw(z);
-      const quad = (y: number): V3[] => [
-        [xo(0), y, 0],
-        [xo(-g.dO), y, -g.dO],
-        [xo(-g.dO) - sign * t * nx, y, -g.dO - t * nz],
-        [xo(0) - sign * t * nx, y, -t * nz],
+      // the outer face, then the inner one (t in along the normal): front bottom, back bottom, back top, front top
+      const face = (k: number): V3[] => [
+        [xo(0) - sign * k * nx, 0, -k * nz],
+        [xo(-g.dO) - sign * k * nx, 0, -g.dO - k * nz],
+        [xo(-g.dO) - sign * k * nx, g.hO, -g.dO - k * nz],
+        [xo(0) - sign * k * nx, g.hO, -k * nz],
       ];
-      prism(sign === 1 ? 'right' : 'left', quad(0), quad(g.hO));
+      prism(sign === 1 ? 'right' : 'left', face(0), face(t));
     };
     wall(1);
     wall(-1);
@@ -369,21 +391,21 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
     towerFront = { band, part: 'front', points: [...face(0), ...face(-t)], holes: [], origin };
     out.prisms.push(towerFront);
     if (c.outerM) out.prisms.push({ band, part: 'baffle2', points: [...face(c.outerM), ...face(0)], holes: outerHoles3(c, g.wideO, g.hO, true), origin });
-    towerBack = { band, part: 'back', points: [...face(-g.dO + t), ...face(-g.dO)], holes: [], origin }; // back, a trapezoid plate like the front
-    out.prisms.push(towerBack);
+    out.prisms.push({ band, part: 'back', points: [...face(-g.dO + t), ...face(-g.dO)], origin }); // back, a trapezoid plate like the front
     box('bottom', [g.wideO, t, g.dO - 2 * t], 0, t / 2, -g.dO / 2);
     box('top', [g.narrowO, t, g.dO - 2 * t], 0, g.hO - t / 2, -g.dO / 2);
     const len = Math.hypot(F - B, g.hO);
     const nx = g.hO / len; // outward normal (x, y) of the right wall, up to sign
     const ny = (F - B) / len;
     const wall = (sign: 1 | -1): void => {
-      const quad = (z: number): V3[] => [
-        [cx + sign * hw(0), 0, z],
-        [cx + sign * hw(g.hO), g.hO, z],
-        [cx + sign * hw(g.hO) - sign * t * nx, g.hO - t * ny, z],
-        [cx + sign * hw(0) - sign * t * nx, -t * ny, z],
+      // the outer face, then the inner one (t in along the normal): bottom front, bottom back, top back, top front
+      const face = (k: number): V3[] => [
+        [cx + sign * hw(0) - sign * k * nx, -k * ny, -t],
+        [cx + sign * hw(0) - sign * k * nx, -k * ny, -(g.dO - t)],
+        [cx + sign * hw(g.hO) - sign * k * nx, g.hO - k * ny, -(g.dO - t)],
+        [cx + sign * hw(g.hO) - sign * k * nx, g.hO - k * ny, -t],
       ];
-      prism(sign === 1 ? 'right' : 'left', quad(-t), quad(-(g.dO - t)));
+      prism(sign === 1 ? 'right' : 'left', face(0), face(t));
     };
     wall(1);
     wall(-1);
@@ -417,13 +439,6 @@ function taperBoxes(c: Cabinet, band: number, cx: number, t: number, out: Layout
       out.boxes.push({ band, kind: 'divider', size: [g.shelfWidths[k]!, t, g.dI], center: [cx, y, -g.dO / 2], origin });
     }
   });
-  // the back wall's holes (a rear port): seen from behind, so across is mirrored
-  const rearW = g.axis === 'plan' ? g.narrowO : g.wideO;
-  for (const h of holePositions(c, true)) {
-    if (backPlate) (backPlate.holes ??= []).push(holeOf(h, rearW / 2 - h.cx, g.hO / 2 - h.cy));
-    if (towerBack) towerBack.holes!.push(holeOf(h, rearW - h.cx, g.hO - h.cy));
-    out.discs.push({ band, kind: h.kind, part: 'back', center: [cx + rearW / 2 - h.cx, g.hO - h.cy, -g.dO - LIFT], radius: h.r, rotY: Math.PI, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.w, h: h.h } : {}) });
-  }
   const motorOut = c.magnetOut === true;
   for (const h of holePositions(c)) {
     const x = cx + h.cx - g.wideO / 2;
@@ -451,7 +466,7 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
   const frontPlate = wall('front', [g.wO, g.hO, t], 0, 0, g.dO / 2 - t / 2);
   // a double baffle's outer layer, glued in front with holes the frames sit in (1.20)
   if (c.outerM) wall('baffle2', [g.wO, g.hO, c.outerM], 0, 0, g.dO / 2 + c.outerM / 2).holes = outerHoles3(c, g.wO, g.hO);
-  const backPlate = wall('back', [g.wO, g.hO, t], 0, 0, -g.dO / 2 + t / 2);
+  wall('back', [g.wO, g.hO, t], 0, 0, -g.dO / 2 + t / 2);
   wall('top', [g.wO, t, g.dO - 2 * t], 0, g.hO / 2 - t / 2, 0);
   const bottomPlate = wall('bottom', [g.wO, t, g.dO - 2 * t], 0, -g.hO / 2 + t / 2, 0);
   wall('right', [t, g.hO - 2 * t, g.dO - 2 * t], g.wO / 2 - t / 2, 0, 0);
@@ -541,16 +556,62 @@ function cabinetBoxes(c: Cabinet, band: number, cx: number, t: number, z0: numbe
       }
     }
   }
-  // push-pull: the second set of drivers on the back wall, seen from behind, mounted the other way round
-  for (const h of holePositions(c, true)) {
-    const x = cx + g.wO / 2 - h.cx;
-    const y = c.facing === 'down' ? lift + g.hO - h.cy : g.hO - h.cy;
-    const zb = z0 - g.dO;
-    (backPlate.holes ??= []).push(holeOf(h, g.wO / 2 - h.cx, g.hO / 2 - h.cy));
-    out.discs.push({ band, kind: h.kind, part: 'back', center: [x, y, zb - LIFT], radius: h.r, rotY: Math.PI });
-    if (h.kind === 'driver') out.drivers.push({ band, flange: [x, y, zb + (motorOut ? t : 0)], dir: motorOut ? [0, 0, -1] : [0, 0, 1], radius: h.r, ...mountOf3(h) });
-  }
   return cz;
+}
+
+/** Where a point on a holed plate lies in its hole axes (u, v), as the scene cuts them and inBox and inPrism read them. */
+function plateUV(pl: Box3 | Prism3, p: V): [number, number] {
+  if ('size' in pl) {
+    const q = sub(p, pl.center);
+    return pl.holeAxis === 'y' ? [q[0], q[2]] : pl.holeAxis === 'x' ? [q[2], q[1]] : [q[0], q[1]];
+  }
+  const o = pl.points[0]!;
+  const eu = unit(sub(pl.points[1]!, o));
+  const e3 = sub(pl.points[3]!, o);
+  const ev = unit(sub(e3, scale(eu, dot(e3, eu))));
+  return [dot(sub(p, o), eu), dot(sub(p, o), ev)];
+}
+
+/**
+ * The holes of a cabinet's walls other than its baffle (1.46): the back wall's (push-pull drivers, rear ports) and those of drivers put on
+ * another wall by hand, each cut through that wall's plate (found among the parts added since `from`), with its marker and its driver. The
+ * baffle's drivers get their pick handles here too. `at` is where the cabinet's local origin (front face, centre line, underside) lands.
+ */
+function otherWalls(c: Cabinet, band: number, at: V, t: number, out: Layout3, from: { boxes: number; prisms: number; discs: number }, fixed: boolean): void {
+  const frames = wallFrames(c, t);
+  const home = baffleWall(c);
+  const walls = fixed || driverFixed(c) ? [] : (Object.keys(frames) as DriverWall[]);
+  const refOf = (f: WallFrame, h: HolePos): DriverRef | undefined =>
+    h.kind === 'driver' && h.dk !== undefined ? { k: h.dk, wall: f.wall, dx: h.at?.dx ?? 0, dy: h.at?.dy ?? 0, eu: f.eu, ev: f.ev, walls, passive: !h.mount } : undefined;
+  const motorOut = c.magnetOut === true;
+  for (const { wall, holes } of wallsWithHoles(c)) {
+    const f = frames[wall];
+    if (!f) continue;
+    if (wall === home) {
+      // the baffle's holes are drawn by the shape; its driver markers (in the same order) get their pick handles
+      const discs = out.discs.slice(from.discs).filter((d) => d.part === wall && d.kind === 'driver');
+      holes.filter((h) => h.kind === 'driver').forEach((h, i) => {
+        const r = refOf(f, h);
+        if (discs[i] && r) discs[i].driver = r;
+      });
+      continue;
+    }
+    const plate = [...out.boxes.slice(from.boxes), ...out.prisms.slice(from.prisms)].find((x) => x.part === wall && (x.kind ?? 'panel') === 'panel');
+    if (plate && 'size' in plate && !plate.holeAxis) plate.holeAxis = Math.abs(f.n[1]) > 0.5 ? 'y' : Math.abs(f.n[0]) > 0.5 ? 'x' : 'z';
+    for (const h of holes) {
+      const p = add3(at, wallPoint(f, h.cx, h.cy));
+      if (plate) {
+        const [u, v] = plateUV(plate, p);
+        (plate.holes ??= []).push(holeOf(h, u, v));
+      }
+      const r = refOf(f, h);
+      out.discs.push({ band, kind: h.kind, part: wall, center: add3(p, scale(f.n, LIFT)), radius: h.r, normal: f.n, across: f.eu, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.w, h: h.h } : {}), ...(r ? { driver: r } : {}) });
+      if (h.kind === 'driver') {
+        const mo = h.magnetOut ?? motorOut;
+        out.drivers.push({ band, flange: mo ? add3(p, scale(f.n, -t)) : p, dir: mo ? f.n : scale(f.n, -1), radius: h.r, ...mountOf3(h) });
+      }
+    }
+  }
 }
 
 /** What the 3D view shows: the whole system, or one cabinet (`band`, and `cab` its index in the band's cabinets). */
@@ -597,12 +658,18 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
   let maxZ = 0;
   v.bands.forEach((b, band) => {
     if (view?.band !== undefined && view.band !== band) return;
+    // an isobaric pair or a horn keeps its drivers where the design puts them (computeBuild says so)
+    const des0 = p.kind === 'speaker' ? null : p.kind === 'car' ? p.car.design : p.bands[band]?.design;
+    const fixed = !!b.horn || (p.kind === 'speaker' ? p.speaker.slots.some((s) => isIso(s.design)) : !!des0 && isIso(des0));
     b.cabinets.forEach((c, i) => {
       if (view?.cab !== undefined && view.cab !== i) return;
       const g = c.geometry;
       const cx = x + g.wO / 2;
+      const from = { boxes: out.boxes.length, prisms: out.prisms.length, discs: out.discs.length };
+      const others = (lift = 0): void => otherWalls(c, band, [cx, lift, 0], t, out, from, fixed);
       if (c.column) {
         const zMin = columnBoxes(c, band, cx, t, out);
+        others();
         x += g.wO;
         maxY = Math.max(maxY, g.hO);
         minZ = Math.min(minZ, zMin);
@@ -611,6 +678,7 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
       }
       if (c.taper) {
         const zMin = taperBoxes(c, band, cx, t, out);
+        others();
         if (i === 0) {
           const holes = holePositions(c).filter((h) => h.kind === 'port');
           b.ports.forEach((pt, j) => {
@@ -630,6 +698,7 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
       }
       if (c.wedge) {
         const zMin = wedgeBoxes(c, band, cx, t, out);
+        others();
         if (i === 0) {
           const slope = holePositions(c).filter((h) => h.kind === 'port');
           const w = c.wedge;
@@ -665,6 +734,7 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
       const total = split.reduce((a, v) => a + v, 0);
       const shares = split.slice(0, -1).map((_, k) => split.slice(0, k + 1).reduce((a, v) => a + v, 0) / total);
       const cz = cabinetBoxes(c, band, cx, t, 0, shares, out);
+      others(c.facing === 'down' ? (c.clearanceM ?? 0) : 0);
       if (i === 0) {
         const holes = holePositions(c).filter((h) => h.kind === 'port');
         const down = c.facing === 'down';
@@ -820,7 +890,7 @@ export function inBox(b: Box3, p: V): boolean {
   const [w, h, d] = b.size;
   if (b.round) return Math.abs(x) <= w / 2 - EPS && Math.hypot(y, z) <= h / 2 - EPS;
   if (Math.abs(x) > w / 2 - EPS || Math.abs(y) > h / 2 - EPS || Math.abs(z) > d / 2 - EPS) return false;
-  return !(b.holeAxis === 'y' ? inHoles(b.holes, x, z) : inHoles(b.holes, x, y));
+  return !(b.holeAxis === 'y' ? inHoles(b.holes, x, z) : b.holeAxis === 'x' ? inHoles(b.holes, z, y) : inHoles(b.holes, x, y));
 }
 
 const FACES = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] as const;

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Spinsycle
 // SPDX-License-Identifier: AGPL-3.0-only
 // Moving a brace by hand (1.25): where the 3D view's drag or number puts a brace, and storing the placement in the project.
-import type { PortOffset } from './build';
+import type { DriverAt, PortOffset } from './build';
 import type { BraceRef } from './layout3d';
 import { type Project, sanitizeProject } from './system';
 import { type Units, fromMm, parseLength } from './units';
@@ -41,6 +41,23 @@ export function withPortAt(p: Project, band: number, move: { k: number; n: numbe
   };
   // a home speaker's ports used to be nudged together (portPos, before 1.27): Reset takes that back too, so every port is at the app's spot
   if (p.kind === 'speaker') return sanitizeProject({ ...p, speaker: put(move ? p.speaker : { ...p.speaker, portPos: { ...p.speaker.portPos, dxCm: 0, dyCm: 0 } }) });
+  if (p.kind === 'car') return sanitizeProject({ ...p, car: { ...p.car, build: put(p.car.build) } });
+  return sanitizeProject({ ...p, bands: p.bands.map((b, i) => (i === band ? { ...b, build: put(b.build) } : b)) });
+}
+
+/**
+ * The project with driver k of a cabinet placed (1.46): on `wall` (undefined: where the app puts it) at (dxCm, dyCm) from the app's spot
+ * there, of `n` drivers (the others keep theirs, unplaced where none was set); `undefined` puts every driver of the cabinet back. `band` as
+ * for withBraceAt.
+ */
+export function withDriverAt(p: Project, band: number, move: { k: number; n: number; at: DriverAt } | undefined): Project {
+  const put = <T extends { driverAt?: DriverAt[] }>(o: T): T => {
+    const { driverAt: old, ...rest } = o;
+    if (!move) return rest as T;
+    const at = Array.from({ length: Math.max(move.n, move.k + 1) }, (_, i) => (i === move.k ? move.at : (old?.[i] ?? { dxCm: 0, dyCm: 0 })));
+    return { ...rest, driverAt: at } as T;
+  };
+  if (p.kind === 'speaker') return sanitizeProject({ ...p, speaker: put(p.speaker) });
   if (p.kind === 'car') return sanitizeProject({ ...p, car: { ...p.car, build: put(p.car.build) } });
   return sanitizeProject({ ...p, bands: p.bands.map((b, i) => (i === band ? { ...b, build: put(b.build) } : b)) });
 }

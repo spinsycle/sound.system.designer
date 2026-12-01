@@ -4,12 +4,13 @@
 // see-through and the drivers.
 import { useDeferredValue, useMemo, useState } from 'react';
 import { type BuildView, computeBuild, portGapWarnings } from './buildlist';
-import { type Wall, WALLS, clashWarnings, clearances, layout3d, views3d } from './layout3d';
+import { type DriverRef, type Wall, WALLS, clashWarnings, clearances, layout3d, views3d } from './layout3d';
+import type { DriverWall } from './walls';
 import { type Picked, Scene3D } from './Scene3D';
 import { Notes, useLocalize } from './ui';
 import type { Project } from './system';
 import { Field } from './BoxDesigner';
-import { moveBrace, parseOffset, placeBrace, withBraceAt, withPortAt } from './braceedit';
+import { moveBrace, parseOffset, placeBrace, withBraceAt, withDriverAt, withPortAt } from './braceedit';
 import { fromMm, toMm } from './units';
 
 /**
@@ -43,16 +44,33 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
   }, [layout, picked]);
   const port = useMemo(() => (picked?.what === 'port' ? (layout.tubes.find((t) => t.band === picked.band && t.port?.k === picked.k)?.port ?? null) : null), [layout, picked]);
   const nPorts = picked ? layout.tubes.filter((t) => t.band === picked.band && t.port).length : 0;
+  // the picked driver (1.46), and every driver of each cabinet shown, once per band (identical cabinets share their placement)
+  const driverRefs = useMemo(() => {
+    const by = new Map<number, Map<number, DriverRef>>();
+    for (const d of layout.discs) {
+      if (!d.driver) continue;
+      if (!by.has(d.band)) by.set(d.band, new Map());
+      by.get(d.band)!.set(d.driver.k, d.driver);
+    }
+    return by;
+  }, [layout]);
+  const driver = picked?.what === 'driver' ? (driverRefs.get(picked.band)?.get(picked.k) ?? null) : null;
   // what moving a part can break, shown under the view as you move it: moved ports too close, and driver clashes
   const moveWarnings = useMemo(() => {
     const bands = build.bands.map((b, k) => ({ b, k })).filter(({ k }) => view.band === undefined || view.band === k);
     const ports = bands.flatMap(({ b }) => b.cabinets.filter((c) => c.portShift).flatMap((c) => portGapWarnings(b.name, c, project.units)));
-    return [...ports, ...clashWarnings(clashes, layout, build.bands.map((b) => b.name), project.units)];
+    // a driver placed by hand (1.46) that does not fit its wall, or that the design keeps where it is
+    const placed = bands.flatMap(({ b }) => b.warnings.filter((w) => / does not fit the \w+ wall | stay where the design puts them /.test(w)));
+    // one line each: a driver hitting two walls gives the same line twice
+    return [...new Set([...placed, ...ports, ...clashWarnings(clashes, layout, build.bands.map((b) => b.name), project.units)])];
   }, [build, view, clashes, layout, project.units]);
   const hasBraces = layout.boxes.some((b) => b.brace) || layout.prisms.some((q) => q.brace);
   const hasPorts = layout.tubes.some((t) => t.port);
   const u = project.units;
   const putBraces = (band: number, at: number[] | undefined): void => onChange?.(withBraceAt(project, band, at));
+  const putDriver = (band: number, k: number, wall: DriverWall | undefined, dxM: number, dyM: number): void =>
+    onChange?.(withDriverAt(project, band, { k, n: driverRefs.get(band)?.size ?? k + 1, at: { ...(wall ? { wall } : {}), dxCm: Math.round(dxM * 1000) / 10, dyCm: Math.round(dyM * 1000) / 10 } }));
+  const wallLabel = (w: DriverWall): string => WALLS.find((x) => x.id === w)?.label ?? w;
   const putPort = (band: number, k: number, dxM: number, dyM: number): void => onChange?.(withPortAt(project, band, { k, n: nPorts, dxCm: Math.round(dxM * 1000) / 10, dyCm: Math.round(dyM * 1000) / 10 }));
   /** A length typed in the project's units, as m. */
   const lengthField = (id: string, label: string, valueM: number, minM: number, maxM: number, set: (m: number) => void) => (
@@ -68,6 +86,8 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
   const onMove = (pk: Picked, d: { x: number; y: number; z: number }): void => {
     if (pk.what === 'brace' && ref) putBraces(pk.band, moveBrace(ref, pk.k, d.z));
     if (pk.what === 'port' && port) putPort(pk.band, pk.k, port.dx + (port.rear ? -d.x : d.x), port.dy - d.y);
+    // across and down its own wall, whichever way the wall faces
+    if (pk.what === 'driver' && driver) putDriver(pk.band, pk.k, driver.wall, driver.dx + d.x * driver.eu[0] + d.y * driver.eu[1] + d.z * driver.eu[2], driver.dy + d.x * driver.ev[0] + d.y * driver.ev[1] + d.z * driver.ev[2]);
   };
   // from the latest set, so clicks in quick succession all count
   const toggle = (w: Wall): void =>
@@ -109,6 +129,62 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
           Show all
         </button>
       </div>
+      {onChange && driverRefs.size > 0 && (
+        <div className="actions" role="group" aria-label="Driver walls">
+          {[...driverRefs].flatMap(([band, refs]) =>
+            [...refs.values()]
+              .sort((a, b) => a.k - b.k)
+              .map((r) => (
+                <label key={`${band}-${r.k}`} className="inline">
+                  {`${driverRefs.size > 1 ? `${build.bands[band]?.name ?? ''} ` : ''}${r.passive ? 'Passive radiator' : 'Driver'} ${r.k + 1}`}{' '}
+                  <select
+                    value={r.wall}
+                    disabled={r.walls.length === 0}
+                    title={r.walls.length === 0 ? 'The design fixes this driver: see the warnings.' : 'The wall this driver is mounted on'}
+                    onChange={(e) => putDriver(band, r.k, e.target.value as DriverWall, 0, 0)}
+                  >
+                    {(r.walls.length ? r.walls : [r.wall]).map((w) => (
+                      <option key={w} value={w}>
+                        {wallLabel(w)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )),
+          )}
+        </div>
+      )}
+      {onChange && driver && picked && (
+        <div className="brace-edit" role="group" aria-label="Picked driver">
+          {driver.walls.length === 0 ? (
+            <p className="hint keep">This driver stays where the design puts it; the warnings say why.</p>
+          ) : (
+            <>
+              <label className="inline">
+                {`${driver.passive ? 'Passive radiator' : 'Driver'} ${driver.k + 1} on the `}
+                <select value={driver.wall} onChange={(e) => putDriver(picked.band, driver.k, e.target.value as DriverWall, 0, 0)}>
+                  {driver.walls.map((w) => (
+                    <option key={w} value={w}>
+                      {wallLabel(w)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {lengthField('driver-dx', `Across, right of where the app puts it (as seen from outside the ${wallLabel(driver.wall).toLowerCase()})`, driver.dx, -5, 5, (m) => putDriver(picked.band, driver.k, driver.wall, m, driver.dy))}
+              {lengthField('driver-dy', 'Down from where the app puts it', driver.dy, -5, 5, (m) => putDriver(picked.band, driver.k, driver.wall, driver.dx, m))}
+              <p className="hint keep">Drag the arrows, or type. It stops a wall thickness in from the edge; warnings say when it overlaps another hole or hits something inside.</p>
+            </>
+          )}
+          <div className="actions">
+            <button type="button" onClick={() => onChange(withDriverAt(project, picked.band, undefined))}>
+              Reset drivers
+            </button>
+            <button type="button" onClick={() => setPicked(null)}>
+              Done
+            </button>
+          </div>
+        </div>
+      )}
       {onChange && port && picked && (
         <div className="brace-edit" role="group" aria-label="Picked port">
           {port.slide !== 'y' && lengthField('port-dx', `Port ${port.k + 1}${port.rear ? ' (back wall, as seen from behind)' : ''}: across, right of where the app puts it`, port.dx, -5, 5, (m) => putPort(picked.band, port.k, m, port.dy))}
@@ -150,7 +226,7 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
         hidden={hidden}
         frameKey={view.id}
         onPickWall={toggle}
-        picked={ref || port ? picked : null}
+        picked={ref || port || driver ? picked : null}
         {...(onChange ? { onPick: setPicked, onMove } : {})}
       />
       {onChange && moveWarnings.length > 0 && (
@@ -160,8 +236,8 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
           ))}
         </ul>
       )}
-      {onChange && (hasBraces || hasPorts) && !ref && !port && (
-        <p className="hint keep">Click a brace or a port to move it: drag its arrow or type the distance. Ports can be clicked through their opening; hide a wall to reach a brace, or turn on See through.</p>
+      {onChange && (hasBraces || hasPorts || driverRefs.size > 0) && !ref && !port && !driver && (
+        <p className="hint keep">Click a driver, brace or port to move it: drag its arrows or type the distance; pick a driver's wall from its list. Ports can be clicked through their opening; hide a wall to reach a brace, or turn on See through.</p>
       )}
       <Notes>
         <p>

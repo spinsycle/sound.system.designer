@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import type { BraceRef, Clash, Hole3, Layout3, PortRef, Wall } from './layout3d';
+import type { BraceRef, Clash, DriverRef, Hole3, Layout3, PortRef, Wall } from './layout3d';
 import { bodyRadius, ductPanels } from './layout3d';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -30,10 +30,10 @@ interface Rig {
 export interface Picked {
   band: number;
   k: number;
-  what: 'brace' | 'port';
+  what: 'brace' | 'port' | 'driver';
 }
 /** What a pickable mesh carries. */
-type PickTag = { band: number } & ({ what: 'brace'; ref: BraceRef } | { what: 'port'; ref: PortRef });
+type PickTag = { band: number } & ({ what: 'brace'; ref: BraceRef } | { what: 'port'; ref: PortRef } | { what: 'driver'; ref: DriverRef });
 /** Picked: drawn in this. */
 const PICKED = 0xffb040;
 
@@ -128,6 +128,10 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
       // the baffle is the bottom panel: draw the plate in x-y with v running along -z, then lay it flat
       geo = plate(b.size[0], b.size[2], b.size[1], b.holes.map((o) => ({ ...o, v: -o.v })));
       geo.rotateX(-Math.PI / 2);
+    } else if (b.holes?.length && b.holeAxis === 'x') {
+      // a side panel (1.46): draw the plate with u along x, then turn it so u runs along z and it is thin along x
+      geo = plate(b.size[2], b.size[1], b.size[0], b.holes);
+      geo.rotateY(-Math.PI / 2);
     } else if (b.holes?.length) geo = plate(b.size[0], b.size[1], b.size[2], b.holes);
     else if (b.round) geo = new THREE.CylinderGeometry(b.size[1] / 2, b.size[1] / 2, b.size[0], 20).rotateZ(Math.PI / 2); // a dowel along x (1.33)
     else geo = new THREE.BoxGeometry(...b.size);
@@ -239,8 +243,10 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
     });
   }
   for (const dsc of layout.discs) {
-    if (speakers && dsc.kind === 'driver') continue; // the installed driver stands in for the hole marker
+    // the installed driver stands in for the hole marker; a movable one keeps an unseen marker to be picked and dragged by (1.46)
+    if (speakers && dsc.kind === 'driver' && !dsc.driver) continue;
     if (dsc.part && hidden.has(dsc.part)) continue;
+    const ghost = speakers && dsc.kind === 'driver';
     // the holes are cut in the plates now: mark each with an amber (driver) or blue (port) rim round it
     const rim = new THREE.Shape();
     const hole = new THREE.Path();
@@ -255,19 +261,44 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
       hole.absarc(0, 0, dsc.radius, 0, Math.PI * 2, false);
     }
     rim.holes.push(hole);
-    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(rim, 48), new THREE.MeshBasicMaterial({ color: dsc.kind === 'port' ? 0x6fb6c9 : 0xffb040, side: THREE.DoubleSide }));
-    mesh.position.set(...dsc.center);
-    mesh.rotation.x = dsc.tilt ?? 0;
-    mesh.rotation.y = dsc.rotY ?? 0;
-    rig.group.add(mesh);
+    const place = (mesh: THREE.Mesh): void => {
+      mesh.position.set(...dsc.center);
+      if (dsc.normal && dsc.across) {
+        // laid on its wall: x across it, z out of it
+        const n = new THREE.Vector3(...dsc.normal);
+        const u = new THREE.Vector3(...dsc.across);
+        mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, n.clone().cross(u), n));
+      } else {
+        mesh.rotation.x = dsc.tilt ?? 0;
+        mesh.rotation.y = dsc.rotY ?? 0;
+      }
+      rig.group.add(mesh);
+    };
+    if (!ghost) place(new THREE.Mesh(new THREE.ShapeGeometry(rim, 48), new THREE.MeshBasicMaterial({ color: dsc.kind === 'port' ? 0x6fb6c9 : 0xffb040, side: THREE.DoubleSide })));
+    // a movable driver (1.46): a whole disc over its hole to click and drag it by, unseen until picked
+    if (dsc.driver) {
+      const tag: PickTag = { band: dsc.band, what: 'driver', ref: dsc.driver };
+      const on = isPicked(tag.band, 'driver', tag.ref);
+      const disc = new THREE.Shape();
+      disc.absarc(0, 0, dsc.radius, 0, Math.PI * 2, false);
+      const mesh = new THREE.Mesh(new THREE.ShapeGeometry(disc, 48), new THREE.MeshBasicMaterial({ color: PICKED, side: THREE.DoubleSide, transparent: true, opacity: on ? 0.6 : 0, depthWrite: false }));
+      mesh.userData.pick = tag;
+      place(mesh);
+      if (on) {
+        pickedMesh = mesh;
+        pickedTag = tag;
+      }
+    }
   }
   edge.dispose();
-  // the handle: a brace along the depth; a port across its baffle (one way for a slot along a wall), only where the baffle is flat and upright
+  // the handle: a brace along the depth; a port across its baffle (one way for a slot along a wall), only where the baffle is flat and upright;
+  // a driver across its own wall, whichever way the wall faces (1.46)
   const tag = pickedTag as PickTag | null;
-  if (pickedMesh && tag && (tag.what === 'brace' || tag.ref.drag)) {
+  if (pickedMesh && tag && (tag.what !== 'port' || tag.ref.drag) && (tag.what !== 'driver' || tag.ref.walls.length > 0)) {
+    rig.tc.space = tag.what === 'driver' ? 'local' : 'world';
     rig.tc.showZ = tag.what === 'brace';
-    rig.tc.showX = tag.what === 'port' && tag.ref.slide !== 'y';
-    rig.tc.showY = tag.what === 'port' && tag.ref.slide !== 'x';
+    rig.tc.showX = tag.what === 'driver' || (tag.what === 'port' && tag.ref.slide !== 'y');
+    rig.tc.showY = tag.what === 'driver' || (tag.what === 'port' && tag.ref.slide !== 'x');
     rig.tc.attach(pickedMesh);
   }
   if (rig.framed !== frameKey) {

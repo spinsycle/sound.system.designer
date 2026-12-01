@@ -165,7 +165,7 @@ describe('3D and exports follow the layout', () => {
     const pp = lay3({ pushPull: true }, { type: 'sealed' }, { count: 2, perBox: 2 }).l;
     expect(pp.drivers).toHaveLength(2);
     expect(pp.drivers.map((x) => x.dir[2]).sort()).toEqual([-1, 1]);
-    expect(pp.discs.some((x) => x.rotY !== undefined)).toBe(true);
+    expect(pp.discs.some((x) => x.part === 'back' && x.normal?.[2] === -1)).toBe(true);
   });
   it('facing down lifts the cabinet by the clearance and puts the driver on the bottom face', () => {
     const { l } = lay3({ facing: 'down', clearanceCm: 15 }, { type: 'sealed' });

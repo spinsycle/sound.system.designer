@@ -2389,6 +2389,27 @@ const mutations = [
   [app('buildlist.ts'), 'if (p.shop.thicknessMm < THIN_STOCK_MM) warnings', 'if (p.shop.thicknessMm < 2) warnings'],
   [app('pricing.ts'), 'Math.abs(s.thicknessMm - t) < Math.abs(best.thicknessMm - t) ? s : best', 'Math.abs(s.thicknessMm - t) > Math.abs(best.thicknessMm - t) ? s : best'],
   [app('buildlist.ts'), "if (p.shop.thicknessMm >= THIN_STOCK_MM) bom.push({ item: 'Wood screws'", "bom.push({ item: 'Wood screws'"],
+  // 1.46.0: drivers on any wall
+  [app('walls.ts'), 'n: cross(ev, eu),', 'n: cross(eu, ev),'],
+  [app('walls.ts'), "frame('top', [-x, hO, -dO], [1, 0, 0], [0, 0, 1], rect(wO, dO)),", "frame('top', [-x, hO, -dO], [1, 0, 0], [0, 0, 1], rect(wO, hO)),"],
+  [app('walls.ts'), "frame('left', [-x, hO, -dO], [0, 0, 1], [0, -1, 0], rect(dO, hO)),", "frame('left', [-x, hO, 0], [0, 0, 1], [0, -1, 0], rect(dO, hO)),"],
+  [app('walls.ts'), "frame('top', [-F, hO, -dO], [1, 0, 0], [0, 0, 1], [[F - B, 0], [F + B, 0], [2 * F, dO], [0, dO]]),", "frame('top', [-F, hO, -dO], [1, 0, 0], [0, 0, 1], rect(2 * F, dO)),"],
+  [app('walls.ts'), "frame('left', [-B, hO, -dO], [0, 0, 1], [-(F - B) / L, -hO / L, 0], rect(dO, L)),", "frame('left', [-B, hO, -dO], [0, 0, 1], [0, -1, 0], rect(dO, L)),"],
+  [app('walls.ts'), 'if (nx * (mx - ax) + ny * (my - ay) < 0) [nx, ny] = [-nx, -ny];', ''],
+  [app('walls.ts'), 'const need = hole.round ? hole.w / 2 :', 'const need = hole.round ? 0 :'],
+  [app('walls.ts'), 'if (room(mx, my) < -1e-9) return { cx: mx, cy: my, fits: false };', 'if (room(mx, my) < -1e-9) return { cx: mx, cy: my, fits: true };'],
+  [app('walls.ts'), 'if (room(mx + (cx - mx) * m, my + (cy - my) * m) >= 0) lo = m;', 'if (room(mx + (cx - mx) * m, my + (cy - my) * m) >= 0) hi = m;'],
+  [app('buildlist.ts'), 'if (to === from) hold(to, h, a.dxCm / 100, a.dyCm / 100, { cx: h.cx, cy: h.cy });', 'if (to === from) hold(to, h, 0, 0, { cx: h.cx, cy: h.cy });'],
+  [app('buildlist.ts'), 'h.at = { dx: p.cx - auto.cx, dy: p.cy - auto.cy };', 'h.at = { dx: 0, dy: 0 };'],
+  [app('buildlist.ts'), "if (w === home || w === 'back') lists[w]!.push(...hs);", "if (w === home) lists[w]!.push(...hs);"],
+  [app('buildlist.ts'), 'if (!p.fits) warnings.push(', 'if (p.fits) warnings.push('],
+  [app('buildlist.ts'), "if (iso[k] || bb.horn) {", "if (bb.horn) {"],
+  [app('buildlist.ts'), "[panelNote(pn, p.units), bracePlaces(c, pn, p.units), wallHoleNote(c, pn, p.units)]", "[panelNote(pn, p.units), bracePlaces(c, pn, p.units)]"],
+  [app('layout3d.ts'), "plate.holeAxis = Math.abs(f.n[1]) > 0.5 ? 'y' : Math.abs(f.n[0]) > 0.5 ? 'x' : 'z';", "plate.holeAxis = 'z';"],
+  [app('layout3d.ts'), 'dir: mo ? f.n : scale(f.n, -1),', 'dir: f.n,'],
+  [app('layout3d.ts'), "b.holeAxis === 'x' ? inHoles(b.holes, z, y) :", "b.holeAxis === 'x' ? inHoles(b.holes, x, y) :"],
+  [app('build.ts'), 'return { ...(DRIVER_WALLS.includes(d.wall as DriverWall) ? { wall: d.wall } : {}),', 'return { ...(d.wall ? { wall: d.wall } : {}),'],
+  [app('walls.ts'), 'const ax = Math.min(Math.max(cx, inset + hole.w / 2), f.w - inset - hole.w / 2);', 'const ax = cx;'],
 ];
 
 // `check` is the gate without the production build, which no mutation here can affect

@@ -3,6 +3,7 @@
 // What a user chooses about the physical build: wall material, sheet size, box shape, bracing. Pure data and clamping.
 import * as P from '@soundsystemdesigner/physics';
 import type { Range } from './model';
+import { DRIVER_WALLS, type DriverWall } from './walls';
 
 /** The shape of a box: rectangular, or tapered (the side walls angle in over the depth, or lean in over the height: a tower). */
 export type BoxShape = 'box' | 'trapezoid' | 'tower';
@@ -37,6 +38,8 @@ export interface BuildOpts {
   portAt?: PortOffset[];
   /** More brace kinds (1.33), mixed with the window frames of `brace`: shelf, dowel, rib, corner, block, magnet support. Rectangular boxes only. */
   extraBraces?: P.BraceItem[];
+  /** Drivers placed by hand (1.46): per driver of one cabinet (passive radiators too), the wall it goes on and its offset there. */
+  driverAt?: DriverAt[];
 }
 
 /** A port moved by hand: cm across (right) and down the baffle from its automatic place. */
@@ -44,6 +47,29 @@ export interface PortOffset {
   dxCm: number;
   dyCm: number;
 }
+
+/**
+ * A driver placed by hand (1.46): the wall it is mounted on (absent: the one the app puts it on) and cm across and down that wall, as seen
+ * from outside it, from where the app puts it there.
+ */
+export interface DriverAt {
+  wall?: DriverWall;
+  dxCm: number;
+  dyCm: number;
+}
+
+/** Stored driver places: one to forty, each a known wall (or none) and two numbers within 5 m, else none (every driver where the app puts it). */
+export const sanitizeDriverAt = (v: unknown): { driverAt?: DriverAt[] } => {
+  const ok = (x: unknown): x is number => typeof x === 'number' && Math.abs(x) <= 500;
+  if (!Array.isArray(v) || v.length < 1 || v.length > 40) return {};
+  const out = v.map((o) => {
+    if (!o || typeof o !== 'object') return null;
+    const d = o as DriverAt;
+    if (!ok(d.dxCm) || !ok(d.dyCm)) return null;
+    return { ...(DRIVER_WALLS.includes(d.wall as DriverWall) ? { wall: d.wall } : {}), dxCm: d.dxCm, dyCm: d.dyCm };
+  });
+  return out.every((o) => o !== null) ? { driverAt: out as DriverAt[] } : {};
+};
 
 /** Thickness of the outer baffle when it is not the wall's own. */
 export const OUTER_RANGE: Range = { label: 'Outer baffle thickness', unit: 'mm', min: 1.5, max: 50, linear: true };
@@ -141,6 +167,7 @@ export function sanitizeBuild(input: unknown): BuildOpts {
     ...sanitizeBraceAt(i.braceAt),
     ...sanitizePortAt(i.portAt),
     ...sanitizeExtraBraces(i.extraBraces),
+    ...sanitizeDriverAt(i.driverAt),
   };
 }
 

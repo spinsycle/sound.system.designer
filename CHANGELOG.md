@@ -2,6 +2,12 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.46.0 (2026-11-30)
+
+- **Drivers on any wall:** every driver and passive radiator has a wall list above the 3D view (front, back, top, bottom, left, right). A driver put on another wall leaves the baffle and is centred there; click it in the 3D view to drag it across its own wall (any way the wall faces, sloping wedge baffles and leaning tower sides included) or type its place, and **Reset drivers** puts them back. It stops a wall thickness in from the edge, and a driver too big for its wall is warned. Every shape takes it; a folded or straight horn, a TQWT and an isobaric pair keep their drivers, with a warning.
+- The hole is cut in that wall in the 3D view, the Build page draws the wall (with an SVG), the cut list notes the hole on that panel, and the clearance check covers the new place. The response is unchanged (the simulation has no term for the wall).
+- Project files are version 6 (placements are saved; an older app refuses the file rather than putting the drivers back on the front).
+
 ## 1.45.0 (2026-11-30)
 
 - **Thin flat stock for desktop speakers:** the Wall material list adds 1/16, 1/8 and 1/4 in flat stock (3 and 6 mm in metric), and a typed wall or outer baffle can now be as thin as 1.5 mm (was 3 mm, which turned 1/16 in into 3 mm). Below 4 mm the Build page says to glue the joints only, with no screws, and to brace every panel, and the bill of materials drops the wall screws.

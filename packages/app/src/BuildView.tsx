@@ -6,9 +6,10 @@ import { useMemo, useState } from 'react';
 import { Field } from './BoxDesigner';
 import { MATERIALS, SHOP_RANGES } from './build';
 import type { Range } from './model';
-import { type Cabinet, type BuildView as Build, computeBuild, holePositions, outerCabinet } from './buildlist';
+import { type Cabinet, type BuildView as Build, type HolePos, computeBuild, holePositions, outerCabinet, wallsWithHoles } from './buildlist';
+import { type WallFrame, wallFrames } from './walls';
 import { saveText } from './desktop';
-import { baffleHeight, baffleSvg, foldSvg, panelSvg, ringSvg, sheetDxf, sheetSvg, slug } from './export';
+import { baffleHeight, baffleSvg, foldSvg, panelSvg, ringSvg, sheetDxf, sheetSvg, slug, wallSvg } from './export';
 import { type FrontRing, RING_SCREW_CM, ringScrews } from './carfront';
 import { clashWarnings, clearances, layout3d } from './layout3d';
 import type { Project } from './system';
@@ -46,7 +47,7 @@ function csv(v: Build, u: Units): string {
 function Baffle({ c, u, rear = false }: { c: Cabinet; u: Units; rear?: boolean }) {
   const g = c.geometry;
   const h0 = baffleHeight(c);
-  const holes = rear ? (c.rearHoles ?? []) : c.cutouts;
+  const holes = holePositions(c, rear);
   // the back wall of a plan trapezoid is its narrow end; every other back is as wide as the baffle
   const w0 = rear && c.taper?.axis === 'plan' ? c.taper.narrowO : g.wO;
   const pad = 0.03;
@@ -69,8 +70,24 @@ function Baffle({ c, u, rear = false }: { c: Cabinet; u: Units; rear?: boolean }
       </svg>
       <figcaption>
         {c.title}, {what}: {mm(c.outside?.[0] ?? g.wO, u)} x {mm(c.outside?.[1] ?? g.hO, u)} x {mm(c.outside?.[2] ?? g.dO, u)} {u} outside{c.wedge ? ` (baffle ${mm(g.wO, u)} x ${mm(g.hO, u)})` : ''}.{' '}
-        {holes.map((h, i) => (h.shape === 'rect' ? `${c.fold ? (i === 0 ? 'Throat opening' : 'Mouth') : 'Port opening'} ${mm(h.wM!, u)} x ${mm(h.hM!, u)} ${u}` : `${h.kind === 'port' ? 'Port' : 'Driver'} hole ${mm(h.diameterM, u)} ${u}`)).join(', ')}.
+        {holes.map((h, i) => (h.shape === 'rect' ? `${c.fold ? (i === 0 ? 'Throat opening' : 'Mouth') : 'Port opening'} ${mm(h.w, u)} x ${mm(h.h, u)} ${u}` : `${h.kind === 'port' ? 'Port' : 'Driver'} hole ${mm(2 * h.r, u)} ${u}`)).join(', ')}.
         {c.magnetOut && !rear ? ' Motors stick out through the baffle: leave room for them outside.' : ''}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** A wall drivers were put on by hand (1.46), to scale as seen from outside it. */
+function WallDrawing({ f, holes, title, u }: { f: WallFrame; holes: readonly HolePos[]; title: string; u: Units }) {
+  const pad = 0.03;
+  return (
+    <figure className="baffle">
+      <svg viewBox={`${-pad} ${-pad} ${f.w + 2 * pad} ${f.h + 2 * pad}`} role="img" aria-label={`${title}, ${mm(f.w, u)} by ${mm(f.h, u)} ${u === 'in' ? 'inches' : 'millimetres'}`}>
+        <polygon points={f.poly.map(([x, y]) => `${x},${y}`).join(' ')} className="piece" />
+        {holes.map((h, i) => (h.shape === 'rect' ? <rect key={i} x={h.cx - h.w / 2} y={h.cy - h.h / 2} width={h.w} height={h.h} className="hole port-hole" /> : <circle key={i} cx={h.cx} cy={h.cy} r={h.r} className={h.kind === 'port' ? 'hole port-hole' : 'hole'} />))}
+      </svg>
+      <figcaption>
+        {title}, as seen from outside: {mm(f.w, u)} x {mm(f.h, u)} {u}. {holes.map((h) => `${h.mount ? 'Driver' : 'Passive radiator'} hole ${mm(2 * h.r, u)} ${u}`).join(', ')}.
       </figcaption>
     </figure>
   );
@@ -149,7 +166,7 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
   };
   const layout = useMemo(() => layout3d(v, project), [v, project]);
   const clashes = useMemo(() => clearances(layout), [layout]);
-  const warnings = useMemo(() => [...v.warnings, ...clashWarnings(clashes, layout, v.bands.map((b) => b.name), project.units)], [v, clashes, layout, project.units]);
+  const warnings = useMemo(() => [...new Set([...v.warnings, ...clashWarnings(clashes, layout, v.bands.map((b) => b.name), project.units)])], [v, clashes, layout, project.units]);
   const base = slug(project.name);
   const set = (patch: Partial<Project>): void => onChange(sanitizeProject({ ...project, ...patch }));
   const setShop = (patch: Partial<Project['shop']>): void => set({ shop: { ...project.shop, ...patch } });
@@ -263,6 +280,21 @@ export function BuildView({ project, onChange }: { project: Project; onChange: (
                       </button>
                     </>
                   ) : null}
+                  {wallsWithHoles(c)
+                    .filter((x) => c.wallHoles?.[x.wall])
+                    .map((x) => {
+                      const f = wallFrames(c, (c.geometry.wO - c.geometry.wI) / 2)[x.wall];
+                      if (!f) return null;
+                      const title = `${b.name}: ${c.title}, ${x.wall} wall`;
+                      return (
+                        <div key={x.wall}>
+                          <WallDrawing f={f} holes={x.holes} title={title} u={project.units} />
+                          <button type="button" className="no-print" onClick={() => download(`${base}-${slug(b.name)}-${slug(c.title)}-${x.wall}.svg`, wallSvg(f, x.holes, title, project.units), 'image/svg+xml')}>
+                            Download SVG ({x.wall} wall)
+                          </button>
+                        </div>
+                      );
+                    })}
                   {c.rearHoles && (
                     <>
                       <Baffle c={{ ...c, title: `${b.name}: ${c.title}` }} u={project.units} rear />

@@ -12,6 +12,8 @@ import type { PriceKey } from './pricing';
 import { type Design, builtHorn, portForSpeed, portLabel, portSpeedOf, bp6RearPortLengthM, bp8InnerPortLengthM, bp8RearPortLengthM, compute, driverOf, flareOf, isIso, portLengthOf, portOpeningM, prOf, tlGeometryOf, tlLineVolumeM3 } from './model';
 import { type Band, type Project, bandDriverPowerW, bandName, summary } from './system';
 import { type Units, formatLength } from './units';
+import type { DriverAt } from './build';
+import { DRIVER_WALLS, type DriverWall, holdIn, wallFrames } from './walls';
 
 /** Joint spacing for screws, m. */
 export const SCREW_SPACING = 0.15;
@@ -42,6 +44,10 @@ export interface Cutout {
   mount?: Mount;
   /** A slot port against a wall (1.20): gridHoles puts it against the bottom (or, when taller than wide, a side) wall. */
   onWall?: boolean;
+  /** A driver's number in its cabinet (1.46): the front's (or a bottom baffle's) in order, then the back wall's. */
+  dk?: number;
+  /** A driver placed by hand (1.46): how far it landed from where the app puts it on its wall, m (across, down, as seen from outside). */
+  at?: { dx: number; dy: number };
 }
 
 /** A positioned hole on a baffle (m from the top-left). */
@@ -102,6 +108,8 @@ export interface Cabinet {
   liningM2: number;
   /** A double baffle's outer layer in front of this cabinet's baffle, m thick (1.20). */
   outerM?: number;
+  /** Drivers placed by hand on a wall other than the baffle and the back (1.46), positions as seen from outside that wall (walls.ts). */
+  wallHoles?: Partial<Record<DriverWall, Hole[]>>;
   /** Front ports moved by hand (1.26): each one's offset from its automatic place, m (x right, y down the baffle). holePositions applies it. */
   portShift?: { dx: number; dy: number }[];
   /**
@@ -313,9 +321,11 @@ export interface HolePos {
   w: number;
   h: number;
   mount?: Mount;
+  dk?: number;
+  at?: { dx: number; dy: number };
 }
 
-const holePos = (h: Cutout, cx: number, cy: number): HolePos => ({ kind: h.kind, cx, cy, r: h.diameterM / 2, shape: h.shape === 'rect' ? 'rect' : 'round', w: h.shape === 'rect' ? h.wM! : h.diameterM, h: h.shape === 'rect' ? h.hM! : h.diameterM, ...(h.magnetOut === undefined ? {} : { magnetOut: h.magnetOut }), ...(h.mount ? { mount: h.mount } : {}) });
+const holePos = (h: Cutout, cx: number, cy: number): HolePos => ({ kind: h.kind, cx, cy, r: h.diameterM / 2, shape: h.shape === 'rect' ? 'rect' : 'round', w: h.shape === 'rect' ? h.wM! : h.diameterM, h: h.shape === 'rect' ? h.hM! : h.diameterM, ...(h.magnetOut === undefined ? {} : { magnetOut: h.magnetOut }), ...(h.mount ? { mount: h.mount } : {}), ...(h.dk === undefined ? {} : { dk: h.dk }), ...(h.at ? { at: h.at } : {}) });
 
 export function holePositions(c: Cabinet, rear = false): HolePos[] {
   if (rear) {
@@ -339,6 +349,112 @@ export function holePositions(c: Cabinet, rear = false): HolePos[] {
     });
   }
   return c.portShift ? shiftPorts(c, src, base) : base;
+}
+
+/** The wall a cabinet's baffle (`holes`) is: the bottom when the drivers fire at the floor, else the front. */
+export const baffleWall = (c: Cabinet): DriverWall => (c.facing === 'down' ? 'bottom' : 'front');
+
+/**
+ * Every wall of a cabinet that has holes, with them placed (1.46): the baffle, the back wall, then the walls drivers were put on by hand.
+ * Driver numbers (`dk`) run over the baffle's then the back's in order, as placeDrivers counts them.
+ */
+export function wallsWithHoles(c: Cabinet): { wall: DriverWall; holes: HolePos[] }[] {
+  const out: { wall: DriverWall; holes: HolePos[] }[] = [];
+  let k = 0;
+  const number = (hs: HolePos[]): HolePos[] => hs.map((h) => (h.kind === 'driver' ? { ...h, dk: h.dk ?? k++ } : h));
+  out.push({ wall: baffleWall(c), holes: number(holePositions(c)) });
+  if (c.rearHoles?.length) out.push({ wall: 'back', holes: number(holePositions(c, true)) });
+  for (const w of DRIVER_WALLS) {
+    const hs = c.wallHoles?.[w];
+    if (hs?.length) out.push({ wall: w, holes: hs.map((h) => holePos(h, h.cx, h.cy)) });
+  }
+  return out.filter((x) => x.holes.length > 0);
+}
+
+/** Which cut-list panel a wall is. */
+const WALL_PANEL: Record<DriverWall, RegExp> = { front: /^Front baffle/, back: /^Back/, top: /^Top/, bottom: /^(Bottom|Top and bottom)/, left: /^Sides/, right: /^Sides/ };
+/** A panel's note for the drivers put on a wall other than the baffle and the back (1.46): which one, and its holes. */
+function wallHoleNote(c: Cabinet, pn: P.Panel, u: Units): string {
+  const out: string[] = [];
+  for (const w of DRIVER_WALLS) {
+    const hs = c.wallHoles?.[w];
+    if (!hs?.length || !WALL_PANEL[w].test(pn.name)) continue;
+    const sizes = [...new Set(hs.map((h) => fl(h.diameterM, u)))].join(', ');
+    out.push(`${w === 'left' || w === 'right' ? `the ${w} one` : `the ${w}`}: ${hs.length} driver hole${hs.length > 1 ? 's' : ''} ${sizes}, placed as its drawing shows`);
+  }
+  return out.join('; ');
+}
+
+/** Why a cabinet's drivers stay where the design puts them (1.46), or null when they can go on any wall. */
+export function driverFixed(c: Cabinet): string | null {
+  if (c.fold || c.chamber) return "a folded horn's driver sits in its chamber at the top of the horn";
+  if (c.hornBox) return "a horn's driver sits at the throat";
+  if (c.column) return "a TQWT's driver place along the line is part of its design";
+  return null;
+}
+
+/** A cabinet's wall thickness, m. */
+const wallOf = (c: Cabinet): number => (c.geometry.wO - c.geometry.wI) / 2;
+
+/**
+ * Drivers placed by hand (1.46). Driver k (as wallsWithHoles numbers them) moves to its wall: on the wall it is on already it moves by the
+ * offset; on another it leaves its place (the holes it leaves keep theirs), is laid out with the others moved there as the app lays out a
+ * baffle, then moved by the offset. Each is held a wall thickness inside its wall's outline. Isobaric pairs and horn drivers stay put.
+ */
+export function placeDrivers(c: Cabinet, at: readonly (DriverAt | undefined)[], name: string, u: Units, warnings: string[]): void {
+  if (!at.some(Boolean)) return;
+  const why = driverFixed(c);
+  if (why) {
+    warnings.push(`${name}: the drivers stay where the design puts them (${why}).`);
+    return;
+  }
+  const t = wallOf(c);
+  const frames = wallFrames(c, t);
+  const home = baffleWall(c);
+  // the baffle's holes where they land now (before any port is moved), so taking a driver off leaves the rest where they were
+  const base = holePositions({ ...c, portShift: undefined });
+  const front: Hole[] = (c.holes ?? c.cutouts).map((h, i) => ({ ...h, cx: base[i]!.cx, cy: base[i]!.cy }));
+  const rear: Hole[] = (c.rearHoles ?? []).map((h) => ({ ...h }));
+  let k = 0;
+  for (const h of [...front, ...rear]) if (h.kind === 'driver') h.dk = k++;
+  const lists: Partial<Record<DriverWall, Hole[]>> = { [home]: front, back: rear };
+  const moved: Partial<Record<DriverWall, Hole[]>> = {};
+  const hold = (w: DriverWall, h: Hole, dx: number, dy: number, auto: { cx: number; cy: number }): void => {
+    const f = frames[w]!;
+    const s = sizeOf(h);
+    const p = holdIn(f, t, auto.cx + dx, auto.cy + dy, { w: s.w, h: s.h, round: h.shape !== 'rect' });
+    if (!p.fits) warnings.push(`${name}: driver ${h.dk! + 1} does not fit the ${w} wall (${fl(f.w, u)} x ${fl(f.h, u)}); pick a bigger wall.`);
+    h.cx = p.cx;
+    h.cy = p.cy;
+    h.at = { dx: p.cx - auto.cx, dy: p.cy - auto.cy };
+  };
+  for (const [from, list] of [[home, front], ['back', rear]] as const) {
+    for (const h of [...list]) {
+      const a = h.kind === 'driver' ? at[h.dk!] : undefined;
+      if (!a) continue;
+      const to = a.wall ?? from;
+      if (!frames[to]) continue;
+      if (to === from) hold(to, h, a.dxCm / 100, a.dyCm / 100, { cx: h.cx, cy: h.cy });
+      else {
+        list.splice(list.indexOf(h), 1);
+        (moved[to] ??= []).push(h);
+      }
+    }
+  }
+  for (const w of DRIVER_WALLS) {
+    const hs = moved[w];
+    if (!hs) continue;
+    const f = frames[w]!;
+    const auto = gridHoles(hs, [], 0, f.w, f.h);
+    hs.forEach((h, i) => {
+      const a = at[h.dk!]!;
+      hold(w, h, a.dxCm / 100, a.dyCm / 100, auto[i]!);
+    });
+    if (w === home || w === 'back') lists[w]!.push(...hs);
+    else (c.wallHoles ??= {})[w] = hs;
+  }
+  c.holes = front;
+  c.rearHoles = rear.length ? rear : undefined;
 }
 
 /**
@@ -1539,6 +1655,22 @@ export function computeBuild(p: Project): BuildView {
   const wallM = p.shop.thicknessMm / 1000;
   const bands0 = p.kind === 'speaker' ? [fitSpeaker(p)] : p.kind === 'car' ? [fitCar(p)] : p.bands.slice(0, p.nBands).map((b, k) => fitBand(b, bandName(p.nBands, k), p.shop, p.units));
   const bands = bands0;
+  // drivers placed by hand (1.46): first, so the ports and the double baffle see where they went
+  const driverAt = p.kind === 'speaker' ? [p.speaker.driverAt] : p.kind === 'car' ? [p.car.build.driverAt] : p.bands.slice(0, p.nBands).map((b) => b.build.driverAt);
+  const iso = p.kind === 'speaker' ? [p.speaker.slots.some((s) => isIso(s.design))] : p.kind === 'car' ? [isIso(p.car.design)] : p.bands.slice(0, p.nBands).map((b) => isIso(b.design));
+  bands.forEach((bb, k) => {
+    const at = driverAt[k];
+    if (!at?.length) return;
+    if (iso[k] || bb.horn) {
+      bb.warnings.push(`${bb.name}: the drivers stay where the design puts them (${iso[k] ? 'an isobaric pair is built round its tunnel on the front' : "a horn's driver sits at its throat"}).`);
+      return;
+    }
+    for (const c of bb.cabinets) {
+      placeDrivers(c, at, bb.name, p.units, bb.warnings);
+      const frames = wallFrames(c, wallOf(c));
+      for (const [w, hs] of Object.entries(c.wallHoles ?? {}) as [DriverWall, Hole[]][]) bb.warnings.push(...frameClashes(`${bb.name} (${w} wall)`, hs.map((h) => holePos(h, h.cx, h.cy)), frames[w]!.w, frames[w]!.h, p.units));
+    }
+  });
   // ports moved by hand (1.26): every cabinet of the band, before anything reads the holes
   const portAt = p.kind === 'speaker' ? [p.speaker.portAt] : p.kind === 'car' ? [p.car.build.portAt] : p.bands.slice(0, p.nBands).map((b) => b.build.portAt);
   bands.forEach((bb, k) => {
@@ -1562,7 +1694,7 @@ export function computeBuild(p: Project): BuildView {
   };
   for (const bb of bands) {
     for (const c of bb.cabinets) {
-      for (const pn of c.panels) add(bb, bb.cabinets.length > 1 ? `${c.title}: ${pn.name}` : pn.name, pn.l, pn.w, pn.qty, [panelNote(pn, p.units), bracePlaces(c, pn, p.units)].filter(Boolean).join('; '), pn.poly);
+      for (const pn of c.panels) add(bb, bb.cabinets.length > 1 ? `${c.title}: ${pn.name}` : pn.name, pn.l, pn.w, pn.qty, [panelNote(pn, p.units), bracePlaces(c, pn, p.units), wallHoleNote(c, pn, p.units)].filter(Boolean).join('; '), pn.poly);
     }
     for (const pt of bb.parts ?? []) add(bb, pt.part, pt.l, pt.w, pt.qty, pt.note);
     // other stock than the walls: in the cut list, but not packed on the wall sheets (the bill of materials buys it by area)

@@ -39,15 +39,15 @@ describe('a plan trapezoid in 3D', () => {
   it('a side wall runs from the front corner to the back corner and is t thick, inwards', () => {
     const sides = l.prisms.slice(2);
     for (const s of sides) {
-      const q = s.points; // outer front, outer back, inner back, inner front at y = 0, then the same at the top
+      const q = s.points; // the outer face (front bottom, back bottom, back top, front top), then the inner face (1.46: holes cut in the first)
       const xz = (i: number): number[] => [q[i]![0], q[i]![2]];
       expect(Math.abs(q[0]![0] - l.boxes[0]!.center[0])).toBeCloseTo(g.wideO / 2, 12);
       expect(Math.abs(q[1]![0] - l.boxes[0]!.center[0])).toBeCloseTo(g.narrowO / 2, 12);
-      expect(q[0]![2]).toBe(0);
+      expect(q[0]![2]).toBeCloseTo(0, 12);
       expect(q[1]![2]).toBeCloseTo(-g.dO, 12);
-      expect(dist(xz(3), xz(0), xz(1))).toBeCloseTo(T, 9);
-      expect(dist(xz(2), xz(0), xz(1))).toBeCloseTo(T, 9);
-      expect(q[4]![1]).toBeCloseTo(g.hO, 12);
+      expect(dist(xz(4), xz(0), xz(1))).toBeCloseTo(T, 9);
+      expect(dist(xz(5), xz(0), xz(1))).toBeCloseTo(T, 9);
+      expect(q[2]![1]).toBeCloseTo(g.hO, 12);
     }
     // the two sides mirror each other
     expect(sides[0]!.points[0]![0] - 0).toBeCloseTo(-(sides[1]!.points[0]![0] - 2 * l.boxes[0]!.center[0]), 12);
@@ -86,11 +86,12 @@ describe('a tower in 3D', () => {
   it('a leaning side wall is t thick, inwards, and spans the depth between the front and back plates', () => {
     for (const s of l.prisms.slice(2)) {
       const q = s.points;
+      // the outer face (bottom front, bottom back, top back, top front), then the inner face (1.46)
       const xy = (i: number): number[] => [q[i]![0], q[i]![1]];
-      expect(dist(xy(3), xy(0), xy(1))).toBeCloseTo(T, 9);
-      expect(dist(xy(2), xy(0), xy(1))).toBeCloseTo(T, 9);
+      expect(dist(xy(4), xy(0), xy(3))).toBeCloseTo(T, 9);
+      expect(dist(xy(6), xy(0), xy(3))).toBeCloseTo(T, 9);
       expect(q[0]![2]).toBeCloseTo(-T, 12);
-      expect(q[4]![2]).toBeCloseTo(-(g.dO - T), 12);
+      expect(q[1]![2]).toBeCloseTo(-(g.dO - T), 12);
     }
   });
   it('the extent is the outside of the box; the driver and its hole are on the front', () => {
