@@ -26,6 +26,7 @@ export * from './impedance';
 export * from './measured';
 export * from './system';
 export * from './room';
+export * from './roommodes';
 export * from './cabinet';
 export * from './speaker';
 export * from './diffraction';

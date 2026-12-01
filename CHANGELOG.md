@@ -2,6 +2,12 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.54.0 (2026-12-01)
+
+- **Placement:** each PA band and the home speaker can stand free, on the floor or against a wall, in an edge or in a corner, with a distance to the boundary (0.1 to 5 m). It is the boundary shelf of the plugin's room stage (6 dB per boundary at the bottom, half of it at c/(4 d)), applied to the band's pressure so bands still add as complex sums. A horn band takes it too (a mouth on the floor or in a corner). Old files open as free field, number for number; free field stores nothing on a speaker.
+- **Room page** (sidebar, Tools): a rectangular room (size, RT60), up to 4 subs (a project band or a saved library box, with position, gain, delay, polarity) and 3 seats; the bass response at each seat from the room modes, 20 to 250 Hz, a plan view and a flatness figure. **Find positions** ranks sub layouts over a 5 x 5 floor plan by seat-to-seat flatness (20 to 120 Hz) with a beam search (deterministic), top 5 with "Use this"; a tick lets it also choose delays. The room is kept while the app is open and is not part of the project file.
+- Shared physics spec v0.33 (room modes: axial, tangential and oblique modes up to 400 Hz, damping 6.9/T60), 4 new vectors, 422 in all. 23 new mutations, all caught.
+
 ## 1.53.1 (2026-12-01)
 
 - **Calibrated:** a tick on a driver's measured response (Drivers page, under "Measured on the baffle"). Unticked, as before, the measurement is moved to the simulation's level and only its shape counts. Ticked, the level comes from the measurement (dB SPL at 2.83 V and 1 m on axis): above the splice the response is the file, and the simulation below it is moved by the same amount to meet it. The box page's note says which.

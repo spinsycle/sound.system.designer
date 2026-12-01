@@ -10,7 +10,7 @@ import { type BaffleGeo, arrangementOf, slotLabel } from './loudspeaker';
 import { type Mount, MOTOR_CLEAR_M, designMount, driverLabel, driverPrice } from './mount';
 import type { PriceKey } from './pricing';
 import { type Design, builtHorn, portForSpeed, portLabel, portSpeedOf, bp6RearPortLengthM, bp8InnerPortLengthM, bp8RearPortLengthM, compute, driverOf, flareOf, isIso, portLengthOf, portOpeningM, prOf, tlGeometryOf, tlLineVolumeM3 } from './model';
-import { type Band, type Project, bandDriverPowerW, bandName, summary } from './system';
+import { DEFAULT_PLACEMENT, type Band, type Project, bandDriverPowerW, bandName, summary } from './system';
 import { type Units, formatLength } from './units';
 import type { DriverAt, PortOffset } from './build';
 import { DRIVER_WALLS, type DriverWall, type WallFrame, edgeRoom, holdIn, wallFrames } from './walls';
@@ -1406,6 +1406,7 @@ export function carBuild(p: Project): BandBuild {
       invert: false,
       solo: false,
       mute: false,
+      placement: DEFAULT_PLACEMENT,
     };
     const bb = bandBuild(band, name, p.shop, u);
     if (c.shape === 'wedge') bb.warnings.push(`${name}: a band-pass box is built rectangular; the wedge shape is for sealed, ported and passive-radiator boxes.`);

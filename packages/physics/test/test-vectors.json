@@ -9103,6 +9103,91 @@
       "tol": {
         "abs": 0.0
       }
+    },
+    {
+      "id": "room_axial_modes",
+      "desc": "Rectangular room 5 x 4 x 3 m: the first axial modes c/(2L) of each axis (Hz) and how many modes lie at or under 250 Hz",
+      "inputs": {
+        "lx": 5.0,
+        "ly": 4.0,
+        "lz": 3.0,
+        "fmax": 250.0
+      },
+      "outputs": {
+        "f_100": 34.3,
+        "f_010": 42.875,
+        "f_001": 57.166666666666664,
+        "n_modes": 143.0
+      },
+      "tol": {
+        "rel": 1e-12
+      }
+    },
+    {
+      "id": "room_node",
+      "desc": "A source at the middle of the length (x = Lx/2) has psi = 0 for every odd x index: the modal excitation of (1,0,0), (2,0,0), (3,0,0)",
+      "inputs": {
+        "lx": 5.0,
+        "ly": 4.0,
+        "lz": 3.0,
+        "sx": 2.5,
+        "sy": 0.3,
+        "sz": 0.3
+      },
+      "outputs": {
+        "psi_100": 6.123233995736766e-17,
+        "psi_200": -1.0,
+        "psi_300": -1.8369701987210297e-16
+      },
+      "tol": {
+        "abs": 1e-12
+      }
+    },
+    {
+      "id": "room_response",
+      "desc": "Room 5 x 4 x 3 m, RT60 0.6 s, a source in a corner at (0.3, 0.3, 0.3) m and a listener at (3.2, 2.1, 1.2) m: dB of the pressure relative to the source's 1 m free-field pressure",
+      "inputs": {
+        "lx": 5.0,
+        "ly": 4.0,
+        "lz": 3.0,
+        "t60": 0.6,
+        "sx": 0.3,
+        "sy": 0.3,
+        "sz": 0.3,
+        "lx_pos": 3.2,
+        "ly_pos": 2.1,
+        "lz_pos": 1.2
+      },
+      "outputs": {
+        "db_25": 6.114105660487342,
+        "db_34": 12.435808254937175,
+        "db_50": -7.6891254243520555,
+        "db_80": -22.276982657704956,
+        "db_120": 7.825531012450105,
+        "db_200": -18.925394423851884
+      },
+      "tol": {
+        "abs_db": 1e-06
+      }
+    },
+    {
+      "id": "room_two_subs",
+      "desc": "Two subs at the midpoints of the end walls (0, 2, 1.5) and (5, 2, 1.5) m, same polarity, in the 5 x 4 x 3 m room (RT60 0.6 s), seat at (1.1, 1.3, 1.2) m: the first length mode is not excited (sum of psi), and the level at its frequency, one sub against two",
+      "inputs": {
+        "lx": 5.0,
+        "ly": 4.0,
+        "lz": 3.0,
+        "t60": 0.6,
+        "f": 34.3
+      },
+      "outputs": {
+        "excitation": 0.0,
+        "db_one": 17.761060485564506,
+        "db_two": -2.6465826892321633
+      },
+      "tol": {
+        "abs_db": 1e-06
+      }
     }
   ]
 }

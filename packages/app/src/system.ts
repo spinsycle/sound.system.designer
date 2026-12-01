@@ -8,6 +8,8 @@ import { type Units, fmt, num } from './units';
 import { type BuildOpts, DEFAULT_BUILD, DEFAULT_SHOP, type Shop, sanitizeBuild, sanitizeShop } from './build';
 import { DEFAULT_DESIGN, type Design, type HornDesign, type Range, REF_VOLTS, driverOf, measuredOf, portModeOf, portModeWarning, rawEvaluator, sanitize } from './model';
 import { type BaffleGeo, type Loudspeaker, defaultSpeaker, sanitizeLoudspeaker } from './loudspeaker';
+import { DEFAULT_PLACEMENT, PLACEMENT_DIST_RANGE, PLACEMENT_LABELS, type Placement, sanitizePlacement } from './placement';
+export { DEFAULT_PLACEMENT, PLACEMENT_DIST_RANGE, PLACEMENT_LABELS, type Placement };
 import { type CarSub, DEFAULT_CAR, sanitizeCar } from './carsub';
 import { DEFAULT_INVOICE, type Invoice, sanitizeInvoice } from './pricing';
 import { DEFAULT_SHAPE, DEFAULT_XO, type XoShape, type XoState, sanitizeShape, sanitizeXo, shapeBands, shapeNotes } from './crossover';
@@ -41,7 +43,10 @@ export interface Band {
   invert: boolean;
   solo: boolean;
   mute: boolean;
+  /** Where the band's boxes stand (1.54): free field, on the floor, against a wall or in a corner. */
+  placement: Placement;
 }
+
 
 export interface Project {
   /** Active bands, 1 to 4; bands[0] is the lowest. All four are kept so a band's design survives a change of count. */
@@ -106,6 +111,7 @@ const band = (design: Partial<Design>, more: Partial<Band> = {}): Band => ({
   invert: false,
   solo: false,
   mute: false,
+  placement: DEFAULT_PLACEMENT,
   ...more,
 });
 
@@ -279,6 +285,7 @@ export function sanitizeProject(input: unknown): Project {
         invert: b.invert === true,
         solo: b.solo === true,
         mute: b.mute === true,
+        placement: sanitizePlacement(b.placement),
       };
     }),
     lowestHz: num(i.lowestHz, LOWEST_RANGE, d.lowestHz),
@@ -387,7 +394,9 @@ export function systemEvaluator(p: Project, geos?: readonly (BaffleGeo | null)[]
     /** The boxes alone at 0 dB trim, 1 m: no crossover leg. */
     const box = (f: number): P.Cx => P.scale(raw(f).g, pRef);
     /** The band as it plays: crossover leg, trim, polarity, distance. Everything but its delay. */
-    const heard = (f: number): P.Cx => P.scale(P.mul(shapeBands(p.xoShape, f, xover)[k]!, box(f)), gain * P.abs(P.roomDirectResponse(room, f)));
+    // placement (1.54): the boundary shelf, complex, so a floor-loaded sub and a free-standing top still add as pressures
+    const pl = b.placement;
+    const heard = (f: number): P.Cx => P.scale(P.mul(P.mul(shapeBands(p.xoShape, f, xover)[k]!, box(f)), P.boundaryShelf(f, pl.boundary, pl.distM)), gain * P.abs(P.roomDirectResponse(room, f)));
     /** The band's crossover leg. */
     const leg = (f: number): P.Cx => shapeBands(p.xoShape, f, xover)[k]!;
     // its baffle in the sum (1.51): half space unless the band asks; diffraction from each driver's place, or the width-only step
@@ -402,7 +411,9 @@ export function systemEvaluator(p: Project, geos?: readonly (BaffleGeo | null)[]
       return w === 0 ? own : P.add(P.scale(own, 1 - w), P.cx(w));
     };
     const played = (f: number): P.Cx => P.mul(heard(f), baffle(f));
-    return { b, raw, leg, box, played, baffleUsed: geo ? (srcs.length ? 'diffraction' : 'step') : b.build.baffle ? 'none' : 'off', audible: !b.mute && (!anySolo || b.solo), loHz: k === 0 ? p.lowestHz : xover[k - 1]!, hiHz: k === n - 1 ? TOP_HZ : xover[k]! };
+    /** The band at 1 m with its crossover leg, trim and polarity, before distance, placement and delay (the Room page source). */
+    const source = (f: number): P.Cx => P.scale(P.mul(leg(f), box(f)), gain);
+    return { b, raw, leg, box, source, played, baffleUsed: geo ? (srcs.length ? 'diffraction' : 'step') : b.build.baffle ? 'none' : 'off', audible: !b.mute && (!anySolo || b.solo), loHz: k === 0 ? p.lowestHz : xover[k - 1]!, hiHz: k === n - 1 ? TOP_HZ : xover[k]! };
   });
   const total = (f: number): P.Cx => P.systemPressure(f, bands.filter((x) => x.audible).map((x) => ({ pressure: x.played(f), delayS: x.b.delayMs / 1000 })));
   return { n, xover, bands, total, anySolo };

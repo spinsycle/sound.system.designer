@@ -7,7 +7,7 @@ import { PAGE_TABS, shows } from './boxwizard';
 import { Field } from './BoxDesigner';
 import { Chart } from './Chart';
 import { ShapeControls } from './ShapeControls';
-import { AMP_LOADS, BAND_RANGES, type Band, COUNT_RANGE, DISTANCE_RANGE, LOWEST_RANGE, MAX_BANDS, type Project, TEMPLATES, XOVER_RANGE, applyTemplate, bandName, computeSystem, levelTrims, sanitizeProject } from './system';
+import { AMP_LOADS, BAND_RANGES, type Band, COUNT_RANGE, DISTANCE_RANGE, LOWEST_RANGE, MAX_BANDS, PLACEMENT_DIST_RANGE, PLACEMENT_LABELS, type Placement, type Project, TEMPLATES, XOVER_RANGE, applyTemplate, bandName, computeSystem, levelTrims, sanitizeProject } from './system';
 import { Choice, DesignPage, Notes, Section, type StripItem, useLocalize, usePrinting, useTab } from './ui';
 
 const divisors = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1).filter((s) => n % s === 0);
@@ -245,6 +245,17 @@ export function SystemView({ project, onChange, wiz }: { project: Project; onCha
                 <>
                 <Field id={`trim-${k}`} slider range={BAND_RANGES.trimDb} value={band.trimDb} onChange={(v) => setBand(k, { trimDb: v })} />
                 <Field id={`delay-${k}`} slider range={BAND_RANGES.delayMs} value={band.delayMs} onChange={(v) => setBand(k, { delayMs: v })} />
+                <div className="field">
+                  <label htmlFor={`placement-${k}`}>Placement</label>
+                  <select id={`placement-${k}`} value={band.placement.boundary} title="What the boxes stand against: boosts the low end where the walls and floor add to the source" onChange={(e) => setBand(k, { placement: { ...band.placement, boundary: Number(e.target.value) as Placement['boundary'] } })}>
+                    {PLACEMENT_LABELS.map((l, n) => (
+                      <option key={l} value={n}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {band.placement.boundary > 0 && <Field id={`placement-dist-${k}`} range={PLACEMENT_DIST_RANGE} value={band.placement.distM} onChange={(v) => setBand(k, { placement: { ...band.placement, distM: v } })} />}
                 <div className="checks">
                   {(['invert', 'solo', 'mute'] as const).map((key) => (
                     <label key={key}>

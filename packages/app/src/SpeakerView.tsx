@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The speaker page: one cabinet with several drivers (2-way, MTM, WTW, TMM, 3-way, 2.5-way): arrangement, baffle, crossovers,
 // each driver slot, and the summed response with the baffle step.
+import { DEFAULT_PLACEMENT, PLACEMENT_DIST_RANGE, PLACEMENT_LABELS, type Placement } from './placement';
 import * as P from '@soundsystemdesigner/physics';
 import { useMemo, useState } from 'react';
 import { PAGE_TABS, shows } from './boxwizard';
@@ -149,6 +150,17 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
             onPick={(m) => setSpeaker(withBaffleModel(sp, m))}
           />
           {sp.baffleStep && sp.diffraction && <Field id="edge-radius" slider range={EDGE_RADIUS_RANGE} value={sp.edgeRadiusMm ?? 0} onChange={(v) => set({ edgeRadiusMm: v })} />}
+          <div className="field">
+            <label htmlFor="sp-placement">Placement</label>
+            <select id="sp-placement" value={sp.placement?.boundary ?? 0} title="What the speaker stands against: floor, wall or corner loading" onChange={(e) => set({ placement: { ...(sp.placement ?? DEFAULT_PLACEMENT), boundary: Number(e.target.value) as Placement['boundary'] } })}>
+              {PLACEMENT_LABELS.map((l, n) => (
+                <option key={l} value={n}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </div>
+          {!!sp.placement?.boundary && <Field id="sp-placement-dist" range={PLACEMENT_DIST_RANGE} value={sp.placement.distM} onChange={(x) => set({ placement: { ...sp.placement!, distM: x } })} />}
           {Array.from({ length: nCross }, (_, k) => (
             <Field
               key={k}

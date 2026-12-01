@@ -1036,6 +1036,32 @@ describe('shared vectors', () => {
     expectVec('splice_phase_guard', 'good', ex.trusted ? 1 : 0);
   });
 
+  it('room modes (v0.33)', () => {
+    const rd = { lx: 5, ly: 4, lz: 3 };
+    const m = P.roomModes(rd, 250);
+    const hz = (n: string): number => m.find((x) => x.n.join() === n)!.hz;
+    expectVec('room_axial_modes', 'f_100', hz('1,0,0'));
+    expectVec('room_axial_modes', 'f_010', hz('0,1,0'));
+    expectVec('room_axial_modes', 'f_001', hz('0,0,1'));
+    expectVec('room_axial_modes', 'n_modes', m.length);
+    const node = P.modeShapes([1, 2, 3].map((k) => ({ hz: 1, n: [k, 0, 0] as const, weight: 2 })), rd, [2.5, 0.3, 0.3]);
+    expectVec('room_node', 'psi_100', node[0]!);
+    expectVec('room_node', 'psi_200', node[1]!);
+    expectVec('room_node', 'psi_300', node[2]!);
+    for (const f of [25, 34.3, 50, 80, 120, 200]) expectVec('room_response', `db_${Math.trunc(f)}`, magDb(P.roomH(f, rd, 0.6, [0.3, 0.3, 0.3], [3.2, 2.1, 1.2])));
+    const all = P.roomModes(rd);
+    const a = P.modeShapes(all, rd, [0, 2, 1.5]);
+    const b = P.modeShapes(all, rd, [5, 2, 1.5]);
+    const seat = P.modeShapes(all, rd, [1.1, 1.3, 1.2]);
+    const i = all.findIndex((x) => x.n.join() === '1,0,0');
+    expectVec('room_two_subs', 'excitation', a[i]! + b[i]!);
+    const f1 = vec('room_two_subs').inputs.f!;
+    const ha = P.roomTransfer(f1, all, a, seat, rd, 0.6);
+    const hb = P.roomTransfer(f1, all, b, seat, rd, 0.6);
+    expectVec('room_two_subs', 'db_one', magDb(ha));
+    expectVec('room_two_subs', 'db_two', magDb(P.add(ha, hb)));
+  });
+
   afterAll(() => {
     const missing = file.vectors.flatMap((v) => Object.keys(v.outputs).map((k) => `${v.id}.${k}`)).filter((k) => !asserted.has(k));
     expect(missing, 'vector outputs never asserted').toEqual([]);

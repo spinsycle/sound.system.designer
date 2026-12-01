@@ -1973,3 +1973,10 @@ input[type='checkbox'] {
   flex: 1 1 auto;
   overflow-wrap: anywhere;
 }
+
+/* Room page (1.54) */
+.roompage .roomgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 380px); gap: 16px; align-items: start; }
+.roompage .roomrow { align-items: center; gap: 6px 10px; }
+.roompage .roomnum input { width: 5.5em; }
+.roompage .roomplan { width: 100%; max-width: 380px; color: var(--fg, #ddd); }
+@media (max-width: 900px) { .roompage .roomgrid { grid-template-columns: 1fr; } }

@@ -9,6 +9,7 @@ import { BOX_SHAPES, type BoxShape, DEFAULT_TAPER, TAPER_RANGE, type DriverAt, t
 import { DEFAULT_SHAPE, type XoShape, sanitizeShape, shapeBands, shapeLow, shapeNotes } from './crossover';
 import { BOX_RANGES, DEFAULT_DESIGN, type Design, type Range, REF_VOLTS, driverOf, measuredOf, rawEvaluator, sanitize } from './model';
 import { fmt, num } from './units';
+import { type Placement, sanitizePlacement } from './placement';
 
 export type Role = 'woofer' | 'mid' | 'tweeter';
 
@@ -85,6 +86,8 @@ export interface Loudspeaker {
   diffraction?: boolean;
   /** Round-over radius of the baffle's edges for the diffraction model, mm (absent: sharp). */
   edgeRadiusMm?: number;
+  /** Where the speaker stands (1.54); absent is free field. */
+  placement?: Placement;
   /** Identical speakers to build (2 is a stereo pair). */
   quantity: number;
   /** Bracing across the cabinet, for the cut list. */
@@ -206,6 +209,7 @@ export function sanitizeLoudspeaker(input: unknown): Loudspeaker {
     // a stored speaker (it always has baffleStep) keeps its model; one made before 1.50 has no `diffraction` and keeps the simple step
     ...((typeof i.baffleStep === 'boolean' ? i.diffraction === true : d.diffraction) ? { diffraction: true } : {}),
     ...(num(i.edgeRadiusMm, EDGE_RADIUS_RANGE, 0) > 0 ? { edgeRadiusMm: num(i.edgeRadiusMm, EDGE_RADIUS_RANGE, 0) } : {}),
+    ...(sanitizePlacement(i.placement).boundary > 0 ? { placement: sanitizePlacement(i.placement) } : {}),
     quantity: Math.round(num(i.quantity, QUANTITY_RANGE, d.quantity)),
     brace: i.brace === 'single' || i.brace === 'window' ? i.brace : 'none',
     ...sanitizeBraceAt(i.braceAt),
@@ -293,12 +297,13 @@ export function loudspeakerEvaluator(sp: Loudspeaker, geo?: BaffleGeo | null) {
     const z = (f: number): P.Cx => raw(f).z;
     return { spec, s, driver, leg, g, played, box, z, delayS, bottomHz, topHz, baffle, onBaffle: srcs.length > 0 };
   });
+  const place = (f: number): P.Cx => (sp.placement ? P.boundaryShelf(f, sp.placement.boundary, sp.placement.distM) : P.cx(1));
   const step = (f: number): P.Cx => (sp.baffleStep ? P.baffleStepShelf(f, sp.baffleWidthCm / 100) : P.cx(1));
   /** A slot as heard: with diffraction each slot carries its own baffle (the simple step for one off the baffle); otherwise none here. */
   const heard = (x: (typeof slots)[number], f: number): P.Cx => (diffr ? P.mul(x.played(f), x.baffle(f) ?? step(f)) : x.played(f));
   const total = (f: number): P.Cx => {
     const sum = P.systemPressure(f, slots.map((x) => ({ pressure: heard(x, f), delayS: x.delayS })));
-    return diffr ? sum : P.mul(sum, step(f));
+    return P.mul(diffr ? sum : P.mul(sum, step(f)), place(f));
   };
   return { arr, n, xover: xs, slots, step, total, heard, diffraction: diffr };
 }
