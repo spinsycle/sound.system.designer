@@ -8779,6 +8779,182 @@
       "tol": {
         "abs": 1e-09
       }
+    },
+    {
+      "id": "le_factor_50hz",
+      "desc": "Voice-coil inductance 1.5 mH: the factor on every output of the reference driver in 100 L sealed at 50.0 Hz, from the cone displacement per volt without it",
+      "inputs": {
+        "f": 50.0,
+        "x0_re": 8.498367016174517e-06,
+        "x0_im": -0.00016655477407890898,
+        "bl": 18.23658421597811,
+        "re": 5.0,
+        "le": 0.0015
+      },
+      "outputs": {
+        "re": 0.9954137933859292,
+        "im": -0.004274859007946457
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "le_factor_500hz",
+      "desc": "Voice-coil inductance 1.5 mH: the factor on every output of the reference driver in 100 L sealed at 500.0 Hz, from the cone displacement per volt without it",
+      "inputs": {
+        "f": 500.0,
+        "x0_re": -2.5818928195931608e-06,
+        "x0_im": -4.0922833045216344e-07,
+        "bl": 18.23658421597811,
+        "re": 5.0,
+        "le": 0.0015
+      },
+      "outputs": {
+        "re": 0.5420299820981825,
+        "im": -0.5796903360867206
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "le_factor_5000hz",
+      "desc": "Voice-coil inductance 1.5 mH: the factor on every output of the reference driver in 100 L sealed at 5000.0 Hz, from the cone displacement per volt without it",
+      "inputs": {
+        "f": 5000.0,
+        "x0_re": -2.6178094219901113e-08,
+        "x0_im": -4.104842730866989e-10,
+        "bl": 18.23658421597811,
+        "re": 5.0,
+        "le": 0.0015
+      },
+      "outputs": {
+        "re": 0.009591478965589302,
+        "im": -0.10525421331083927
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "le_factor_zero",
+      "desc": "No voice-coil inductance: the factor is 1",
+      "inputs": {
+        "f": 500.0,
+        "x0_re": 1e-06,
+        "x0_im": -2e-06,
+        "bl": 18.23658421597811,
+        "re": 5.0,
+        "le": 0.0
+      },
+      "outputs": {
+        "re": 1.0,
+        "im": 0.0
+      },
+      "tol": {
+        "abs": 1e-12
+      }
+    },
+    {
+      "id": "le_factor_corner",
+      "desc": "Voice-coil inductance whose reactance equals the size of the impedance without it at 3000 Hz: the factor Z0 / (Z0 + j |Z0|)",
+      "inputs": {
+        "f": 3000.0,
+        "x0_re": -7.26991051922659e-08,
+        "x0_im": -1.9002892552539063e-09,
+        "bl": 18.23658421597811,
+        "re": 5.0,
+        "le": 0.0002653486723121962
+      },
+      "outputs": {
+        "re": 0.5,
+        "im": -0.512659691398924
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "duct_lf_b4",
+      "desc": "Reference driver in the exact B4 box, 100 mm port cut to length for 30 Hz: the duct model's response in dB at 15, 25, 40 and 60 Hz, and the lumped (Small) response, within 0.15 dB of each other",
+      "inputs": {
+        "fs": 30.0,
+        "vas_l": 200.0,
+        "vb_l": 141.42135623730948,
+        "fb": 30.0,
+        "re": 5.0,
+        "sd": 0.085,
+        "d_port": 0.1,
+        "length": 0.11069117062424898
+      },
+      "outputs": {
+        "duct_db_15": -24.10830063050675,
+        "lumped_db_15": -24.099331233312945,
+        "duct_db_25": -7.2836356530977895,
+        "lumped_db_25": -7.242608706131126,
+        "duct_db_40": -0.4663986064742367,
+        "lumped_db_40": -0.41437263214284403,
+        "duct_db_60": -0.04623113864008585,
+        "lumped_db_60": -0.01693158019444994,
+        "duct_ql7_db_25": -8.948514274035848,
+        "lumped_ql7_db_25": -8.911978298074994
+      },
+      "tol": {
+        "abs_db": 1e-09
+      }
+    },
+    {
+      "id": "duct_zin_20hz",
+      "desc": "Input impedance of the 100 mm port above at 20 Hz (Pa s/m^3): almost all mass, s rho (L + 1.463 a) / S",
+      "inputs": {
+        "f": 20.0,
+        "length": 0.11069117062424898,
+        "area": 0.007853981633974483
+      },
+      "outputs": {
+        "re": 8.670936796574232,
+        "im": 3472.7137657229982
+      },
+      "tol": {
+        "rel": 1e-09
+      }
+    },
+    {
+      "id": "duct_mode",
+      "desc": "First half-wave resonance of the port that tunes 150 L to 25 Hz with a 150 mm tube: c / (2 (L + 1.463 a)) in Hz",
+      "inputs": {
+        "length": 0.451932596994552,
+        "area": 0.017671458676442587
+      },
+      "outputs": {
+        "hz": 305.346176954967
+      },
+      "tol": {
+        "rel": 1e-12
+      }
+    },
+    {
+      "id": "duct_g_long_port",
+      "desc": "Reference driver, 150 L, 150 mm port tuned to 25 Hz (0.45 m long): the duct model's response in dB where the port's own resonance shows",
+      "inputs": {
+        "vb_l": 150.0,
+        "fb": 25.0,
+        "d_port": 0.15,
+        "length": 0.451932596994552,
+        "re": 5.0,
+        "sd": 0.085
+      },
+      "outputs": {
+        "db_100": -0.5091845464602183,
+        "db_200": -0.3141471342843039,
+        "db_300": -1.2067063777531226,
+        "db_400": 0.08681190794827272,
+        "db_800": 0.01771149467334657
+      },
+      "tol": {
+        "abs_db": 1e-09
+      }
     }
   ]
 }

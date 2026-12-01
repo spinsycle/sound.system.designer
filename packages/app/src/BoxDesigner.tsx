@@ -112,6 +112,28 @@ export function FillControl({ design, onChange, idp = 'fill' }: { design: Design
   );
 }
 
+/**
+ * The two models of 1.52: the driver's voice-coil inductance in the response (its own, or the generic estimate when it has none), and a ported
+ * box's port as a tube with its own resonances. A design saved before 1.52 has both off.
+ */
+export function ModelControl({ design, onChange, idp = 'model' }: { design: Design; onChange: (patch: Partial<Design>) => void; idp?: string }) {
+  const own = driverOf(design).le !== undefined;
+  return (
+    <div className="checks">
+      <label title={own ? 'The inductance from the driver data' : 'This driver has no inductance in its data: the generic estimate (Re times 6 ms per m2 of cone) is used'}>
+        <input id={`${idp}-le`} type="checkbox" checked={design.voiceCoilLe} onChange={(e) => onChange({ voiceCoilLe: e.target.checked })} />
+        Voice-coil inductance{own ? '' : ' (estimated)'}
+      </label>
+      {design.type === 'ported' && (
+        <label title="Off: the port is one lumped mass. On: a tube with its own resonances">
+          <input id={`${idp}-tube`} type="checkbox" checked={design.portModes} onChange={(e) => onChange({ portModes: e.target.checked })} />
+          Port as a tube
+        </label>
+      )}
+    </div>
+  );
+}
+
 /** `viewer` sits at the top of the plots column, `cabinet` (the band's shape and bracing) after the box settings. */
 export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox, wallM, db = emptyDb(), portPowerW, viewer, cabinet, kinds, wiz }: { wiz?: string; kinds?: readonly DriverKind[]; design: Design; onChange: (d: Design) => void; count?: number; perBox?: number; onPerBox?: (n: number) => void; wallM?: number; db?: DriverDb; portPowerW?: number; viewer?: ReactNode; cabinet?: ReactNode }) {
   const loc = useLocalize();
@@ -307,6 +329,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
             )}
             {hasQl && <Field slider range={EXTRA_RANGES.qL} value={design.qL} onChange={(v) => set({ qL: v })} />}
             <FillControl design={design} onChange={set} />
+            <ModelControl design={design} onChange={set} />
             {hasQl && (
               <Choice id="ql-preset" label="Box losses preset" value={design.qL} options={[0, 3, 7, 15].map((q) => ({ id: q, label: q === 0 ? 'Lossless' : `QL ${q}` }))} onPick={(qL) => set({ qL })} other="Typed value" />
             )}

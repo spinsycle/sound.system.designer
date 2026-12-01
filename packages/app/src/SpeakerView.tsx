@@ -8,7 +8,7 @@ import { PAGE_TABS, shows } from './boxwizard';
 import { DriverPicker } from './drivers/DriverPicker';
 import { slotKinds } from './drivers/pick';
 import { type DriverDb, emptyDb } from './drivers/library';
-import { Field, FillControl } from './BoxDesigner';
+import { Field, FillControl, ModelControl } from './BoxDesigner';
 import { BoardControls, DoubleBaffleControls, ExtraBraceControls, IsoControls, LayoutControls, PortControls } from './LayoutControls';
 import { BOX_SHAPES, BRACES, DEFAULT_TAPER, TAPER_RANGE } from './build';
 import { Chart } from './Chart';
@@ -315,6 +315,7 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
                     {d.type === 'ported' && <Field id={`sp-tune-${k}`} slider range={BOX_RANGES.tuneHz} value={d.tuneHz} onChange={(v) => setDesign(k, { tuneHz: v })} />}
                     {d.type === 'ported' && <PortControls design={d} onChange={(patch) => setDesign(k, patch)} idp={`sp-${k}`} />}
                     <FillControl design={d} onChange={(patch) => setDesign(k, patch)} idp={`sp-fill-${k}`} />
+                    <ModelControl design={d} onChange={(patch) => setDesign(k, patch)} idp={`sp-model-${k}`} />
                     {spec.role !== 'tweeter' && <IsoControls design={d} onChange={(patch) => setDesign(k, patch)} idp={`sp-${k}`} />}
                     {d.type === 'passive' && <Field id={`sp-tune-${k}`} slider range={{ ...BOX_RANGES.tuneHz, label: 'Box tuning fB' }} value={d.tuneHz} onChange={(v) => setDesign(k, { tuneHz: v })} />}
                     {d.type === 'passive' &&

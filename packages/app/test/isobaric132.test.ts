@@ -10,7 +10,7 @@ import { designMount } from '../src/mount';
 import * as S from '../src/system';
 
 const T = 0.018;
-const d15 = (more: Partial<M.Design>): M.Design => M.sanitize({ ...M.DEFAULT_DESIGN, driverClass: 2, portAuto: false, ...more });
+const d15 = (more: Partial<M.Design>): M.Design => M.sanitize({ ...M.DEFAULT_DESIGN, voiceCoilLe: false, portModes: false, driverClass: 2, portAuto: false, ...more });
 const iso = (mount: M.IsoMount = 'clamshell', series = false): M.IsoDesign => ({ on: true, mount, series });
 const pa = (design: M.Design): S.Project => S.sanitizeProject({ ...S.DEFAULT_PROJECT, bands: [{ design, count: 2, perBox: 1 }] });
 const val = (c: M.Computed, label: string): string | undefined => c.readouts.find((r) => r.label.startsWith(label))?.value;

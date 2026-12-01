@@ -5,7 +5,7 @@ import { layout3d } from '../src/layout3d';
 import * as M from '../src/model';
 import * as S from '../src/system';
 
-const d6 = (more: Partial<M.Design> = {}): M.Design => M.sanitize({ ...M.DEFAULT_DESIGN, driverClass: 2, type: 'bandpass6', volumeL: 120, frontVolumeL: 80, tuneHz: 40, ...more });
+const d6 = (more: Partial<M.Design> = {}): M.Design => M.sanitize({ ...M.DEFAULT_DESIGN, voiceCoilLe: false, portModes: false, driverClass: 2, type: 'bandpass6', volumeL: 120, frontVolumeL: 80, tuneHz: 40, ...more });
 const val = (c: M.Computed, label: string): string | undefined => [...c.readouts, ...c.extras].find((r) => r.label.startsWith(label))?.value;
 const build = (design: M.Design) => L.computeBuild(S.sanitizeProject({ ...S.DEFAULT_PROJECT, bands: [{ design }] }));
 const bp6 = (patch: Partial<M.Bp6Design>): M.Bp6Design => ({ ...M.DEFAULT_DESIGN.bp6, ...patch });

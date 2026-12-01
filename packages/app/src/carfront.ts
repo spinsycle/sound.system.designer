@@ -271,7 +271,8 @@ const mountText = (m: FrontMount): string => ({ door: 'the door', kick: 'the kic
 
 /** The front woofer (or the coaxial) in its sealed air, as a box design. */
 export function wooferDesign(f: CarFront): Design {
-  return sanitize({ ...DEFAULT_DESIGN, driverClass: f.wooferDriver ? CUSTOM_CLASS : f.wooferClass, ...(f.wooferDriver ? { libDriver: f.wooferDriver } : {}), type: 'sealed', volumeL: f.airL, plotRange: 'low' });
+  // a coaxial's own tweeter carries its top: it is modelled as one driver without the woofer's inductance roll-off (1.52)
+  return sanitize({ ...DEFAULT_DESIGN, driverClass: f.wooferDriver ? CUSTOM_CLASS : f.wooferClass, ...(f.wooferDriver ? { libDriver: f.wooferDriver } : {}), type: 'sealed', volumeL: f.airL, plotRange: 'low', ...(f.type === 'coaxial' ? { voiceCoilLe: false } : {}) });
 }
 export function tweeterDesign(f: CarFront): Design {
   return sanitize({ ...DEFAULT_DESIGN, driverClass: f.tweeterDriver ? CUSTOM_CLASS : f.tweeterClass, ...(f.tweeterDriver ? { libDriver: f.tweeterDriver } : {}), type: 'sealed', volumeL: 0.5, plotRange: 'high' });

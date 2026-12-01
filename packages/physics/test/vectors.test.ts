@@ -936,6 +936,33 @@ describe('shared vectors', () => {
     }
   });
 
+  it('voice-coil inductance and port modes (v0.29, v0.30)', () => {
+    for (const id of [...ids('le_factor_')]) {
+      const v = vec(id).inputs;
+      const fac = P.leFactor(v.f!, P.cx(v.x0_re!, v.x0_im!), v.bl!, v.re!, v.le!);
+      expectVec(id, 're', fac.re);
+      expectVec(id, 'im', fac.im);
+    }
+    const lf = vec('duct_lf_b4').inputs;
+    const portB4 = { lengthM: lf.length!, areaM2: Math.PI * (lf.d_port! / 2) ** 2 };
+    for (const f of [15, 25, 40, 60]) {
+      const d = P.ventedDuct(f, spec, ref, (lf.vb_l! / 1000), portB4, lf.fb!);
+      expectVec('duct_lf_b4', `duct_db_${f}`, P.dB(P.abs(d.g)));
+      expectVec('duct_lf_b4', `lumped_db_${f}`, magDb(P.ventedG(f, lf.fs!, ref.qts, lf.vas_l! / lf.vb_l!, lf.fb!)));
+    }
+    const d7 = P.ventedDuct(25, spec, ref, lf.vb_l! / 1000, portB4, lf.fb!, 7);
+    expectVec('duct_lf_b4', 'duct_ql7_db_25', P.dB(P.abs(d7.g)));
+    expectVec('duct_lf_b4', 'lumped_ql7_db_25', magDb(P.ventedG(25, lf.fs!, ref.qts, lf.vas_l! / lf.vb_l!, lf.fb!, 7)));
+    const zi = vec('duct_zin_20hz').inputs;
+    const z = P.portImpedance(zi.f!, { lengthM: zi.length!, areaM2: zi.area! });
+    expectVec('duct_zin_20hz', 're', z.re);
+    expectVec('duct_zin_20hz', 'im', z.im);
+    const dm = vec('duct_mode').inputs;
+    expectVec('duct_mode', 'hz', P.portModeHz({ lengthM: dm.length!, areaM2: dm.area! }));
+    const gl = vec('duct_g_long_port').inputs;
+    for (const f of [100, 200, 300, 400, 800]) expectVec('duct_g_long_port', `db_${f}`, P.dB(P.abs(P.ventedDuct(f, spec, ref, gl.vb_l! / 1000, { lengthM: gl.length!, areaM2: Math.PI * (gl.d_port! / 2) ** 2 }, gl.fb!).g)));
+  });
+
   afterAll(() => {
     const missing = file.vectors.flatMap((v) => Object.keys(v.outputs).map((k) => `${v.id}.${k}`)).filter((k) => !asserted.has(k));
     expect(missing, 'vector outputs never asserted').toEqual([]);

@@ -2,6 +2,14 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.52.0 (2026-12-01)
+
+- **Voice-coil inductance in the response:** a switch on every design (under Poly fill on the box page, each driver slot of a home speaker and the car page). The coil's inductance now rolls the top of every box off, in the response, the cone displacement and the impedance, as it does in a real driver. A driver with no inductance in its data takes the generic estimate and the switch says so; a coaxial car front keeps none, since its own tweeter carries its top.
+- **Port as a tube:** the same place, for ported boxes. The port becomes a duct with the resonances of a real tube instead of one mass of air, with the same tuning and end corrections: in the bass it agrees with the lumped box to a fraction of a decibel (and with the box's leak, QL), and near a long port's own resonance the response shows the dip or bump.
+- **Port resonance, always:** a "Port resonance (the tube)" readout and a "pipe" line on the plots, and a warning when it falls inside what the box plays: below 250 Hz on the box page, below the band's crossover on the System page, with what shortens the tube.
+- **No saved number changes:** both switches are on for a new design (a starting point, the Brief, a wizard) and off in a design saved before 1.52. Three starting points are retuned so their bands still add at every crossover with the inductance in: roots dub, dancehall and micro stack have a band inverted or un-inverted, and the mini desktop stack's sub is 24 L (was 10) so its port tube rings above its crossover.
+- Shared physics spec v0.29 (voice-coil inductance: the exact factor `Z0 / (Z0 + s Le)`) and v0.30 (port modes), 411 vectors.
+
 ## 1.51.0 (2026-12-01)
 
 - **Directivity (home speaker):** a new Directivity tab. Each driver is a rigid piston the size of its cone at its place on the baffle, with the baffle's edge diffraction; the drivers add up with their crossover legs, trims, polarity and offsets, so their spacing lobes off axis. Horizontal and vertical **polar maps** (point at a cell to read it), a **spin** chart (on axis, listening window, early reflections, sound power and the predicted in-room response, as in the CTA-2034 method) and the **directivity indexes**. A crossover table gives each driver's own index at each crossover and warns when the two differ by more than 2 dB, with what to change. Works with Baffle set to Diffraction, or Off for a speaker in a wall.

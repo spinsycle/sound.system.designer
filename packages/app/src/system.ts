@@ -6,7 +6,7 @@
 import * as P from '@soundsystemdesigner/physics';
 import { type Units, fmt, num } from './units';
 import { type BuildOpts, DEFAULT_BUILD, DEFAULT_SHOP, type Shop, sanitizeBuild, sanitizeShop } from './build';
-import { DEFAULT_DESIGN, type Design, type HornDesign, type Range, REF_VOLTS, driverOf, rawEvaluator, sanitize } from './model';
+import { DEFAULT_DESIGN, type Design, type HornDesign, type Range, REF_VOLTS, driverOf, portModeOf, portModeWarning, rawEvaluator, sanitize } from './model';
 import { type BaffleGeo, type Loudspeaker, defaultSpeaker, sanitizeLoudspeaker } from './loudspeaker';
 import { type CarSub, DEFAULT_CAR, sanitizeCar } from './carsub';
 import { DEFAULT_INVOICE, type Invoice, sanitizeInvoice } from './pricing';
@@ -185,13 +185,15 @@ export const TEMPLATES: readonly Template[] = [
     label: 'Jamaican-style: roots dub stack',
     description: 'Four-way: a deep folded 21 in bass bin, 15 in mid bin, 8 in mid horn and a compression-driver horn; 90 Hz, 400 Hz and 2.5 kHz.',
     xover: [90, 400, 2500],
-    bands: [band(bin(4, 80, 450, 6000, 1.9)), band(bin(2, 48, 300, 2500, 0.6)), band(bin(5, 6.5, 80, 800, 0.12, true)), band(HF_HORN)],
+    // with the drivers' voice-coil inductance (1.52) the mid and the mid horn are inverted for the bands to add at every crossover
+    bands: [band(bin(4, 80, 450, 6000, 1.9)), band(bin(2, 48, 300, 2500, 0.6), { invert: true }), band(bin(5, 6.5, 80, 800, 0.12, true), { invert: true }), band(HF_HORN)],
   },
   {
     label: 'Jamaican-style: dancehall stack',
     description: 'Four-way: an 18 in scoop, 12 in mid bin, 6.5 in mid horn and a compression-driver horn; 100 Hz, 900 Hz and 3 kHz (above the mid horn flare cutoff of about 740 Hz).',
     xover: [100, 900, 3000],
-    bands: [band(scoop(3, 50, 600, 4000, 1.0, 54)), band(bin(1, 20, 250, 2000, 0.5)), band(bin(6, 4, 60, 900, 0.1, true)), band(HF_HORN)],
+    // the mid horn and the top are inverted (1.52): with the voice-coil inductance the bands add at every crossover that way
+    bands: [band(scoop(3, 50, 600, 4000, 1.0, 54)), band(bin(1, 20, 250, 2000, 0.5)), band(bin(6, 4, 60, 900, 0.1, true), { invert: true }), band(HF_HORN, { invert: true })],
   },
   {
     label: 'Jamaican-style: small set',
@@ -213,7 +215,7 @@ export const TEMPLATES: readonly Template[] = [
     xover: [500, 2800],
     lowestHz: 60,
     bands: [
-      band({ driverClass: cn('6.5 in sub'), type: 'ported', volumeL: 10, tuneHz: 55 }), // 10 L (was 6): room for a port at a clean air speed
+      band({ driverClass: cn('6.5 in sub'), type: 'ported', volumeL: 24, tuneHz: 55 }), // 24 L (was 10, and 6 before): room for a port at a clean air speed, and a short enough tube that its own resonance sits above the 500 Hz crossover (1.52)
       band(bin(cn('4 in mid'), 0.9, 15, 250, 0.2, true)),
       band(bin(cn('0.75 in compression'), 0.1, 2, 42, 0.06, true), { invert: true }),
     ],
@@ -234,7 +236,7 @@ export const TEMPLATES: readonly Template[] = [
     description: 'Two-way, smaller than a shoebox: a 5 in sealed mid-bass and a 0.75 in compression-driver horn, crossed at 2.8 kHz. Plays from about 200 Hz.',
     xover: [2800],
     lowestHz: 200,
-    bands: [band({ driverClass: cn('5 in mid'), type: 'sealed', volumeL: 1.5 }), band(bin(cn('0.75 in compression'), 0.1, 2, 42, 0.06, true), { invert: true })],
+    bands: [band({ driverClass: cn('5 in mid'), type: 'sealed', volumeL: 1.5 }), band(bin(cn('0.75 in compression'), 0.1, 2, 42, 0.06, true))],
   },
 ];
 
@@ -433,6 +435,8 @@ export function computeSystem(p: Project, geos?: readonly (BaffleGeo | null)[]):
     const b = perBand[k]!.b;
     const driver = driverOf(b.design);
     const l = v.limits;
+    const f1 = portModeOf(b.design);
+    if (f1 !== null && f1 < v.hiHz) warnings.push(`${v.name}: ${portModeWarning(`the port's own resonance is at ${fmt(f1, 0)} Hz, inside this band (it plays up to ${fmt(v.hiHz, 0)} Hz).`)}`);
     if (l.minLoadOhm < b.ampMinLoadOhm) warnings.push(`${v.name}: the load falls to ${fmt(l.minLoadOhm)} Ω, under the amp's ${fmt(b.ampMinLoadOhm)} Ω minimum. Wire the drivers differently or put fewer on the channel.`);
     if (l.ampV > l.heatV) warnings.push(`${v.name}: at full power the amp puts ${fmt((l.ampV / b.series) ** 2 / driver.re, 0)} W into each driver, rated ${fmt(driver.pe, 0)} W.`);
     if (l.ampV > l.excursionV)

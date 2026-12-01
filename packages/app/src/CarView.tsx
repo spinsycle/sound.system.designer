@@ -8,7 +8,7 @@ import { PAGE_TABS, shows } from './boxwizard';
 import { DriverPicker } from './drivers/DriverPicker';
 import { CAR_SUB_KINDS } from './drivers/pick';
 import { type DriverDb, emptyDb } from './drivers/library';
-import { Field, FillControl } from './BoxDesigner';
+import { Field, FillControl, ModelControl } from './BoxDesigner';
 import { BoardControls, DoubleBaffleControls, ExtraBraceControls, IsoControls, LayoutControls, PortControls } from './LayoutControls';
 import { BRACES, BUILD_RANGES } from './build';
 import { computeBuild } from './buildlist';
@@ -245,6 +245,7 @@ export function CarView({ project, onChange, db = emptyDb(), wiz }: { project: P
             </>
           )}
           <FillControl design={d} onChange={setDesign} idp="car-fill" />
+          <ModelControl design={d} onChange={setDesign} idp="car-model" />
           {(d.type === 'passive' || d.type === 'bandpass6' || d.type === 'bandpass8') && <Field id="car-ql" range={EXTRA_RANGES.qL} value={d.qL} onChange={(x) => setDesign({ qL: x })} />}
           {d.type === 'passive' &&
             (['sdpCm2', 'vapL', 'massG', 'xmaxMm'] as (keyof PassiveDesign)[]).map((k) => <Field key={k} id={`car-pr-${k}`} range={PR_RANGES[k]} value={d.pr[k]} onChange={(x) => setDesign({ pr: { ...d.pr, [k]: x } })} />)}

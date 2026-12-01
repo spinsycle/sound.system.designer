@@ -5,7 +5,7 @@ import * as X from '../src/compare';
 import { type DriverEntry, buildEntry, genericEntries } from '../src/drivers/entry';
 import * as M from '../src/model';
 
-const base = (over: Partial<M.Design> = {}): M.Design => M.sanitize({ ...M.DEFAULT_DESIGN, driverClass: 1, type: 'sealed', volumeL: 60, ...over });
+const base = (over: Partial<M.Design> = {}): M.Design => M.sanitize({ ...M.DEFAULT_DESIGN, voiceCoilLe: false, portModes: false, driverClass: 1, type: 'sealed', volumeL: 60, ...over });
 const mk = (over: Record<string, unknown>, id: string): DriverEntry => {
   const r = buildEntry({ fs: 38, re: 3.4, qes: 0.5, qms: 5, vasM3: 0.06, sd: 0.048, xmax: 0.008, pe: 400, kind: 'woofer', model: id, ...over } as never, id, '2026-11-23');
   if (!r.ok) throw new Error(r.errors.join());

@@ -268,6 +268,13 @@ export interface Design {
   fillPct: number;
   /** Poly fill switched on (1.31): off keeps the percentage but fills nothing. */
   fillOn: boolean;
+  /**
+   * The driver's voice-coil inductance in every response (1.52, spec v0.29): the generic estimate when the driver has none. A design saved
+   * before 1.52 keeps the resistive coil (off); a new one starts on.
+   */
+  voiceCoilLe: boolean;
+  /** A ported box's port as a duct with its own resonances (1.52, spec v0.30), not one lumped mass. Same rule: off in a saved design, on in a new one. */
+  portModes: boolean;
   pr: PassiveDesign;
   tl: TlDesign;
   bp6: Bp6Design;
@@ -383,6 +390,8 @@ export const DEFAULT_DESIGN: Design = {
   qL: 7,
   fillPct: 0,
   fillOn: false,
+  voiceCoilLe: true,
+  portModes: true,
   pr: { sdpCm2: 0, vapL: 0, massG: 0, xmaxMm: 12 },
   tl: tlSettingsFor(P.ALL_DRIVER_CLASSES[3]!, 'taper', 'extended', 'acousta'),
   bp6: { rearTuneHz: 45, rearPortDiameterCm: 12, loHz: 40, hiHz: 80 },
@@ -464,6 +473,10 @@ export function sanitize(input: unknown): Design {
   for (const k of Object.keys(EXTRA_RANGES) as ExtraField[]) out[k] = num(i[k], EXTRA_RANGES[k], k === 'qL' && Object.keys(i).length > 0 && !('qL' in i) ? 0 : d[k]);
   // a file from before 1.31 has no switch: its fill was on whenever it had some
   out.fillOn = typeof i.fillOn === 'boolean' ? i.fillOn : out.fillPct > 0;
+  // a stored design from before 1.52 has neither switch and keeps its simple model; one made from nothing (the defaults) starts with both on
+  const fresh = Object.keys(i).length === 0;
+  out.voiceCoilLe = typeof i.voiceCoilLe === 'boolean' ? i.voiceCoilLe : fresh ? d.voiceCoilLe : false;
+  out.portModes = typeof i.portModes === 'boolean' ? i.portModes : fresh ? d.portModes : false;
   const pr = obj(i.pr);
   out.pr = { ...d.pr };
   for (const k of Object.keys(PR_RANGES) as (keyof PassiveDesign)[]) out.pr[k] = num(pr[k], PR_RANGES[k], d.pr[k]);
@@ -702,6 +715,12 @@ function tlRaw(d: Design): (f: number) => Raw {
 /** The fill a design's response uses, 0 to 1 (1.31): only while switched on, and only sealed and ported boxes model it. */
 export const fillOf = (d: Design): number => (d.fillOn && (d.type === 'sealed' || d.type === 'ported') ? d.fillPct / 100 : 0);
 
+/** Where a box page takes a box to stop playing when it does not know its crossover, Hz (a subwoofer's usual top): a tube resonance below this is warned (1.52). */
+export const LONE_BOX_TOP_HZ = 250;
+/** The advice that follows a port-resonance warning: what shortens the tube, which lifts the resonance, and what damps it. */
+export const portModeWarning = (what: string): string =>
+  `${what} A tube that long rings there: it shows as a dip or bump and as a pipe note. A narrower port, a bigger box or a higher tuning make the tube shorter and raise it; fibre on the wall opposite the port damps it.`;
+
 /** A ported box as its filled air behaves (1.31): bigger, the same port tuned lower, more loss. Unchanged with no fill. */
 function ventedAsFilled(d: Design): Design {
   const fill = fillOf(d);
@@ -848,6 +867,10 @@ function directRaw(d: Design): (f: number) => Raw {
   if (d.type === 'tline' || d.type === 'tqwt') return tlRaw(d);
   if (d.type === 'sealed' && fillOf(d) > 0) return sealedFilledRaw(d);
   if (d.type === 'ported') d = ventedAsFilled(d);
+  if (d.type === 'ported' && d.portModes) {
+    const duct = ductRaw(d);
+    if (duct) return duct;
+  }
   const box: P.BoxParams = { driver: driverOf(d), type: d.type === 'horn' ? 'sealed' : (d.type as P.BoxType), volumeL: d.volumeL, tuneHz: d.tuneHz, frontVolumeL: d.frontVolumeL, hornThroatCm2: 600, hornMouthCm2: 4000, hornLengthM: 1, ...(d.qL > 0 ? { qL: d.qL } : {}) };
   return (f) => ({ g: P.boxResponse(box, f), x: P.boxDisplacement(box, f), z: P.boxImpedance(box, f) });
 }
@@ -891,9 +914,48 @@ export function hornGeometry(d: Design, wallM = DEFAULT_WALL_M): { flare: P.Flar
  * worked out once, so call this once and reuse the function across frequencies.
  */
 export function rawEvaluator(d: Design, wallM = DEFAULT_WALL_M): (f: number) => Raw {
-  if (d.type !== 'horn') return directRaw(d);
+  if (d.type !== 'horn') return withLe(d, directRaw(d));
   const g = hornGeometry(d, wallM);
-  return hornRaw(d, g.built ?? g.ideal);
+  return withLe(d, hornRaw(d, g.built ?? g.ideal));
+}
+
+/**
+ * The same box with the driver's voice-coil inductance in it (1.52, spec v0.29) while `voiceCoilLe` is on: every output takes the factor
+ * Z0 / (Z0 + s Le) and the impedance is Z0 + s Le. A driver with no inductance of its own takes the generic estimate.
+ */
+function withLe(d: Design, raw: (f: number) => Raw): (f: number) => Raw {
+  if (!d.voiceCoilLe) return raw;
+  const driver = driverOf(d);
+  const le = driver.le ?? P.estimateLeH(driver);
+  const bl = P.deriveDriver(driver).bl;
+  return (f) => {
+    const r = raw(f);
+    const k = P.leFactor(f, r.x, bl, driver.re, le);
+    return { g: P.mul(r.g, k), x: P.mul(r.x, k), z: P.impedanceFromDisplacement(f, r.x, bl, driver.re, le) };
+  };
+}
+
+/** A ported box with its port as a duct (1.52, spec v0.30); null when the port does not fit (its length is negative), so the lumped box stands. */
+function ductRaw(d: Design): ((f: number) => Raw) | null {
+  const driver = driverOf(d);
+  const r = P.deriveDriver(driver);
+  const lengthM = portLengthOf(d, d.volumeL);
+  if (!(lengthM > 0)) return null;
+  const port: P.DuctPort = { lengthM, areaM2: portAreaM2(d) };
+  const vb = d.volumeL / 1000;
+  const ql = d.qL > 0 ? d.qL : undefined;
+  return (f) => {
+    const { g, x } = P.ventedDuct(f, driver, r, vb, port, d.tuneHz, ql);
+    return { g, x, z: P.impedanceFromDisplacement(f, x, r.bl, driver.re, driver.le) };
+  };
+}
+
+/** The tube's first resonance, Hz, for a ported design (its port as cut, after the fill's adjustment of the tuning); null when the port does not fit. */
+export function portModeOf(d: Design): number | null {
+  if (d.type !== 'ported') return null;
+  const e = ventedAsFilled(d);
+  const lengthM = portLengthOf(e, e.volumeL);
+  return lengthM > 0 ? P.portModeHz({ lengthM, areaM2: portAreaM2(e) }) : null;
 }
 
 /** Everything the plots show at one frequency. compute() maps this over the plot frequencies. */
@@ -1012,6 +1074,13 @@ export function compute(input: Design, wallM = DEFAULT_WALL_M, portPowerW = inpu
     if (lengthCm <= 0)
       warnings.push(`A ${portLabel(d)} port cannot tune ${fmt(chamberL)} L to ${fmt(d.tuneHz)} Hz: the length comes out negative. Use a narrower port, a smaller chamber or a lower tuning.`);
     markers.push({ f: d.tuneHz, label: 'fb' });
+    // the tube's own resonance (1.52, spec v0.30): always shown, whether or not the response models it
+    if (lengthCm > 0) {
+      const f1 = P.portModeHz({ lengthM: lengthCm / 100, areaM2: portAreaM2(d) });
+      extras.push({ label: 'Port resonance (the tube)', value: `${fmt(f1, 0)} Hz` });
+      markers.push({ f: f1, label: 'pipe' });
+      if (f1 < LONE_BOX_TOP_HZ) warnings.push(portModeWarning(`The port's own resonance is at ${fmt(f1, 0)} Hz, inside what a box is asked to play (up to ${LONE_BOX_TOP_HZ} Hz here).`));
+    }
     // Cookbook p. 69-71: smallest vent from the displacement volume, and the cone-to-vent area ratio
     const vd = P.displacementVolume(driver);
     const dMin = P.minVentDiameterM(vd, d.tuneHz);
@@ -1031,7 +1100,7 @@ export function compute(input: Design, wallM = DEFAULT_WALL_M, portPowerW = inpu
   if (d.type === 'horn') {
     const g = hornGeometry(d, wallM);
     const sim = (joints: readonly P.Joint[]): Record<keyof Point, number[]> => {
-      const raw = hornRaw(d, joints);
+      const raw = withLe(d, hornRaw(d, joints));
       return curvesOf(freqs.map((f) => toPoint(raw, d, f)));
     };
     curves = sim(g.built ?? g.ideal);
@@ -1095,7 +1164,7 @@ export function compute(input: Design, wallM = DEFAULT_WALL_M, portPowerW = inpu
     notes.push(`One-dimensional lossless model: no bends, half-space radiation. The response is radiated power, with no directivity: a real horn is louder than this on its axis above about ${fmt(trustHz, 0)} Hz (where this mouth starts to beam), and the plane-wave model is least sure up there.`);
     if (d.driverClass === HF_CLASS) notes.push('Compression drivers rarely publish Thiele-Small values. The "1 in HF" class is a stand-in, so read this response as a sketch.');
   } else {
-    const raw = directRaw(d);
+    const raw = withLe(d, directRaw(d));
     curves = curvesOf(freqs.map((f) => toPoint(raw, d, f)));
     if (d.type === 'sealed') {
       const s = P.sealedFilled(driver.fs, derived.qts, driver.vasM3, vb, fillOf(d));

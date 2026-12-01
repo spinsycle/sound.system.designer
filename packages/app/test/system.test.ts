@@ -16,7 +16,7 @@ const vec = (id: string): Vector => file.vectors.find((x) => x.id === id)!;
 
 const ref = vec('driver_derived');
 const custom = { fsHz: ref.inputs.fs!, qts: ref.outputs.qts!, qms: ref.inputs.qms!, vasL: ref.inputs.vas_m3! * 1000, sdCm2: ref.inputs.sd_m2! * 1e4, reOhm: ref.inputs.re!, xmaxMm: 10, powerW: 100 };
-const sealed = (volumeL: number): M.Design => ({ ...M.DEFAULT_DESIGN, driverClass: M.CUSTOM_CLASS, custom, type: 'sealed', volumeL });
+const sealed = (volumeL: number): M.Design => ({ ...M.DEFAULT_DESIGN, voiceCoilLe: false, portModes: false, driverClass: M.CUSTOM_CLASS, custom, type: 'sealed', volumeL });
 const band = (design: M.Design, more: Partial<S.Band> = {}): S.Band => ({ design, count: 1, series: 1, perBox: 1, ampPowerW: 500, ampLoadOhm: 4, ampMinLoadOhm: 2, build: { rw: 1, rh: 1.5, rd: 1, brace: 'none' }, trimDb: 0, delayMs: 0, invert: false, solo: false, mute: false, ...more });
 const project = (bands: S.Band[], more: Partial<S.Project> = {}): S.Project =>
   S.sanitizeProject({ ...S.DEFAULT_PROJECT, nBands: bands.length, bands: [...bands, ...S.DEFAULT_PROJECT.bands.slice(bands.length)], ...more });
@@ -42,8 +42,8 @@ describe('system level', () => {
 
   it('with bands levelled by sensitivity, the shape is the library systemResponse (the plugin-parity function)', () => {
     // 18 in ported sub and 12 in sealed top, trimmed so both reference pressures are equal: what the plugin sums
-    const sub = M.sanitize({ ...M.DEFAULT_DESIGN, driverClass: 3, type: 'ported', volumeL: 150, tuneHz: 40 });
-    const top = M.sanitize({ ...M.DEFAULT_DESIGN, driverClass: 1, type: 'sealed', volumeL: 60 });
+    const sub = M.sanitize({ ...M.DEFAULT_DESIGN, voiceCoilLe: false, portModes: false, driverClass: 3, type: 'ported', volumeL: 150, tuneHz: 40 });
+    const top = M.sanitize({ ...M.DEFAULT_DESIGN, voiceCoilLe: false, portModes: false, driverClass: 1, type: 'sealed', volumeL: 60 });
     const pSub = P.referencePressure(M.driverOf(sub), S.REF_VOLTS);
     const pTop = P.referencePressure(M.driverOf(top), S.REF_VOLTS);
     const trimTop = 20 * Math.log10(pSub / pTop);
