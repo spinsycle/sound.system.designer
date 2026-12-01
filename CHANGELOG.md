@@ -2,6 +2,12 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.49.1 (2026-12-01)
+
+- **Web app keeps your work:** the browser version now always runs at `http://127.0.0.1:47474/`, so projects, the library, the driver database, the price list and settings saved in the browser are there the next time. Before, each start used a new address and the browser treated it as a new site with nothing saved. Starting the app again while the last copy is still closing opens the page on that copy.
+- **Security:** the web app answers only requests addressed to itself (a website cannot reach it through a renamed address) and sends the same content security policy as the desktop window. The desktop window may only contact Ollama's own port, 11434, on this computer; the Brief's address must use that port.
+- Test tools updated (vitest 5); no known vulnerabilities in the app's or the tools' packages. No change to designs, results or project files.
+
 ## 1.49.0 (2026-12-01)
 
 - **Resize box:** a new button above the 3D view. On, a click on a wall picks it, with one arrow to move it in or out and a field for the outside size that way. The box keeps its air: the width, height or depth you have not locked change together to make up for it, and **Lock** keeps any of them where they are (with two locked, the app asks to unlock one). **Put back** undoes the resizes.
