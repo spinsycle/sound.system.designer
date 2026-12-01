@@ -49,7 +49,7 @@ describe('desktop shell', () => {
     const http = cap.permissions.find((p): p is { identifier: string; allow: { url: string }[] } => typeof p !== 'string' && p.identifier === 'http:default')!;
     expect(http.allow.map((a) => a.url).sort()).toEqual(['http://127.0.0.1:11434/*', 'http://localhost:11434/*']);
     const plain = cap.permissions.filter((p): p is string => typeof p === 'string');
-    expect(plain).toEqual(['core:default', 'dialog:allow-save', 'dialog:allow-open', 'fs:allow-write-text-file', 'fs:allow-read-text-file']);
+    expect(plain).toEqual(['core:default', 'dialog:allow-save', 'dialog:allow-open', 'fs:allow-write-text-file', 'fs:allow-write-file', 'fs:allow-read-text-file']);
     expect(cap.windows).toEqual(['main']);
   });
 

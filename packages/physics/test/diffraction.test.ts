@@ -41,3 +41,40 @@ describe('baffle diffraction (v0.27)', () => {
     expect(peak).toBeLessThan(P.C / 0.2 * 1.3);
   });
 });
+
+describe('directivity (v0.28)', () => {
+  const s = P.edgeSources(rect(0.25, 0.4), 0.125, 0.1)!;
+  it('on axis equals the on-axis diffraction for any piston size', () => {
+    for (const f of [200, 1500, 6000]) for (const ka of [0, 2, 9]) {
+      const a = P.offAxis(f, s, P.direction('hor', 0), ka);
+      const b = P.diffraction(f, s);
+      expect(a.re).toBeCloseTo(b.re, 12);
+      expect(a.im).toBeCloseTo(b.im, 12);
+    }
+  });
+  it('far below the baffle size it is 0.5 in every direction, front and back', () => {
+    for (const plane of ['hor', 'ver'] as const) for (const deg of P.ORBIT_DEGS) expect(P.abs(P.offAxis(0.3, s, P.direction(plane, deg), 0))).toBeCloseTo(0.5, 2);
+  });
+  it('a big piston beams: 60 degrees off axis is well down at high ka', () => {
+    expect(P.abs(P.offAxis(5000, s, P.direction('hor', 60), 6))).toBeLessThan(0.4);
+  });
+  it('directions: horizontal turns to +x, vertical turns up (-y), 180 is behind', () => {
+    expect(P.direction('hor', 90).x).toBeCloseTo(1, 12);
+    expect(P.direction('ver', 90).y).toBeCloseTo(-1, 12);
+    expect(P.direction('hor', 180).z).toBeCloseTo(-1, 12);
+  });
+  it('the spin of a source equal all round is flat; groups and points are the standard counts', () => {
+    const o = P.spin(() => 1);
+    for (const v of Object.values(o)) expect(v).toBeCloseTo(1, 12);
+    expect([P.LW_POINTS.length, P.ER_GROUPS.map((g) => g.length)]).toEqual([9, [3, 3, 7, 10, 3]]);
+    const keys = new Set(P.SPIN_POINTS.map((x) => `${x.plane}${x.deg}`));
+    expect(keys.size).toBe(70);
+    for (const g of [P.LW_POINTS, ...P.ER_GROUPS]) for (const x of g) expect(keys.has(`${x.plane}${x.deg}`) || (x.plane === 'ver' && (x.deg === 0 || x.deg === 180))).toBe(true);
+  });
+  it('a source only in front has a sound power 3 dB under its listening window at low ka', () => {
+    const o = P.spin((plane, deg) => (P.direction(plane, deg).z >= 0 ? 1 : 0));
+    expect(P.dB(o.sp)).toBeGreaterThan(-3.3);
+    expect(P.dB(o.sp)).toBeLessThan(-2.5);
+    expect(o.lw).toBeCloseTo(1, 12);
+  });
+});

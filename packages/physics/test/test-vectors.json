@@ -8579,6 +8579,206 @@
       "tol": {
         "abs": 1e-09
       }
+    },
+    {
+      "id": "j1_values",
+      "desc": "Bessel J1 by the trapezoid rule on its integral, at x = 1, 3.8317059702 (its first zero), 10 and 60",
+      "inputs": {
+        "x1": 1.0,
+        "x2": 3.8317059702,
+        "x3": 10.0,
+        "x4": 60.0
+      },
+      "outputs": {
+        "j1_1": 0.4400505857449335,
+        "j1_2": 3.025627412752999e-12,
+        "j1_3": 0.04347274616886136,
+        "j1_4": 0.04659838375815409
+      },
+      "tol": {
+        "abs": 1e-12
+      }
+    },
+    {
+      "id": "piston_d_ka3_30",
+      "desc": "Rigid piston in an infinite baffle, ka = 3.0, 30.0 degrees off axis: 2 J1(x)/x",
+      "inputs": {
+        "ka": 3.0,
+        "deg": 30.0
+      },
+      "outputs": {
+        "d": 0.7439153438801329
+      },
+      "tol": {
+        "abs": 1e-12
+      }
+    },
+    {
+      "id": "piston_d_ka10_60",
+      "desc": "Rigid piston in an infinite baffle, ka = 10.0, 60.0 degrees off axis: 2 J1(x)/x",
+      "inputs": {
+        "ka": 10.0,
+        "deg": 60.0
+      },
+      "outputs": {
+        "d": 0.06264064822988656
+      },
+      "tol": {
+        "abs": 1e-12
+      }
+    },
+    {
+      "id": "spin_weights",
+      "desc": "Sound-power weights of one point at 0, 10, 90 and 180 degrees from the axis (solid angle of its band over 4 pi, shared by the points on the band), and their sum over the 70 points",
+      "inputs": {
+        "n": 70
+      },
+      "outputs": {
+        "w0": 0.0019026509541272274,
+        "w10": 0.0037836089753346546,
+        "w90": 0.02178893568691455,
+        "w180": 0.0019026509541272274,
+        "total": 1.0
+      },
+      "tol": {
+        "abs": 1e-15
+      }
+    },
+    {
+      "id": "spin_piston_ka2",
+      "desc": "Spin of a rigid piston in an infinite baffle (nothing behind it) at ka = 2: listening window, early reflections, sound power and predicted in-room response, as pressure relative to on axis",
+      "inputs": {
+        "ka": 2.0
+      },
+      "outputs": {
+        "lw": 0.9549396687110463,
+        "er": 0.7625798888980366,
+        "sp": 0.5225444655315417,
+        "pir": 0.6967386359930713
+      },
+      "tol": {
+        "abs": 1e-12
+      }
+    },
+    {
+      "id": "offaxis_hor30_2000",
+      "desc": "Off-axis response of a 12.5 mm radius piston on the 0.2 x 0.3 m baffle (source 0.1 across, 0.08 down), hor 30 degrees, 2000.0 Hz, relative to on axis in an infinite baffle",
+      "inputs": {
+        "f": 2000.0,
+        "sx": 0.1,
+        "sy": 0.08,
+        "step": 0.005,
+        "edge_radius": 0.0,
+        "radius": 0.0125,
+        "deg": 30.0,
+        "ver": 0.0,
+        "x0": 0.0,
+        "y0": 0.0,
+        "x1": 0.2,
+        "y1": 0.0,
+        "x2": 0.2,
+        "y2": 0.3,
+        "x3": 0.0,
+        "y3": 0.3
+      },
+      "outputs": {
+        "re": 1.0662480172512543,
+        "im": 0.07667248743594389,
+        "db": 0.5795636227210388
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "offaxis_ver_m40_3000",
+      "desc": "Off-axis response of a 12.5 mm radius piston on the 0.2 x 0.3 m baffle (source 0.1 across, 0.08 down), ver -40 degrees, 3000.0 Hz, relative to on axis in an infinite baffle",
+      "inputs": {
+        "f": 3000.0,
+        "sx": 0.1,
+        "sy": 0.08,
+        "step": 0.005,
+        "edge_radius": 0.0,
+        "radius": 0.0125,
+        "deg": -40.0,
+        "ver": 1.0,
+        "x0": 0.0,
+        "y0": 0.0,
+        "x1": 0.2,
+        "y1": 0.0,
+        "x2": 0.2,
+        "y2": 0.3,
+        "x3": 0.0,
+        "y3": 0.3
+      },
+      "outputs": {
+        "re": 0.9655055938401756,
+        "im": -0.09322944563291752,
+        "db": -0.2645986345472021
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "offaxis_hor150_500",
+      "desc": "Off-axis response of a 12.5 mm radius piston on the 0.2 x 0.3 m baffle (source 0.1 across, 0.08 down), hor 150 degrees, 500.0 Hz, relative to on axis in an infinite baffle",
+      "inputs": {
+        "f": 500.0,
+        "sx": 0.1,
+        "sy": 0.08,
+        "step": 0.005,
+        "edge_radius": 0.0,
+        "radius": 0.0125,
+        "deg": 150.0,
+        "ver": 0.0,
+        "x0": 0.0,
+        "y0": 0.0,
+        "x1": 0.2,
+        "y1": 0.0,
+        "x2": 0.2,
+        "y2": 0.3,
+        "x3": 0.0,
+        "y3": 0.3
+      },
+      "outputs": {
+        "re": 0.16473272687976542,
+        "im": -0.38648330596973096,
+        "db": -7.532399928028726
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "offaxis_hor0_4000",
+      "desc": "Off-axis response of a 12.5 mm radius piston on the 0.2 x 0.3 m baffle (source 0.1 across, 0.08 down), hor 0 degrees, 4000.0 Hz, relative to on axis in an infinite baffle",
+      "inputs": {
+        "f": 4000.0,
+        "sx": 0.1,
+        "sy": 0.08,
+        "step": 0.005,
+        "edge_radius": 0.0,
+        "radius": 0.0125,
+        "deg": 0.0,
+        "ver": 0.0,
+        "x0": 0.0,
+        "y0": 0.0,
+        "x1": 0.2,
+        "y1": 0.0,
+        "x2": 0.2,
+        "y2": 0.3,
+        "x3": 0.0,
+        "y3": 0.3
+      },
+      "outputs": {
+        "re": 0.9788922291871498,
+        "im": 0.14522375838604626,
+        "db": -0.09075404317356735
+      },
+      "tol": {
+        "abs": 1e-09
+      }
     }
   ]
 }

@@ -43,6 +43,11 @@ export interface BuildOpts {
   driverAt?: DriverAt[];
   /** Board per panel (1.48), mm: a wall left out is the project's wall material. Rectangular boxes and the car wedge. */
   wallMm?: WallMm;
+  /**
+   * A PA band's baffle in the system sum (1.51): absent, half space (a box on the ground or in a stack, as before); 'diffraction', a
+   * free-standing box (a top on a pole) with the edge diffraction from where its drivers sit; 'step', the width-only shelf.
+   */
+  baffle?: 'diffraction' | 'step';
 }
 
 /** The panels that can take their own board (1.48). */
@@ -214,6 +219,7 @@ export function sanitizeBuild(input: unknown): BuildOpts {
     ...sanitizeExtraBraces(i.extraBraces),
     ...sanitizeDriverAt(i.driverAt),
     ...sanitizeWallMm(i.wallMm),
+    ...(i.baffle === 'diffraction' || i.baffle === 'step' ? { baffle: i.baffle } : {}),
   };
 }
 

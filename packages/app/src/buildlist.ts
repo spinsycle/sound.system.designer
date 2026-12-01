@@ -1704,12 +1704,34 @@ export function speakerBaffle(p: Project): BaffleGeo | null {
   const front = wallsWithHoles(c).find((w) => w.wall === 'front');
   const layout = arrangementOf(sp.arrangement).layout;
   const spots = (front?.holes ?? []).filter((h) => h.kind === 'driver' && h.dk !== undefined && h.dk < layout.length).map((h) => ({ slot: layout[h.dk!]!, x: h.cx, y: h.cy }));
+  return { outline: frontOutline(c), spots };
+}
+
+/** A cabinet's front baffle outline, outside, m from the top-left: a tower's narrows towards the top; a plan trapezoid's front is its wide end. */
+function frontOutline(c: Cabinet): [number, number][] {
   const tg = c.taper;
   const w = tg ? tg.wideO : c.geometry.wO;
   const h = c.geometry.hO;
-  // a tower's baffle narrows towards the top; a plan trapezoid's front is its wide end, a rectangle
-  const outline: [number, number][] = tg?.axis === 'height' ? [[(w - tg.narrowO) / 2, 0], [(w + tg.narrowO) / 2, 0], [w, h], [0, h]] : [[0, 0], [w, 0], [w, h], [0, h]];
-  return { outline, spots };
+  return tg?.axis === 'height' ? [[(w - tg.narrowO) / 2, 0], [(w + tg.narrowO) / 2, 0], [w, h], [0, h]] : [[0, 0], [w, 0], [w, h], [0, h]];
+}
+
+/**
+ * Each active PA band's front baffle for the system sum (1.51), when the band asks for a baffle model: the outline and its drivers'
+ * centres (slot 0), as the cut list places them. Null for a band without one, and for a horn, a folded horn, a line or a baffle facing
+ * the floor (no flat front baffle with the drivers on it).
+ */
+export function bandBaffles(p: Project): (BaffleGeo | null)[] {
+  return p.bands.slice(0, p.nBands).map((b, k) => {
+    if (!b.build.baffle) return null;
+    const bb = fitBand(b, bandName(p.nBands, k), p.shop, p.units);
+    const c = bb.cabinets[0];
+    // a folded horn's driver can sit on its front, in its chamber; a straight horn's sits on a board inside its horn box, so no front holes
+    if (!c || c.fold || c.column || c.wedge || c.facing === 'down') return null;
+    if (b.build.driverAt?.length && !isIso(b.design)) placeDrivers(c, b.build.driverAt, bb.name, p.units, []);
+    const front = wallsWithHoles(c).find((w) => w.wall === 'front');
+    const spots = (front?.holes ?? []).filter((h) => h.kind === 'driver').map((h) => ({ slot: 0, x: h.cx, y: h.cy }));
+    return spots.length ? { outline: frontOutline(c), spots } : null;
+  });
 }
 
 /** The car subwoofer with its port sized for air speed (1.20): at the amplifier's power shared over the subs, 17 m/s and up to 30 where the tube does not fit the box. */

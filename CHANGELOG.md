@@ -2,6 +2,14 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.51.0 (2026-12-01)
+
+- **Directivity (home speaker):** a new Directivity tab. Each driver is a rigid piston the size of its cone at its place on the baffle, with the baffle's edge diffraction; the drivers add up with their crossover legs, trims, polarity and offsets, so their spacing lobes off axis. Horizontal and vertical **polar maps** (point at a cell to read it), a **spin** chart (on axis, listening window, early reflections, sound power and the predicted in-room response, as in the CTA-2034 method) and the **directivity indexes**. A crossover table gives each driver's own index at each crossover and warns when the two differ by more than 2 dB, with what to change. Works with Baffle set to Diffraction, or Off for a speaker in a wall.
+- **Export for VituixCAD:** a .zip with every driver alone in its box at every 10 degrees of both planes (`<name>_hor_deg+30.frd`), each group's impedance (`.zma`) and a readme with each driver's X, Y and Z for VituixCAD's Drivers tab.
+- **PA bands:** a **Baffle in the system** setting on the box page's Layout tab. On the ground or stacked (half space) is the default and how every PA box was taken before; Free-standing (diffraction, or the simple step) puts the box's baffle into the system's sum, for a top on a pole. Horns, lines, wedges and boxes facing down stay in half space.
+- Sound power and the in-room curve are estimates: the 70 directions are weighted by the part of the sphere each stands for, worked out from the geometry (the standard's own table was not available to check against). Shared physics spec v0.28 (402 vectors).
+- The desktop app may now write a binary file (the .zip), still only the file you pick in the Save dialog. No change to project files or to any saved design's numbers.
+
 ## 1.50.0 (2026-12-01)
 
 - **Baffle diffraction (home speaker):** the Baffle setting has three choices. **Diffraction**, the default for new speakers, works out how each driver's sound bends round the baffle's edges from where the cut list puts it (drivers moved in the 3D view included): the same 6 dB baffle step in the bass, and above it the ripple a real baffle gives, so a tweeter's place on the baffle now shows in the response. A tower's baffle narrows towards the top and is modelled that way. **Edge round-over** (0 to 50 mm) weakens the ripple; it is an approximation. **Simple step** is the width-only shelf of earlier versions, and **Off** is for an in-wall speaker.

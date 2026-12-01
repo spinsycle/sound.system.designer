@@ -1,13 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the main window may do: its own events, pick files to save or open, read and write only the files it picked, and talk to Ollama on this machine on its own port (11434) only.",
+  "description": "What the main window may do: its own events, pick files to save or open, read and write (text, or bytes for a .zip) only the files it picked, and talk to Ollama on this machine on its own port (11434) only.",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "dialog:allow-save",
     "dialog:allow-open",
     "fs:allow-write-text-file",
+    "fs:allow-write-file",
     "fs:allow-read-text-file",
     {
       "identifier": "http:default",

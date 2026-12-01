@@ -39,6 +39,10 @@ export interface ChartProps {
   /** Index into freqs under the pointer, shared by every chart; null when the pointer is elsewhere. */
   hover: number | null;
   onHover: (index: number | null) => void;
+  /** Names the main curve in the legend (it is otherwise named by the title). */
+  mainLabel?: string;
+  /** A class on the figure, for a chart styled apart (1.51: the spin chart). */
+  className?: string;
 }
 
 export function Chart(p: ChartProps) {
@@ -81,7 +85,7 @@ export function Chart(p: ChartProps) {
   const hv = p.hover === null ? null : { f: p.freqs[p.hover]!, v: p.values[p.hover]! };
 
   return (
-    <figure className="chart">
+    <figure className={p.className ? `chart ${p.className}` : 'chart'}>
       <figcaption>
         <span>{p.title}</span>
         <span className="chart-readout">{hv ? `${hv.f < 100 ? hv.f.toFixed(1) : hv.f.toFixed(0)} Hz: ${hv.v.toFixed(Math.abs(hv.v) < 100 ? 2 : 0)} ${p.unit}` : p.unit}</span>
@@ -133,6 +137,14 @@ export function Chart(p: ChartProps) {
       </div>
       {p.overlays && p.overlays.length > 0 && (
         <ul className="legend">
+          {p.mainLabel && (
+            <li>
+              <svg viewBox="0 0 26 6" aria-hidden="true">
+                <line className="curve" x1="0" x2="26" y1="3" y2="3" />
+              </svg>
+              {p.mainLabel}
+            </li>
+          )}
           {p.overlays.map((o) => (
             <li key={o.label}>
               <svg viewBox="0 0 26 6" aria-hidden="true">

@@ -41,6 +41,10 @@ import { type Project, sanitizeProject } from './system';
 import { ViewerDock } from './Viewer3D';
 import { Choice, DesignPage, Section, Notes, type StripItem, useLocalize, useTab, usePrinting } from './ui';
 import { speakerBaffle } from './buildlist';
+import { directivityBlocked, speakerDirectivity, vituixFiles } from './directivity';
+import { saveBytes, savedMessage } from './desktop';
+import { PolarMap } from './PolarMap';
+import { zipFiles } from './zip';
 
 /** The box kinds a speaker slot is built as. */
 const SLOT_BOXES = [
@@ -59,8 +63,22 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
   const sp = project.speaker;
   const arr = arrangementOf(sp.arrangement);
   // the baffle's layout only matters to the diffraction model (1.50); building it costs a cabinet layout, so only then
-  const geo = useMemo(() => (sp.baffleStep && sp.diffraction ? speakerBaffle(project) : null), [project, sp.baffleStep, sp.diffraction]);
+  // the Directivity tab (1.51) needs the layout whatever the baffle model; it is computed only while that tab shows
+  const showDir = v('directivity');
+  const needGeo = (sp.baffleStep && !!sp.diffraction) || showDir;
+  const layout = useMemo(() => (needGeo ? speakerBaffle(project) : null), [project, needGeo]);
+  const geo = sp.baffleStep && sp.diffraction ? layout : null;
   const c = useMemo(() => computeLoudspeaker(sp, geo), [sp, geo]);
+  const blocked = showDir ? directivityBlocked(sp, layout) : null;
+  const dir = useMemo(() => (showDir && !blocked && layout ? speakerDirectivity(sp, layout) : null), [showDir, blocked, sp, layout]);
+  const [dirHover, setDirHover] = useState<number | null>(null);
+  const [exportMsg, setExportMsg] = useState('');
+  const exportVituix = async (): Promise<void> => {
+    if (!layout) return;
+    const name = project.name || 'speaker';
+    const r = await saveBytes(`${name.replace(/[^A-Za-z0-9 _-]+/g, '') || 'speaker'} VituixCAD.zip`, zipFiles(vituixFiles(sp, layout, name)), 'application/zip');
+    setExportMsg(savedMessage(r));
+  };
 
   const setSpeaker = (next: Loudspeaker): void => onChange(sanitizeProject({ ...project, speaker: sanitizeLoudspeaker(next) }));
   const set = (patch: Partial<Loudspeaker>): void => setSpeaker({ ...sp, ...patch });
@@ -82,7 +100,8 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
       tabs={wiz ? undefined : PAGE_TABS.speaker}
       tab={tab}
       onTab={setTab}
-      viewer={<ViewerDock project={project} focusBand={0} onChange={onChange} />}
+      // the Directivity tab (1.51) gives the right side to its plots
+      viewer={showDir && !wiz ? undefined : <ViewerDock project={project} focusBand={0} onChange={onChange} />}
       strip={strip}
       left={
         <>
@@ -316,6 +335,65 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
           })}
         </div>
         )}
+        {showDir && (
+          <Section title="Directivity">
+            {blocked ? (
+              <>
+                <p className="hint">{blocked}</p>
+                {baffleModelOf(sp) === 'step' && (
+                  <button type="button" onClick={() => setSpeaker(withBaffleModel(sp, 'diffraction'))}>
+                    Use Diffraction
+                  </button>
+                )}
+              </>
+            ) : (
+              dir && (
+                <>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th className="left">Crossover</th>
+                        <th>Lower DI</th>
+                        <th>Upper DI</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {dir.steps.map((s) => (
+                        <tr key={`${s.lower}-${s.upper}`}>
+                          <td className="left">
+                            {s.lower} / {s.upper}, {Math.round(s.hz)} Hz
+                          </td>
+                          <td>{s.lowerDi.toFixed(1)} dB</td>
+                          <td>{s.upperDi.toFixed(1)} dB</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {dir.warnings.length > 0 && (
+                    <ul className="warnings">
+                      {dir.warnings.map((w) => (
+                        <li key={w}>{w}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <PolarMap title="Horizontal" freqs={dir.freqs} degs={P.ORBIT_DEGS} db={dir.hor} on={dir.on} />
+                  <PolarMap title="Vertical (up is positive)" freqs={dir.freqs} degs={P.ORBIT_DEGS} db={dir.ver} on={dir.on} />
+                  <button type="button" onClick={() => void exportVituix()}>
+                    Export for VituixCAD (.zip)
+                  </button>
+                  {exportMsg && <p className="hint">{exportMsg}</p>}
+                  <Notes>
+                    <ul>
+                      {dir.notes.map((n) => (
+                        <li key={n}>{n}</li>
+                      ))}
+                    </ul>
+                  </Notes>
+                </>
+              )
+            )}
+          </Section>
+        )}
         </>
       }
       charts={
@@ -334,6 +412,45 @@ export function SpeakerView({ project, onChange, db = emptyDb(), wiz }: { projec
           hover={hover}
           onHover={setHover}
         />
+        )}
+        {showDir && dir && (
+          <>
+            <Chart
+              className="spin"
+              title="Spin (estimated)"
+              unit="dB SPL"
+              mainLabel="On axis"
+              freqs={dir.freqs}
+              values={dir.on}
+              overlays={[
+                { label: 'Listening window', values: dir.lw, className: 'overlay band-line spin-0' },
+                { label: 'Early reflections', values: dir.er, className: 'overlay band-line spin-1' },
+                { label: 'Sound power', values: dir.sp, className: 'overlay band-line spin-2' },
+                { label: 'In-room (predicted)', values: dir.pir, className: 'overlay band-line spin-3' },
+              ]}
+              yMin={Math.ceil((Math.max(...dir.on) + 3) / 10) * 10 - 50}
+              yMax={Math.ceil((Math.max(...dir.on) + 3) / 10) * 10}
+              yStep={10}
+              vLines={c.xover.slice(0, nCross).map((f, k) => ({ f, label: `x${k + 1}` }))}
+              hover={dirHover}
+              onHover={setDirHover}
+            />
+            <Chart
+              className="spin"
+              title="Directivity index"
+              unit="dB"
+              mainLabel="Sound power DI"
+              freqs={dir.freqs}
+              values={dir.di}
+              overlays={[{ label: 'Early reflections DI', values: dir.erdi, className: 'overlay band-line spin-1' }]}
+              yMin={-5}
+              yMax={20}
+              yStep={5}
+              vLines={c.xover.slice(0, nCross).map((f, k) => ({ f, label: `x${k + 1}` }))}
+              hover={dirHover}
+              onHover={setDirHover}
+            />
+          </>
         )}
         </>
       }

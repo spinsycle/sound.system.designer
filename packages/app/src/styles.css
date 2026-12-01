@@ -1924,3 +1924,34 @@ input[type='checkbox'] {
   font-family: var(--mono);
   color: var(--text);
 }
+
+/* 1.51 spin chart: on axis in ink, the four spin curves in a palette validated on the dark panel (dataviz validator, all checks pass) */
+.chart.spin .curve {
+  stroke: var(--text);
+}
+.spin-0 {
+  --band: #3987e5;
+}
+.spin-1 {
+  --band: #d95926;
+}
+.spin-2 {
+  --band: #199e70;
+}
+.spin-3 {
+  --band: #c98500;
+}
+.polar-map .polar-plot {
+  cursor: crosshair;
+}
+.polar-map .cursor-box {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.polar-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 11px;
+}

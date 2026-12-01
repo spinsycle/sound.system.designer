@@ -904,6 +904,38 @@ describe('shared vectors', () => {
     }
   });
 
+  it('directivity (v0.28)', () => {
+    const jv = vec('j1_values').inputs;
+    (['1', '2', '3', '4'] as const).forEach((k) => expectVec('j1_values', `j1_${k}`, P.j1(jv[`x${k}`]!)));
+    for (const id of ids('piston_d_')) {
+      const v = vec(id).inputs;
+      expectVec(id, 'd', P.pistonD(v.ka!, Math.sin((v.deg! * Math.PI) / 180)));
+    }
+    expectVec('spin_weights', 'w0', P.spinWeight(0));
+    expectVec('spin_weights', 'w10', P.spinWeight(10));
+    expectVec('spin_weights', 'w90', P.spinWeight(90));
+    expectVec('spin_weights', 'w180', P.spinWeight(180));
+    expectVec('spin_weights', 'total', P.SPIN_POINTS.reduce((a, x) => a + P.spinWeight(x.deg), 0));
+    expect(P.SPIN_POINTS.length).toBe(vec('spin_weights').inputs.n);
+    const ka = vec('spin_piston_ka2').inputs.ka!;
+    const sp = P.spin((plane, deg) => {
+      const u = P.direction(plane, deg);
+      return u.z >= 0 ? P.pistonD(ka, Math.hypot(u.x, u.y)) : 0;
+    });
+    for (const k of ['lw', 'er', 'sp', 'pir'] as const) expectVec('spin_piston_ka2', k, sp[k]);
+    for (const id of ids('offaxis_')) {
+      const v = vec(id).inputs;
+      const pts: [number, number][] = [];
+      for (let i = 0; v[`x${i}`] !== undefined; i++) pts.push([v[`x${i}`]!, v[`y${i}`]!]);
+      const src = P.edgeSources(pts, v.sx!, v.sy!, v.step!)!;
+      const kaD = ((2 * Math.PI * v.f!) / P.C) * v.radius!;
+      const h = P.offAxis(v.f!, src, P.direction(v.ver === 1 ? 'ver' : 'hor', v.deg!), kaD, v.edge_radius!);
+      expectVec(id, 're', h.re);
+      expectVec(id, 'im', h.im);
+      expectVec(id, 'db', P.dB(P.abs(h)));
+    }
+  });
+
   afterAll(() => {
     const missing = file.vectors.flatMap((v) => Object.keys(v.outputs).map((k) => `${v.id}.${k}`)).filter((k) => !asserted.has(k));
     expect(missing, 'vector outputs never asserted').toEqual([]);

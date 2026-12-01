@@ -283,7 +283,9 @@ export function loudspeakerEvaluator(sp: Loudspeaker, geo?: BaffleGeo | null) {
     // the diffraction of each of the slot's drivers from its own place, averaged over them (1.50); a driver off the front baffle has none
     const srcs = diffr ? geo!.spots.filter((p) => p.slot === k).map((p) => P.edgeSources(geo!.outline, p.x, p.y)).filter((x): x is P.EdgeSource[] => x !== null) : [];
     const baffle = (f: number): P.Cx | null => (srcs.length ? P.scale(srcs.reduce((a, e) => P.add(a, P.diffraction(f, e, radiusM)), P.cx(0)), 1 / srcs.length) : null);
-    return { spec, s, driver, leg, g, played, box, delayS, bottomHz, topHz, baffle, onBaffle: srcs.length > 0 };
+    /** One driver of the group in its share of the air: its impedance, ohm (1.51, the VituixCAD export). */
+    const z = (f: number): P.Cx => raw(f).z;
+    return { spec, s, driver, leg, g, played, box, z, delayS, bottomHz, topHz, baffle, onBaffle: srcs.length > 0 };
   });
   const step = (f: number): P.Cx => (sp.baffleStep ? P.baffleStepShelf(f, sp.baffleWidthCm / 100) : P.cx(1));
   /** A slot as heard: with diffraction each slot carries its own baffle (the simple step for one off the baffle); otherwise none here. */

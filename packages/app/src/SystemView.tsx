@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Spinsycle
 // SPDX-License-Identifier: AGPL-3.0-only
 // The whole system: bands, crossover points, trims, and the summed response in dB SPL.
+import { bandBaffles } from './buildlist';
 import { useMemo, useState } from 'react';
 import { PAGE_TABS, shows } from './boxwizard';
 import { Field } from './BoxDesigner';
@@ -21,7 +22,9 @@ export function SystemView({ project, onChange, wiz }: { project: Project; onCha
   const v = (part: string): boolean => shows('system', wiz ?? (printing ? undefined : `@${tab}`), part);
   const [hover, setHover] = useState<number | null>(null);
   const [template, setTemplate] = useState(0);
-  const c = useMemo(() => computeSystem(project), [project]);
+  // a band's baffle model (1.51) needs its box laid out; only built when a band asks for one
+  const geos = useMemo(() => (project.bands.slice(0, project.nBands).some((b) => b.build.baffle) ? bandBaffles(project) : undefined), [project]);
+  const c = useMemo(() => computeSystem(project, geos), [project, geos]);
 
   const set = (patch: Partial<Project>): void => onChange(sanitizeProject({ ...project, ...patch }));
   const setBand = (k: number, patch: Partial<Band>): void => set({ bands: project.bands.map((b, i) => (i === k ? { ...b, ...patch } : b)) });

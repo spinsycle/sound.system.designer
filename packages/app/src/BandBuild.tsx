@@ -43,6 +43,17 @@ export function BandBuildControls({ project, k, onChange }: { project: Project; 
         <p className="hint">No proportions here: {band.design.type === 'horn' ? "a horn's box follows its flare (its width, the folds and the depth above)" : "a line's box follows the line (its length and areas above)"}.</p>
       )}
       <Choice id={`brace-${k}`} label="Bracing" value={band.build.brace} options={BRACES} onPick={(brace) => setBuild({ brace })} />
+      <Choice
+        id={`baffle-${k}`}
+        label="Baffle in the system"
+        value={band.build.baffle ?? 'off'}
+        options={[
+          { id: 'off', label: 'On the ground or stacked (half space)' },
+          { id: 'diffraction', label: 'Free-standing: diffraction' },
+          { id: 'step', label: 'Free-standing: simple step' },
+        ]}
+        onPick={(m) => setBuild({ baffle: m === 'off' ? undefined : m })}
+      />
       <ExtraBraceControls idp={`band-${k}`} items={band.build.extraBraces} onChange={setBuild} />
       <DoubleBaffleControls idp={`band-${k}`} on={band.build.doubleBaffle === true} outerMm={band.build.outerMm ?? 0} wallMm={project.shop.thicknessMm} onChange={setBuild} />
       <BoardControls idp={`band-${k}`} wallMm={band.build.wallMm} shopMm={project.shop.thicknessMm} units={u} why={boardWhy(band, shape)} onChange={setBuild} />

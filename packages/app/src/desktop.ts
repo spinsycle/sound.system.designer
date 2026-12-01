@@ -33,6 +33,30 @@ export async function saveText(name: string, text: string, mime: string): Promis
   return { ok: true, where: name };
 }
 
+/** Hands bytes to the user as a file (1.51: a .zip): a Save As dialog in the app, a download in a browser. */
+export async function saveBytes(name: string, bytes: Uint8Array, mime: string): Promise<SaveResult> {
+  if (isDesktop()) {
+    try {
+      const { save } = await import('@tauri-apps/plugin-dialog');
+      const { writeFile } = await import('@tauri-apps/plugin-fs');
+      const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : '';
+      const path = await save({ defaultPath: name, filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }] : undefined });
+      if (!path) return { ok: false, cancelled: true, error: '' };
+      await writeFile(path, bytes);
+      return { ok: true, where: path };
+    } catch (e) {
+      return { ok: false, cancelled: false, error: `Could not save the file: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  }
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return { ok: true, where: name };
+}
+
 /** The status line after a save: where it went, nothing if cancelled, else why it failed. */
 export const savedMessage = (r: SaveResult): string => (r.ok ? `Saved ${r.where}` : r.cancelled ? '' : r.error);
 

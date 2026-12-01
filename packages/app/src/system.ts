@@ -7,7 +7,7 @@ import * as P from '@soundsystemdesigner/physics';
 import { type Units, fmt, num } from './units';
 import { type BuildOpts, DEFAULT_BUILD, DEFAULT_SHOP, type Shop, sanitizeBuild, sanitizeShop } from './build';
 import { DEFAULT_DESIGN, type Design, type HornDesign, type Range, REF_VOLTS, driverOf, rawEvaluator, sanitize } from './model';
-import { type Loudspeaker, defaultSpeaker, sanitizeLoudspeaker } from './loudspeaker';
+import { type BaffleGeo, type Loudspeaker, defaultSpeaker, sanitizeLoudspeaker } from './loudspeaker';
 import { type CarSub, DEFAULT_CAR, sanitizeCar } from './carsub';
 import { DEFAULT_INVOICE, type Invoice, sanitizeInvoice } from './pricing';
 import { DEFAULT_SHAPE, DEFAULT_XO, type XoShape, type XoState, sanitizeShape, sanitizeXo, shapeBands, shapeNotes } from './crossover';
@@ -370,7 +370,7 @@ const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length
  * reference input, and their complex sum. computeSystem maps these over the plot frequencies; the tests call them at
  * the shared vectors' frequencies.
  */
-export function systemEvaluator(p: Project) {
+export function systemEvaluator(p: Project, geos?: readonly (BaffleGeo | null)[]) {
   const n = p.nBands;
   const xover = P.effectiveCrossovers(p.xover, n);
   const active = p.bands.slice(0, n);
@@ -385,17 +385,24 @@ export function systemEvaluator(p: Project) {
     /** The boxes alone at 0 dB trim, 1 m: no crossover leg. */
     const box = (f: number): P.Cx => P.scale(raw(f).g, pRef);
     /** The band as it plays: crossover leg, trim, polarity, distance. Everything but its delay. */
-    const played = (f: number): P.Cx => P.scale(P.mul(shapeBands(p.xoShape, f, xover)[k]!, box(f)), gain * P.abs(P.roomDirectResponse(room, f)));
+    const heard = (f: number): P.Cx => P.scale(P.mul(shapeBands(p.xoShape, f, xover)[k]!, box(f)), gain * P.abs(P.roomDirectResponse(room, f)));
     /** The band's crossover leg. */
     const leg = (f: number): P.Cx => shapeBands(p.xoShape, f, xover)[k]!;
-    return { b, raw, leg, box, played, audible: !b.mute && (!anySolo || b.solo), loHz: k === 0 ? p.lowestHz : xover[k - 1]!, hiHz: k === n - 1 ? TOP_HZ : xover[k]! };
+    // its baffle in the sum (1.51): half space unless the band asks; diffraction from each driver's place, or the width-only step
+    const geo = b.build.baffle ? geos?.[k] ?? null : null;
+    const srcs = b.build.baffle === 'diffraction' && geo ? geo.spots.map((s) => P.edgeSources(geo.outline, s.x, s.y)).filter((x): x is P.EdgeSource[] => x !== null) : [];
+    const widthM = geo ? Math.max(...geo.outline.map((q) => q[0])) - Math.min(...geo.outline.map((q) => q[0])) : 0;
+    const baffle = (f: number): P.Cx =>
+      srcs.length ? P.scale(srcs.reduce((a, e) => P.add(a, P.diffraction(f, e)), P.cx(0)), 1 / srcs.length) : geo ? P.baffleStepShelf(f, widthM) : P.cx(1);
+    const played = (f: number): P.Cx => P.mul(heard(f), baffle(f));
+    return { b, raw, leg, box, played, baffleUsed: geo ? (srcs.length ? 'diffraction' : 'step') : b.build.baffle ? 'none' : 'off', audible: !b.mute && (!anySolo || b.solo), loHz: k === 0 ? p.lowestHz : xover[k - 1]!, hiHz: k === n - 1 ? TOP_HZ : xover[k]! };
   });
   const total = (f: number): P.Cx => P.systemPressure(f, bands.filter((x) => x.audible).map((x) => ({ pressure: x.played(f), delayS: x.b.delayMs / 1000 })));
   return { n, xover, bands, total, anySolo };
 }
 
-export function computeSystem(p: Project): SystemView {
-  const sys = systemEvaluator(p);
+export function computeSystem(p: Project, geos?: readonly (BaffleGeo | null)[]): SystemView {
+  const sys = systemEvaluator(p, geos);
   const { n, xover, anySolo } = sys;
   const freqs = SYSTEM_FREQS;
   const perBand = sys.bands.map((x) => {
@@ -417,6 +424,11 @@ export function computeSystem(p: Project): SystemView {
 
   const warnings: string[] = [];
   const notes: string[] = [];
+  perBand.forEach((x, k) => {
+    if (x.baffleUsed === 'diffraction') notes.push(`${bands[k]!.name}: free-standing, with the edge diffraction of its baffle from where its drivers sit (6 dB down below the baffle's size, ripple above it).`);
+    else if (x.baffleUsed === 'step') notes.push(`${bands[k]!.name}: free-standing, with the simple baffle step from its box's width.`);
+    else if (x.baffleUsed === 'none') notes.push(`${bands[k]!.name}: its baffle setting needs a flat front baffle with the drivers on it (not a horn, a line, a wedge or a baffle facing down), so it is taken on the ground, in half space.`);
+  });
   bands.forEach((v, k) => {
     const b = perBand[k]!.b;
     const driver = driverOf(b.design);
