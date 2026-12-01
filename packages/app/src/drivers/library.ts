@@ -9,7 +9,7 @@ import { type Store, loadLibrary } from '../probe/library';
 
 export const DB_KEY = 'soundsystemdesigner.drivers.v2';
 export const DB_FILE_KIND = 'sound-system-designer-drivers';
-export const DB_FILE_VERSION = 1;
+export const DB_FILE_VERSION = 2;
 /** A whole library is a few hundred kilobytes at most; anything near this is not one. */
 export const MAX_DB_BYTES = 5_000_000;
 export const MAX_DRIVERS = 5000;

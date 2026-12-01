@@ -37,6 +37,9 @@ import {
   type PlotRange,
   PR_RANGES,
   type PassiveDesign,
+  SPLICE_RANGE,
+  isIso,
+  measuredOf,
   type Range,
   STUFFINGS,
   type TlDesign,
@@ -129,6 +132,16 @@ export function ModelControl({ design, onChange, idp = 'model' }: { design: Desi
           <input id={`${idp}-tube`} type="checkbox" checked={design.portModes} onChange={(e) => onChange({ portModes: e.target.checked })} />
           Port as a tube
         </label>
+      )}
+      {design.libDriver?.frd && (design.type === 'horn' || isIso(design)) && <p className="hint">This driver has a measured response, but a {design.type === 'horn' ? 'horn' : 'isobaric pair'} keeps its simulated one.</p>}
+      {design.libDriver?.frd && design.type !== 'horn' && !isIso(design) && (
+        <>
+          <label title="Above the splice frequency the response is the driver's measurement (its shape, moved to the simulated level where they join); below it, the simulation">
+            <input id={`${idp}-measured`} type="checkbox" checked={design.useMeasured !== false} onChange={(e) => onChange({ useMeasured: e.target.checked ? undefined : false })} />
+            Measured response ({design.libDriver.frd.name})
+          </label>
+          {measuredOf(design) && <Field id={`${idp}-splice`} range={SPLICE_RANGE} value={design.spliceHz ?? P.DEFAULT_SPLICE_HZ} onChange={(v) => onChange({ spliceHz: v })} />}
+        </>
       )}
     </div>
   );

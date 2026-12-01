@@ -3,6 +3,7 @@
 // The design a user edits and everything derived from it. Pure functions, no UI: the page only draws what
 // compute() returns, and the tests assert the same path against the shared physics vectors.
 import * as P from '@soundsystemdesigner/physics';
+import { type Curve, curveDb } from './curves';
 import { type DriverSnapshot, sanitizeSnapshot, snapshotSpec } from './drivers/entry';
 import { fmt, num } from './units';
 
@@ -275,6 +276,13 @@ export interface Design {
   voiceCoilLe: boolean;
   /** A ported box's port as a duct with its own resonances (1.52, spec v0.30), not one lumped mass. Same rule: off in a saved design, on in a new one. */
   portModes: boolean;
+  /**
+   * The driver's measured response (the library driver's FRD) is spliced onto the box above `spliceHz` (1.53, spec v0.31) unless this is false;
+   * absent is on, and it matters only when the driver has one.
+   */
+  useMeasured?: boolean;
+  /** The splice frequency, Hz; absent is 300. */
+  spliceHz?: number;
   pr: PassiveDesign;
   tl: TlDesign;
   bp6: Bp6Design;
@@ -477,6 +485,10 @@ export function sanitize(input: unknown): Design {
   const fresh = Object.keys(i).length === 0;
   out.voiceCoilLe = typeof i.voiceCoilLe === 'boolean' ? i.voiceCoilLe : fresh ? d.voiceCoilLe : false;
   out.portModes = typeof i.portModes === 'boolean' ? i.portModes : fresh ? d.portModes : false;
+  // measured splice (1.53): only the exceptions are stored
+  if (i.useMeasured === false) out.useMeasured = false;
+  const spliceHz = num(i.spliceHz, SPLICE_RANGE, P.DEFAULT_SPLICE_HZ);
+  if (spliceHz !== P.DEFAULT_SPLICE_HZ) out.spliceHz = spliceHz;
   const pr = obj(i.pr);
   out.pr = { ...d.pr };
   for (const k of Object.keys(PR_RANGES) as (keyof PassiveDesign)[]) out.pr[k] = num(pr[k], PR_RANGES[k], d.pr[k]);
@@ -914,9 +926,9 @@ export function hornGeometry(d: Design, wallM = DEFAULT_WALL_M): { flare: P.Flar
  * worked out once, so call this once and reuse the function across frequencies.
  */
 export function rawEvaluator(d: Design, wallM = DEFAULT_WALL_M): (f: number) => Raw {
-  if (d.type !== 'horn') return withLe(d, directRaw(d));
+  if (d.type !== 'horn') return modelled(d, directRaw(d));
   const g = hornGeometry(d, wallM);
-  return withLe(d, hornRaw(d, g.built ?? g.ideal));
+  return modelled(d, hornRaw(d, g.built ?? g.ideal));
 }
 
 /**
@@ -933,6 +945,53 @@ function withLe(d: Design, raw: (f: number) => Raw): (f: number) => Raw {
     const k = P.leFactor(f, r.x, bl, driver.re, le);
     return { g: P.mul(r.g, k), x: P.mul(r.x, k), z: P.impedanceFromDisplacement(f, r.x, bl, driver.re, le) };
   };
+}
+
+export const SPLICE_RANGE: Range = { label: 'Splice at', unit: 'Hz', min: 50, max: 2000 };
+
+/** A design's measured response and where it joins the simulation (1.53); null when the driver has none, it is switched off, or the box is a horn or an isobaric pair. */
+export interface Measured {
+  frd: Curve;
+  spliceHz: number;
+  /** The response was measured on a baffle: that baffle's diffraction is left out above the splice. */
+  onBaffle: boolean;
+}
+export function measuredOf(d: Design): Measured | null {
+  const frd = d.libDriver?.frd;
+  if (!frd || d.useMeasured === false || d.type === 'horn' || isIso(d)) return null;
+  return { frd, spliceHz: d.spliceHz ?? P.DEFAULT_SPLICE_HZ, onBaffle: d.libDriver?.frdOnBaffle !== false };
+}
+
+/**
+ * The box's response with the driver's measured response spliced on (1.53, spec v0.31): the model below the splice, the measurement's shape
+ * (moved to the model's level where they join) above it, and the minimum phase of that correction. Only the response changes.
+ */
+export function spliceOf(d: Design, raw: (f: number) => Raw): P.Splice | null {
+  const m = measuredOf(d);
+  if (!m) return null;
+  const pRef = P.referencePressure(driverOf(d), REF_VOLTS);
+  return P.spliceSetup((f) => P.splDb(Math.max(P.abs(raw(f).g) * pRef, 1e-12)), (f) => curveDb(m.frd, f), m.spliceHz);
+}
+function withMeasured(d: Design, raw: (f: number) => Raw): (f: number) => Raw {
+  const sp = spliceOf(d, raw);
+  return sp ? (f) => ({ ...raw(f), g: sp.apply(f, raw(f).g) }) : raw;
+}
+
+/** The two refinements every evaluator takes: the voice-coil inductance (1.52), then the measured splice (1.53). */
+const modelled = (d: Design, raw: (f: number) => Raw): ((f: number) => Raw) => withMeasured(d, withLe(d, raw));
+
+/**
+ * The spliced response as a stored curve for the Crossover page (1.53): dB SPL at 2.83 V and 1 m, 200 log-spaced points from 20 Hz to 20 kHz,
+ * with its phase; null when the design has no measurement in use.
+ */
+export function splicedCurve(d: Design, wallM = DEFAULT_WALL_M): Curve | null {
+  const m = measuredOf(d);
+  if (!m) return null;
+  const raw = rawEvaluator(d, wallM);
+  const pRef = P.referencePressure(driverOf(d), REF_VOLTS);
+  const freqs = P.logGrid(20, 20000, 200);
+  const phase = P.unwrapDeg(freqs.map((f) => { const g = raw(f).g; return (Math.atan2(g.im, g.re) * 180) / Math.PI; }));
+  return { name: `${m.frd.name} (spliced)`.slice(0, 60), freqHz: freqs, mag: freqs.map((f) => P.splDb(Math.max(P.abs(raw(f).g) * pRef, 1e-12))), phaseDeg: phase };
 }
 
 /** A ported box with its port as a duct (1.52, spec v0.30); null when the port does not fit (its length is negative), so the lumped box stands. */
@@ -1064,6 +1123,12 @@ export function compute(input: Design, wallM = DEFAULT_WALL_M, portPowerW = inpu
   const markers: Computed['markers'] = [];
   const overlays: Computed['overlays'] = {};
   if (d.fillOn && d.fillPct > 0 && fillOf(d) === 0 && d.type !== 'horn') notes.push('Poly fill is modelled in sealed and ported boxes only: this box is simulated without it.');
+  const measured = measuredOf(d);
+  if (measured) {
+    const sp = spliceOf(d, withLe(d, directRaw(d)));
+    markers.push({ f: measured.spliceHz, label: 'splice' });
+    notes.push(`Above ${fmt(measured.spliceHz, 0)} Hz the response is your measurement (${measured.frd.name}), joined to the simulation at that frequency and moved ${sp ? fmt(sp.shiftDb) : '0'} dB to meet its level; below it is the simulation. The measurement's phase is not used: the change from the simulation gets the minimum phase.`);
+  }
   const vb = d.volumeL / 1000;
   let curves: Record<keyof Point, number[]>;
   let horn: HornView | null = null;
@@ -1100,7 +1165,7 @@ export function compute(input: Design, wallM = DEFAULT_WALL_M, portPowerW = inpu
   if (d.type === 'horn') {
     const g = hornGeometry(d, wallM);
     const sim = (joints: readonly P.Joint[]): Record<keyof Point, number[]> => {
-      const raw = withLe(d, hornRaw(d, joints));
+      const raw = modelled(d, hornRaw(d, joints));
       return curvesOf(freqs.map((f) => toPoint(raw, d, f)));
     };
     curves = sim(g.built ?? g.ideal);
@@ -1164,7 +1229,7 @@ export function compute(input: Design, wallM = DEFAULT_WALL_M, portPowerW = inpu
     notes.push(`One-dimensional lossless model: no bends, half-space radiation. The response is radiated power, with no directivity: a real horn is louder than this on its axis above about ${fmt(trustHz, 0)} Hz (where this mouth starts to beam), and the plane-wave model is least sure up there.`);
     if (d.driverClass === HF_CLASS) notes.push('Compression drivers rarely publish Thiele-Small values. The "1 in HF" class is a stand-in, so read this response as a sketch.');
   } else {
-    const raw = withLe(d, directRaw(d));
+    const raw = modelled(d, directRaw(d));
     curves = curvesOf(freqs.map((f) => toPoint(raw, d, f)));
     if (d.type === 'sealed') {
       const s = P.sealedFilled(driver.fs, derived.qts, driver.vasM3, vb, fillOf(d));

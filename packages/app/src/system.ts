@@ -6,7 +6,7 @@
 import * as P from '@soundsystemdesigner/physics';
 import { type Units, fmt, num } from './units';
 import { type BuildOpts, DEFAULT_BUILD, DEFAULT_SHOP, type Shop, sanitizeBuild, sanitizeShop } from './build';
-import { DEFAULT_DESIGN, type Design, type HornDesign, type Range, REF_VOLTS, driverOf, portModeOf, portModeWarning, rawEvaluator, sanitize } from './model';
+import { DEFAULT_DESIGN, type Design, type HornDesign, type Range, REF_VOLTS, driverOf, measuredOf, portModeOf, portModeWarning, rawEvaluator, sanitize } from './model';
 import { type BaffleGeo, type Loudspeaker, defaultSpeaker, sanitizeLoudspeaker } from './loudspeaker';
 import { type CarSub, DEFAULT_CAR, sanitizeCar } from './carsub';
 import { DEFAULT_INVOICE, type Invoice, sanitizeInvoice } from './pricing';
@@ -394,8 +394,13 @@ export function systemEvaluator(p: Project, geos?: readonly (BaffleGeo | null)[]
     const geo = b.build.baffle ? geos?.[k] ?? null : null;
     const srcs = b.build.baffle === 'diffraction' && geo ? geo.spots.map((s) => P.edgeSources(geo.outline, s.x, s.y)).filter((x): x is P.EdgeSource[] => x !== null) : [];
     const widthM = geo ? Math.max(...geo.outline.map((q) => q[0])) - Math.min(...geo.outline.map((q) => q[0])) : 0;
-    const baffle = (f: number): P.Cx =>
-      srcs.length ? P.scale(srcs.reduce((a, e) => P.add(a, P.diffraction(f, e)), P.cx(0)), 1 / srcs.length) : geo ? P.baffleStepShelf(f, widthM) : P.cx(1);
+    // a response measured on the driver's baffle (1.53) already holds that baffle's diffraction: above the splice the model adds none
+    const meas = measuredOf(b.design);
+    const baffle = (f: number): P.Cx => {
+      const own = srcs.length ? P.scale(srcs.reduce((a, e) => P.add(a, P.diffraction(f, e)), P.cx(0)), 1 / srcs.length) : geo ? P.baffleStepShelf(f, widthM) : P.cx(1);
+      const w = meas?.onBaffle && geo ? P.spliceWeight(f, meas.spliceHz) : 0;
+      return w === 0 ? own : P.add(P.scale(own, 1 - w), P.cx(w));
+    };
     const played = (f: number): P.Cx => P.mul(heard(f), baffle(f));
     return { b, raw, leg, box, played, baffleUsed: geo ? (srcs.length ? 'diffraction' : 'step') : b.build.baffle ? 'none' : 'off', audible: !b.mute && (!anySolo || b.solo), loHz: k === 0 ? p.lowestHz : xover[k - 1]!, hiHz: k === n - 1 ? TOP_HZ : xover[k]! };
   });

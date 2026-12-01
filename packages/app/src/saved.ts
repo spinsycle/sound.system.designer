@@ -14,9 +14,9 @@ import { newId } from './drivers/library';
 import { isObj } from './units';
 
 export const ITEM_KIND = 'sound-system-designer-item';
-export const ITEM_VERSION = 1;
+export const ITEM_VERSION = 2;
 export const LIBRARY_KIND = 'sound-system-designer-library';
-export const LIBRARY_VERSION = 1;
+export const LIBRARY_VERSION = 2;
 export const LIBRARY_KEY = 'soundsystemdesigner.library.v1';
 /** One item is a few kilobytes; a whole library a few hundred at most. */
 export const MAX_ITEM_BYTES = 2_000_000;

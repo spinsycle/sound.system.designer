@@ -5,6 +5,7 @@
 // index at the crossover points.
 import * as P from '@soundsystemdesigner/physics';
 import { type BaffleGeo, type Loudspeaker, baffleModelOf, loudspeakerEvaluator, slotLabel } from './loudspeaker';
+import { measuredOf } from './model';
 
 const N = 160;
 /** Fewer points than the on-axis plot: 72 directions each. */
@@ -113,6 +114,8 @@ export function speakerDirectivity(sp: Loudspeaker, geo: BaffleGeo, freqs: reado
     `Each driver is a rigid piston at its place on the baffle${wall ? ' in an infinite wall (nothing behind it)' : ', with the baffle’s edge diffraction'}; the drivers sum with their crossover legs, trims, polarity and offsets, so the drivers' spacing lobes off axis. Cone breakup, the cabinet's sides and the floor are not modelled.`,
     'Sound power and the in-room curve are estimates: the 70 points are weighted by the part of the sphere each stands for, derived from the geometry, not taken from the CTA-2034 standard’s own table.',
   ];
+  const measured = ev.slots.map((x, k) => (measuredOf(sp.slots[k]!.design) ? slotLabel(ev.arr, k) : '')).filter(Boolean);
+  if (measured.length) notes.push(`${measured.join(', ')}: on axis the response is your measurement above its splice; off axis it is simulated (a piston with the baffle's diffraction), so the on-axis curve and the others no longer share one model.`);
   const unplaced = pats.filter((q) => !q.spots.length).map((q) => slotLabel(ev.arr, ev.slots.indexOf(q.slot)));
   if (unplaced.length) notes.push(`${unplaced.join(', ')}: not on the front baffle, taken as the same in every direction.`);
   return {

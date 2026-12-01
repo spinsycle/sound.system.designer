@@ -5,6 +5,7 @@
 // is a later milestone. Numbers the user did not type are derived (1/Qts = 1/Qes + 1/Qms, Vas <-> Cms, Mms, Bl, Rms) and listed in
 // `derived` so the UI can tell typed from computed. No bundled commercial data: the only seeded entries are the generic classes.
 import { ALL_DRIVER_CLASSES, C, type DriverSpec, RHO } from '@soundsystemdesigner/physics';
+import { type Curve, sanitizeCurve } from '../curves';
 import type { DriverRecord } from '../probe/record';
 
 export const ENTRY_SCHEMA = 'ssd.driver/1';
@@ -98,10 +99,18 @@ export interface DriverEntry {
   derived: string[];
   /** The Driver Probe record this came from, kept for a later re-fit. */
   record?: DriverRecord;
+  /**
+   * A measured response (an FRD file, dB SPL at 2.83 V and 1 m) and impedance (ZMA, ohm) of this driver (1.53). A design that uses the
+   * driver splices the response onto the simulated box above the splice frequency; the impedance goes to the Crossover page.
+   */
+  frd?: Curve;
+  zma?: Curve;
+  /** The response was measured on a baffle, so the baffle's own diffraction is left out above the splice. Only stored when false (the default is true). */
+  frdOnBaffle?: boolean;
 }
 
 /** What a form, CSV row or probe record can hand in: any numbers, text optional. Everything is checked by buildEntry. */
-export type DriverInput = Partial<Pick<DriverEntry, 'id' | 'name' | 'manufacturer' | 'series' | 'model' | 'partNumber' | 'kind' | 'favourite' | 'source' | 'notes' | 'addedAt' | 'record'>> &
+export type DriverInput = Partial<Pick<DriverEntry, 'id' | 'name' | 'manufacturer' | 'series' | 'model' | 'partNumber' | 'kind' | 'favourite' | 'source' | 'notes' | 'addedAt' | 'record' | 'frd' | 'zma' | 'frdOnBaffle'>> &
   Partial<Record<(typeof CORE_KEYS)[number] | OptionalKey, number>>;
 
 /** Accepted range per number (SI). Outside it the entry is refused, not clamped: a wrong number that looks fine is worse than none. */
@@ -243,6 +252,12 @@ export function buildEntry(input: DriverInput, id: string, now: string): { ok: t
     derived,
     ...(input.record ? { record: input.record } : {}),
   };
+  // measured curves (1.53): kept when they read as curves, dropped when they do not
+  const frd = sanitizeCurve(input.frd);
+  const zma = sanitizeCurve(input.zma);
+  if (frd) entry.frd = frd;
+  if (zma) entry.zma = zma;
+  if ((frd || zma) && input.frdOnBaffle === false) entry.frdOnBaffle = false;
   for (const key of OPTIONAL_KEYS) if (v[key] !== undefined) entry[key] = v[key] as number;
   entry.name = text(input.name, '') || autoName(entry);
   return { ok: true, entry };
@@ -284,6 +299,10 @@ export interface DriverSnapshot {
   outsideDiaM?: number;
   flangeM?: number;
   price?: number;
+  /** The driver's measured response and impedance, copied with it (1.53), and whether the response was measured on a baffle (default yes). */
+  frd?: Curve;
+  zma?: Curve;
+  frdOnBaffle?: boolean;
 }
 const SNAP_KEYS = ['fs', 're', 'qes', 'qms', 'vasM3', 'sd', 'xmax', 'pe'] as const;
 const SNAP_OPTIONAL = ['le', 'cutoutWM', 'cutoutHM', 'depthM', 'outsideDiaM', 'flangeM', 'price'] as const;
@@ -293,6 +312,9 @@ export function snapshotOf(e: DriverEntry): DriverSnapshot | null {
   if (!s) return null;
   const snap: DriverSnapshot = { id: e.id, name: e.name, fs: s.fs, re: s.re, qes: s.qes, qms: s.qms, vasM3: s.vasM3, sd: s.sd, xmax: s.xmax, pe: s.pe };
   for (const k of SNAP_OPTIONAL) if (e[k] !== undefined) snap[k] = e[k];
+  if (e.frd) snap.frd = e.frd;
+  if (e.zma) snap.zma = e.zma;
+  if (e.frdOnBaffle === false) snap.frdOnBaffle = false;
   return snap;
 }
 export const snapshotSpec = (s: DriverSnapshot): DriverSpec => ({ name: s.name, fs: s.fs, qes: s.qes, qms: s.qms, vasM3: s.vasM3, sd: s.sd, re: s.re, xmax: s.xmax, pe: s.pe, ...(s.le !== undefined ? { le: s.le } : {}) });
@@ -313,6 +335,12 @@ export function sanitizeSnapshot(x: unknown): DriverSnapshot | undefined {
     if (!num(v) || v < RANGES[k][0] || v > RANGES[k][1]) return undefined;
     out[k] = v;
   }
+  // curves (1.53): one that does not read as a curve is dropped, the driver is kept
+  const frd = sanitizeCurve(o.frd);
+  const zma = sanitizeCurve(o.zma);
+  if (frd) out.frd = frd;
+  if (zma) out.zma = zma;
+  if (o.frdOnBaffle === false && frd) out.frdOnBaffle = false;
   return out as unknown as DriverSnapshot;
 }
 

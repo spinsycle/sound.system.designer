@@ -33,6 +33,8 @@ export * from './bessel';
 export * from './spin';
 export * from './inductance';
 export * from './portmodes';
+export * from './minphase';
+export * from './splice';
 export * from './car';
 export * from './alignments';
 export * from './passive';

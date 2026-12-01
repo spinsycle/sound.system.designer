@@ -6,7 +6,7 @@ import * as P from '@soundsystemdesigner/physics';
 import { type Role, ROLES_FOR, ROLE_DEFAULTS, type XoDriver, type XoState, XOVER_FOR, driverFor, sanitizeXo } from './crossover';
 import { tweeterDesign, wooferDesign } from './carfront';
 import { arrangementOf } from './loudspeaker';
-import { driverOf } from './model';
+import { type Design, driverOf, splicedCurve } from './model';
 import { type Project, bandName } from './system';
 import { DEFAULT_XO } from './crossover';
 
@@ -15,7 +15,8 @@ export type Imported = { ok: true; label: string; drivers: XoDriver[]; xover: nu
 const NOMINAL = [2, 3, 4, 6, 8, 16] as const;
 
 /** A generic driver spec as a crossover driver in the given role. */
-export function driverFromSpec(spec: P.DriverSpec, role: Role, name: string, setBackMm = 0): XoDriver {
+export function driverFromSpec(spec: P.DriverSpec, role: Role, name: string, setBackMm = 0, design?: Design): XoDriver {
+  const spliced = design ? splicedCurve(design) : null;
   const nom = NOMINAL.reduce((a, b) => (Math.abs(Math.log(b / (spec.re * 1.2))) < Math.abs(Math.log(a / (spec.re * 1.2))) ? b : a));
   return {
     ...driverFor(role, name),
@@ -28,6 +29,9 @@ export function driverFromSpec(spec: P.DriverSpec, role: Role, name: string, set
     sensDb: P.clamp(Math.round(P.splDb(P.referencePressure(spec, 2.83, 1)) * 10) / 10, 60, 130),
     upperHz: ROLE_DEFAULTS[role].upperHz,
     setBackMm,
+    // a design with a measured response (1.53) hands its spliced response, and the library driver its impedance, to the crossover
+    ...(spliced ? { frd: spliced } : {}),
+    ...(design?.libDriver?.zma && design.useMeasured !== false ? { zma: design.libDriver.zma } : {}),
   };
 }
 
@@ -39,7 +43,7 @@ export function importFromDesign(p: Project, kind: 'system' | 'speaker' | 'car')
     return {
       ok: true,
       label: `home speaker (${arr.label})`,
-      drivers: slots.map((s, k) => driverFromSpec(driverOf(p.speaker.slots[k]!.design), s.role === 'mid' ? 'mid' : s.role, s.name ?? `${s.role[0]!.toUpperCase()}${s.role.slice(1)}`, p.speaker.slots[k]!.backCm * 10)),
+      drivers: slots.map((s, k) => driverFromSpec(driverOf(p.speaker.slots[k]!.design), s.role === 'mid' ? 'mid' : s.role, s.name ?? `${s.role[0]!.toUpperCase()}${s.role.slice(1)}`, p.speaker.slots[k]!.backCm * 10, p.speaker.slots[k]!.design)),
       xover: p.speaker.xover.slice(0, slots.length - 1),
     };
   }
@@ -50,7 +54,7 @@ export function importFromDesign(p: Project, kind: 'system' | 'speaker' | 'car')
     return {
       ok: true,
       label: 'car front speakers',
-      drivers: [driverFromSpec(driverOf(wooferDesign(f)), 'woofer', 'Woofer'), driverFromSpec(driverOf(tweeterDesign(f)), 'tweeter', 'Tweeter')],
+      drivers: [driverFromSpec(driverOf(wooferDesign(f)), 'woofer', 'Woofer', 0, wooferDesign(f)), driverFromSpec(driverOf(tweeterDesign(f)), 'tweeter', 'Tweeter', 0, tweeterDesign(f))],
       xover: [f.xoverTweeterHz],
     };
   }
@@ -59,7 +63,7 @@ export function importFromDesign(p: Project, kind: 'system' | 'speaker' | 'car')
   return {
     ok: true,
     label: `PA system (${n} bands)`,
-    drivers: p.bands.slice(0, n).map((b, k) => driverFromSpec(driverOf(b.design), ROLES_FOR[n]![k]!, `${bandName(n, k)} (${driverOf(b.design).name})`)),
+    drivers: p.bands.slice(0, n).map((b, k) => driverFromSpec(driverOf(b.design), ROLES_FOR[n]![k]!, `${bandName(n, k)} (${driverOf(b.design).name})`, 0, b.design)),
     xover: p.xover.slice(0, n - 1),
   };
 }

@@ -7,7 +7,7 @@
 import * as P from '@soundsystemdesigner/physics';
 import { BOX_SHAPES, type BoxShape, DEFAULT_TAPER, TAPER_RANGE, type DriverAt, type PortOffset, sanitizeBraceAt, sanitizeDriverAt, sanitizeOuterMm, sanitizeExtraBraces, sanitizePortAt, sanitizeWallMm, type WallMm } from './build';
 import { DEFAULT_SHAPE, type XoShape, sanitizeShape, shapeBands, shapeLow, shapeNotes } from './crossover';
-import { BOX_RANGES, DEFAULT_DESIGN, type Design, type Range, REF_VOLTS, driverOf, rawEvaluator, sanitize } from './model';
+import { BOX_RANGES, DEFAULT_DESIGN, type Design, type Range, REF_VOLTS, driverOf, measuredOf, rawEvaluator, sanitize } from './model';
 import { fmt, num } from './units';
 
 export type Role = 'woofer' | 'mid' | 'tweeter';
@@ -282,7 +282,13 @@ export function loudspeakerEvaluator(sp: Loudspeaker, geo?: BaffleGeo | null) {
     const topHz = arr.kind === 'partition' ? (k < n - 1 ? xs[k]! : Infinity) : k === 0 ? xs[0]! : k === 1 ? xs[1]! : Infinity;
     // the diffraction of each of the slot's drivers from its own place, averaged over them (1.50); a driver off the front baffle has none
     const srcs = diffr ? geo!.spots.filter((p) => p.slot === k).map((p) => P.edgeSources(geo!.outline, p.x, p.y)).filter((x): x is P.EdgeSource[] => x !== null) : [];
-    const baffle = (f: number): P.Cx | null => (srcs.length ? P.scale(srcs.reduce((a, e) => P.add(a, P.diffraction(f, e, radiusM)), P.cx(0)), 1 / srcs.length) : null);
+    // a response measured on the driver's baffle (1.53) already holds that baffle's diffraction: above the splice it takes none of the model's
+    const meas = measuredOf(s.design);
+    const mixed = (f: number, b: P.Cx): P.Cx => {
+      const w = meas?.onBaffle ? P.spliceWeight(f, meas.spliceHz) : 0;
+      return w === 0 ? b : P.add(P.scale(b, 1 - w), P.cx(w));
+    };
+    const baffle = (f: number): P.Cx | null => (srcs.length ? mixed(f, P.scale(srcs.reduce((a, e) => P.add(a, P.diffraction(f, e, radiusM)), P.cx(0)), 1 / srcs.length)) : null);
     /** One driver of the group in its share of the air: its impedance, ohm (1.51, the VituixCAD export). */
     const z = (f: number): P.Cx => raw(f).z;
     return { spec, s, driver, leg, g, played, box, z, delayS, bottomHz, topHz, baffle, onBaffle: srcs.length > 0 };

@@ -963,6 +963,38 @@ describe('shared vectors', () => {
     for (const f of [100, 200, 300, 400, 800]) expectVec('duct_g_long_port', `db_${f}`, P.dB(P.abs(P.ventedDuct(f, spec, ref, gl.vb_l! / 1000, { lengthM: gl.length!, areaM2: Math.PI * (gl.d_port! / 2) ** 2 }, gl.fb!).g)));
   });
 
+  it('measured splice (v0.31)', () => {
+    const ms = vec('minphase_shelf').inputs;
+    const grid = P.logGrid(ms.lo!, ms.hi!, ms.n!);
+    const shelf = (f: number): number => Math.log(Math.hypot(1, f / ms.f2!) / Math.hypot(1, f / ms.f1!));
+    const ph = P.minPhaseLogMag(grid, grid.map(shelf));
+    for (const f of [50, 150, 500, 1500, 6000]) {
+      const k = grid.reduce((best, g, i) => (Math.abs(g - f) < Math.abs(grid[best]! - f) ? i : best), 0);
+      expectVec('minphase_shelf', `hz_${f}`, grid[k]!);
+      expectVec('minphase_shelf', `deg_${f}`, (ph[k]! * 180) / Math.PI);
+    }
+    // a sim (50 Hz second-order high-pass, Q 0.7, 9 kHz first-order low-pass) and a measurement of it with an offset and a ripple
+    const simDb = (f: number): number => {
+      const s = P.cx(0, f / 50);
+      const hp = P.div(P.mul(s, s), P.add(P.add(P.mul(s, s), P.scale(s, 1 / 0.7)), P.cx(1)));
+      return P.dB(P.abs(P.div(hp, P.cx(1, f / 9000))));
+    };
+    const si = vec('splice_setup').inputs;
+    const measDb = (f: number): number => simDb(f) + si.off_db! + si.rip_db! * Math.sin(2 * Math.PI * Math.log2(f / 1000));
+    const sp = P.spliceSetup(simDb, measDb, si.center!);
+    expectVec('splice_setup', 'shift_db', sp.shiftDb);
+    for (const f of [100, 250, 300, 350, 1000, 5000]) {
+      expectVec('splice_setup', `mag_db_${f}`, simDb(f) + sp.correctionDb(f));
+      expectVec('splice_setup', `phase_deg_${f}`, (sp.phase(f) * 180) / Math.PI);
+    }
+    const ii = vec('splice_identity').inputs;
+    const id = P.spliceSetup(simDb, (f) => simDb(f) + ii.off_db!, ii.center!);
+    expectVec('splice_identity', 'shift_db', id.shiftDb);
+    expectVec('splice_identity', 'max_abs_delta_db', Math.max(...[100, 300, 3000].map((f) => Math.abs(id.correctionDb(f)))));
+    const grid2 = P.logGrid(P.PHASE_GRID.lo, P.PHASE_GRID.hi, P.PHASE_GRID.n);
+    expectVec('splice_identity', 'max_abs_phase', Math.max(...grid2.map((f) => Math.abs(id.phase(f)))));
+  });
+
   afterAll(() => {
     const missing = file.vectors.flatMap((v) => Object.keys(v.outputs).map((k) => `${v.id}.${k}`)).filter((k) => !asserted.has(k));
     expect(missing, 'vector outputs never asserted').toEqual([]);

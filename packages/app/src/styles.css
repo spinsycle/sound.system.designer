@@ -1955,3 +1955,21 @@ input[type='checkbox'] {
   gap: 2px 10px;
   font-size: 11px;
 }
+
+/* 1.53 measured data on the driver form: each file on its own line, its name apart from its label */
+.measured-data .measured-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 6px 0;
+}
+.measured-data .measured-label {
+  width: 100%;
+  color: var(--dim);
+  font-size: 12px;
+}
+.measured-data .measured-state {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}

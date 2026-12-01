@@ -2,6 +2,14 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.53.0 (2026-12-01)
+
+- **Measured driver files:** a driver in the database can carry a measured response (an FRD file, dB SPL at 2.83 V and 1 m) and impedance (ZMA). On the Drivers page, a driver's form has **Measured data (optional)**: load each file (checked line by line, thinned to 500 points), see its name and range, remove it, and say whether the response was **measured on the baffle** (the default).
+- **Splice:** a box, a home speaker slot or a PA band that uses such a driver joins the response onto the simulated box above a **splice frequency** (300 Hz, 50 to 2000 Hz, a field on the box page and a splice line on the plots). The two are joined across a third of an octave. **The level comes from the simulation and the shape from the measurement**, so an uncalibrated file cannot move a driver's sensitivity. The file's own phase is not used: the change the measurement makes gets the minimum phase. Untick **Measured response** to see the simulation alone.
+- **A response measured on the baffle** takes none of the model's diffraction above the splice (home speaker slots and free-standing PA bands). The Crossover page's "Start from..." takes the spliced response (200 points with phase) and the impedance file.
+- Directivity, the polar maps and the VituixCAD export stay simulated (the Directivity tab says so); the displacement and impedance plots stay simulated; a horn or an isobaric pair keeps its simulated response.
+- Project files are version 9, driver libraries and saved-design files version 2, so an older app refuses a file with curves instead of dropping them on a re-save. Shared physics spec v0.31 (measured splice and minimum phase), 414 vectors.
+
 ## 1.52.0 (2026-12-01)
 
 - **Voice-coil inductance in the response:** a switch on every design (under Poly fill on the box page, each driver slot of a home speaker and the car page). The coil's inductance now rolls the top of every box off, in the response, the cone displacement and the impedance, as it does in a real driver. A driver with no inductance in its data takes the generic estimate and the switch says so; a coaxial car front keeps none, since its own tweeter carries its top.

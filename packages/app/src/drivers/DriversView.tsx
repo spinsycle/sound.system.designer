@@ -3,7 +3,9 @@
 // The Drivers page: the searchable, filterable list of every driver (generic and your own), a form for all the Thiele-Small
 // numbers, favourites (shown green), and import and export. The page holds no driver data of its own: it edits the database it is
 // handed and reports each change through onDb.
+import * as P from '@soundsystemdesigner/physics';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { type Curve, storeCurve } from '../curves';
 import { Notes, useUnitSystem } from '../ui';
 import { openText, saveText, savedMessage } from '../desktop';
 import { parseRecord } from '../probe/record';
@@ -30,6 +32,10 @@ interface Editing {
   /** The form's unit system (1.34), and the fields switched away from it. */
   sys: UnitSystem;
   units: FieldUnits;
+  /** The driver's measured response and impedance and whether the response was measured on a baffle (1.53), edited beside the numbers. */
+  frd?: Curve;
+  zma?: Curve;
+  frdOnBaffle?: boolean;
 }
 
 /** A pair of unit buttons; `on` is the system shown as pressed. */
@@ -85,7 +91,7 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
     if (!editing) return null;
     const { input, errors } = inputFromForm(editing.form, editing.copy ? undefined : editing.base, editing.units, editing.sys);
     if (errors.length) return { ok: false as const, errors };
-    return buildEntry(input, editing.copy || !editing.base ? newId() : editing.base.id, today());
+    return buildEntry({ ...input, frd: editing.frd, zma: editing.zma, frdOnBaffle: editing.frdOnBaffle }, editing.copy || !editing.base ? newId() : editing.base.id, today());
   }, [editing]);
 
   // the form sits above the list; editing a row far down scrolls back up to it
@@ -94,8 +100,18 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
   useEffect(() => { if (opened) formRef.current?.scrollIntoView({ block: 'start' }); }, [opened]);
   const open = (ed: Editing): void => { setEditing(ed); setOpened(opened + 1); };
   const startNew = (): void => open({ copy: false, form: blankForm(), sys: us, units: {} });
-  const startEdit = (e: DriverEntry): void => open({ base: e, copy: false, form: formFromEntry(e, us), sys: us, units: {} });
-  const startCopy = (e: DriverEntry): void => open({ base: e, copy: true, form: { ...formFromEntry(e, us), name: `${e.name} copy` }, sys: us, units: {} });
+  const startEdit = (e: DriverEntry): void => open({ base: e, copy: false, form: formFromEntry(e, us), sys: us, units: {}, frd: e.frd, zma: e.zma, frdOnBaffle: e.frdOnBaffle });
+  const startCopy = (e: DriverEntry): void => open({ base: e, copy: true, form: { ...formFromEntry(e, us), name: `${e.name} copy` }, sys: us, units: {}, frd: e.frd, zma: e.zma, frdOnBaffle: e.frdOnBaffle });
+  /** Reads a response (FRD) or impedance (ZMA) file onto the form: checked like the Crossover page's, thinned to 500 points. */
+  const loadCurve = (kind: P.CurveKind): void => {
+    void openText(['frd', 'zma', 'txt', 'csv', 'tsv', 'dat']).then((r) => {
+      if (!r.ok) return setMsg(r.cancelled ? '' : r.error);
+      const parsed = P.parseCurve(r.text, kind);
+      if (!parsed.ok) return setMsg(`${r.name}: ${parsed.error}`);
+      setEditing((ed) => (ed ? { ...ed, [kind]: storeCurve(r.name, parsed.curve) } : ed));
+      setMsg(`${r.name}: ${parsed.curve.freqHz.length} points read${kind === 'frd' && !parsed.curve.phaseDeg ? '' : kind === 'frd' ? ' (its phase column is not used in a design)' : ''}.`);
+    });
+  };
   const sysOf = (ed: Editing, f: FieldDef): UnitSystem => ed.units[f.key] ?? ed.sys;
   /** The whole form to one system: every typed number is rewritten in it and per-field switches are cleared. */
   const formSys = (to: UnitSystem): void => {
@@ -273,6 +289,33 @@ export function DriversView(p: { db: DriverDb; onDb: (db: DriverDb) => void; tar
             Notes{' '}
             <input type="text" className="left" size={60} value={editing.form.notes} onChange={(ev) => field('notes', ev.target.value)} />
           </label>
+          <fieldset className="measured-data">
+            <legend>Measured data (optional)</legend>
+            {(['frd', 'zma'] as const).map((kind) => {
+              const c = editing[kind];
+              return (
+                <div key={kind} className="measured-row">
+                  <span className="measured-label">{kind === 'frd' ? 'Response (FRD): dB SPL at 2.83 V and 1 m' : 'Impedance (ZMA): ohm'}</span>
+                  <span className="measured-state">{c ? `${c.name}, ${c.freqHz.length} points, ${Math.round(c.freqHz[0]!)} to ${Math.round(c.freqHz[c.freqHz.length - 1]!)} Hz` : 'none'}</span>
+                  <button type="button" onClick={() => loadCurve(kind)}>
+                    {c ? 'Replace file' : 'Load file'}
+                  </button>
+                  {c && (
+                    <button type="button" onClick={() => setEditing({ ...editing, [kind]: undefined })}>
+                      Remove
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+            {editing.frd && (
+              <label className="checks">
+                <input type="checkbox" checked={editing.frdOnBaffle !== false} onChange={(ev) => setEditing({ ...editing, frdOnBaffle: ev.target.checked ? undefined : false })} />
+                Measured on the baffle (the app then leaves the baffle&rsquo;s diffraction out above the splice)
+              </label>
+            )}
+            <p className="hint">A design using this driver joins the response onto the simulated box above the splice frequency (300 Hz unless you change it), at the simulation&rsquo;s level; the impedance goes to the Crossover page.</p>
+          </fieldset>
           {built && !built.ok && (
             <ul role="alert" className="error">
               {built.errors.map((t) => (

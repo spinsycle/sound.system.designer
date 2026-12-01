@@ -135,7 +135,7 @@ describe('merge, export and import', () => {
     expect(err('[]')).toMatch(/not a Sound System Designer driver library/);
     expect(err('null')).toMatch(/not a Sound System Designer driver library/);
     expect(err(JSON.stringify({ kind: 'sound-system-designer-drivers', version: 0 }))).toMatch(/no valid version/);
-    expect(err(JSON.stringify({ kind: 'sound-system-designer-drivers', version: 2 }))).toMatch(/newer version/);
+    expect(err(JSON.stringify({ kind: 'sound-system-designer-drivers', version: 3 }))).toMatch(/newer version/);
     expect(err('x'.repeat(5_000_001))).toMatch(/too large/);
     const some = importDb(emptyDb(), JSON.stringify({ kind: 'sound-system-designer-drivers', version: 1, drivers: [mk(), { bad: 1 }] }), NOW);
     expect(some.ok && [some.added, some.skipped]).toEqual([1, 1]);

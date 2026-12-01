@@ -8955,6 +8955,75 @@
       "tol": {
         "abs_db": 1e-09
       }
+    },
+    {
+      "id": "minphase_shelf",
+      "desc": "Minimum phase (degrees) of a first-order shelf (1 + j f/2000)/(1 + j f/200) from its magnitude alone, on the 2 Hz to 100 kHz log grid of 600 points, at the grid points nearest 50, 150, 500, 1500 and 6000 Hz; the closed form agrees to 0.3 degrees",
+      "inputs": {
+        "f1": 200.0,
+        "f2": 2000.0,
+        "lo": 2.0,
+        "hi": 100000.0,
+        "n": 600.0
+      },
+      "outputs": {
+        "hz_50": 49.817854741251345,
+        "hz_150": 149.93781672393328,
+        "hz_500": 502.9276238394364,
+        "hz_1500": 1486.5754620879427,
+        "hz_6000": 5973.490525119579,
+        "deg_50": -12.560190677550011,
+        "deg_150": -32.57108794153851,
+        "deg_500": -54.19849037920645,
+        "deg_1500": -45.7145259581632,
+        "deg_6000": -16.593290457519853
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "splice_setup",
+      "desc": "Splicing a measured response (the simulation offset -4 dB with a 1.5 dB ripple per octave) onto a simulated one at 300 Hz: the level shift of the measurement (dB), then the spliced magnitude (dB) and the correction's phase (degrees) at 100, 250, 300, 350, 1000 and 5000 Hz",
+      "inputs": {
+        "center": 300.0,
+        "off_db": -4.0,
+        "rip_db": 1.5
+      },
+      "outputs": {
+        "shift_db": 2.7848551882998005,
+        "mag_db_100": -0.30533546406783346,
+        "phase_deg_100": -1.7571617036531972,
+        "mag_db_250": -0.017366336158150607,
+        "phase_deg_250": -5.6258847393944045,
+        "mag_db_300": 0.12682384090896223,
+        "phase_deg_300": -8.722336179045778,
+        "mag_db_350": -1.089973847753678,
+        "phase_deg_350": -15.5476026331678,
+        "mag_db_1000": -1.2689034223277802,
+        "phase_deg_1000": 8.307479289084398,
+        "mag_db_5000": -1.0339670767464768,
+        "phase_deg_5000": -4.834409814791388
+      },
+      "tol": {
+        "abs": 1e-09
+      }
+    },
+    {
+      "id": "splice_identity",
+      "desc": "A measurement that is the simulation plus 7 dB spliced at 300 Hz: the level shift is -7 dB and the correction is nothing, in magnitude and in phase",
+      "inputs": {
+        "center": 300.0,
+        "off_db": 7.0
+      },
+      "outputs": {
+        "shift_db": -7.0,
+        "max_abs_delta_db": 9.974659986866641e-17,
+        "max_abs_phase": 6.53536241954324e-17
+      },
+      "tol": {
+        "abs": 1e-09
+      }
     }
   ]
 }
