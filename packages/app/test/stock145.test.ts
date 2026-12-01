@@ -1,4 +1,4 @@
-// 1.45: thin flat stock (1/4, 1/8, 1/16 in; 6, 3, 1.5 mm) for desktop builds.
+// 1.45: thin flat stock (1/4, 1/8, 1/16 in; 6, 3 mm) for desktop builds.
 import { describe, expect, it } from 'vitest';
 import * as B from '../src/build';
 import * as L from '../src/buildlist';
@@ -12,7 +12,8 @@ describe('thin stock presets', () => {
   it('every preset survives the sanitizer unclamped', () => {
     for (const m of [...B.MATERIALS, ...U.MATERIALS_IN]) expect(B.sanitizeShop(shop(m.thicknessMm)).thicknessMm).toBe(m.thicknessMm);
     expect(U.MATERIALS_IN.map((m) => m.thicknessMm)).toEqual(expect.arrayContaining([6.35, 3.175, 1.5875]));
-    expect(B.MATERIALS.map((m) => m.thicknessMm)).toEqual(expect.arrayContaining([6, 3, 1.5]));
+    expect(B.MATERIALS.map((m) => m.thicknessMm)).toEqual(expect.arrayContaining([6, 3]));
+    expect(B.MATERIALS.some((m) => m.thicknessMm < 3)).toBe(false);
   });
 
   it('below 1.5 mm still clamps; an outer baffle takes 1/16 in', () => {

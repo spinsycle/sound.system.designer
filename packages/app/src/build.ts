@@ -115,7 +115,6 @@ export const DEFAULT_SHOP: Shop = { thicknessMm: 18, sheetLmm: 2440, sheetWmm: 1
 
 /** Generic wall stock. Thickness only: the app has no material database. */
 export const MATERIALS: readonly { label: string; thicknessMm: number }[] = [
-  { label: '1.5 mm flat stock', thicknessMm: 1.5 },
   { label: '3 mm flat stock', thicknessMm: 3 },
   { label: '6 mm flat stock', thicknessMm: 6 },
   { label: '12 mm ply', thicknessMm: 12 },
