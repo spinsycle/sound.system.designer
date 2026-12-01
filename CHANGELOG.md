@@ -2,6 +2,14 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.47.0 (2026-11-30)
+
+- **Ports on any wall:** every port has a wall list above the 3D view, next to the drivers' (front, back, top, bottom, left, right). A port put on another wall leaves its place and is centred there; click it in the 3D view to drag it across its own wall or type its place, and **Reset ports** puts them back. A slot built against a wall slides along it and stays on that wall; a horn's mouth stays put.
+- **Drag on every wall:** a port can now be dragged on a sloping wedge baffle and on a baffle facing down, where before it could only be typed.
+- **Checks:** a port longer than the box is deep behind its wall is warned, the too-close warnings measure from the edges of the wall it is on and from the drivers there, and the clearance check covers a port on any wall.
+- The hole is cut in that wall in the 3D view with its tube running into the box, the Build page draws the wall (with an SVG; the caption names ports as ports), and the cut list notes the hole on that panel. The port's type (round, rectangular, slot) stays on the box page's Layout tab. The response is unchanged.
+- Project files are version 7 (an older app refuses the file rather than putting the ports back).
+
 ## 1.46.0 (2026-11-30)
 
 - **Drivers on any wall:** every driver and passive radiator has a wall list above the 3D view (front, back, top, bottom, left, right). A driver put on another wall leaves the baffle and is centred there; click it in the 3D view to drag it across its own wall (any way the wall faces, sloping wedge baffles and leaning tower sides included) or type its place, and **Reset drivers** puts them back. It stops a wall thickness in from the edge, and a driver too big for its wall is warned. Every shape takes it; a folded or straight horn, a TQWT and an isobaric pair keep their drivers, with a warning.

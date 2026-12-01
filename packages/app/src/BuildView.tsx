@@ -87,7 +87,7 @@ function WallDrawing({ f, holes, title, u }: { f: WallFrame; holes: readonly Hol
         {holes.map((h, i) => (h.shape === 'rect' ? <rect key={i} x={h.cx - h.w / 2} y={h.cy - h.h / 2} width={h.w} height={h.h} className="hole port-hole" /> : <circle key={i} cx={h.cx} cy={h.cy} r={h.r} className={h.kind === 'port' ? 'hole port-hole' : 'hole'} />))}
       </svg>
       <figcaption>
-        {title}, as seen from outside: {mm(f.w, u)} x {mm(f.h, u)} {u}. {holes.map((h) => `${h.mount ? 'Driver' : 'Passive radiator'} hole ${mm(2 * h.r, u)} ${u}`).join(', ')}.
+        {title}, as seen from outside: {mm(f.w, u)} x {mm(f.h, u)} {u}. {holes.map((h) => `${h.kind === 'port' ? 'Port' : h.mount ? 'Driver' : 'Passive radiator'} hole ${h.shape === 'rect' ? `${mm(h.w, u)} x ${mm(h.h, u)}` : mm(2 * h.r, u)} ${u}`).join(', ')}.
       </figcaption>
     </figure>
   );

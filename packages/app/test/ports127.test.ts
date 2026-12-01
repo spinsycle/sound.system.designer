@@ -27,11 +27,11 @@ describe('a port on the back wall', () => {
   it('is drawn as a tube from the back wall forward, and can be picked', () => {
     expect(B.frontPortCount(c)).toBe(0);
     expect(rearPorts(c)).toHaveLength(1);
-    const tube = D.layout3d(B.computeBuild(p), p).tubes.find((t) => t.port?.rear)!;
+    const tube = D.layout3d(B.computeBuild(p), p).tubes.find((t) => t.port?.wall === 'back')!;
     expect(tube).toBeDefined();
     expect(tube.forward).toBe(true);
     expect(tube.center[2]).toBeCloseTo(-c.geometry.dO, 12);
-    expect(tube.port).toEqual({ k: 0, rear: true, dx: 0, dy: 0, drag: true });
+    expect(tube.port).toMatchObject({ k: 0, wall: 'back', dx: 0, dy: 0, eu: [-1, 0, 0], ev: [0, -1, 0] });
     // seen from behind, across is mirrored
     expect(tube.center[0]).toBeCloseTo(c.geometry.wO - rearPorts(c)[0]!.cx, 12);
   });
@@ -42,7 +42,7 @@ describe('a port on the back wall', () => {
     expect(rearPorts(moved)[0]!.cy - rearPorts(c)[0]!.cy).toBeCloseTo(0.05, 12);
     // the tube follows, mirrored (seen from behind), and reports where it landed
     const mp = withPortAt(p, 0, { k: 0, n: 1, dxCm: 2, dyCm: 5 });
-    const tube = D.layout3d(B.computeBuild(mp), mp).tubes.find((t) => t.port?.rear)!;
+    const tube = D.layout3d(B.computeBuild(mp), mp).tubes.find((t) => t.port?.wall === 'back')!;
     expect(tube.center[0]).toBeCloseTo(c.geometry.wO - rearPorts(moved)[0]!.cx, 12);
     expect(tube.port!.dx).toBeCloseTo(0.02, 12);
     expect(tube.port!.dy).toBeCloseTo(0.05, 12);
@@ -61,7 +61,7 @@ describe('a port on the back wall', () => {
     expect(B.baffleSize(c2, true).w).toBeCloseTo(c2.taper!.narrowO, 12);
     const far = rearPorts(cab(withPortAt(tp, 0, { k: 0, n: 1, dxCm: 500, dyCm: 0 })))[0]!;
     expect(far.cx).toBeCloseTo(c2.taper!.narrowO - B.baffleSize(c2, true).t - far.w / 2, 12);
-    expect(D.layout3d(B.computeBuild(tp), tp).tubes.some((t) => t.port?.rear)).toBe(true);
+    expect(D.layout3d(B.computeBuild(tp), tp).tubes.some((t) => t.port?.wall === 'back')).toBe(true);
   });
 
   it('the back wall is as tall as the box even when the drivers fire down', () => {
@@ -84,7 +84,7 @@ describe('a port on the back wall', () => {
   });
 
   it('the clearance check sees a forward tube', () => {
-    const tube = D.layout3d(B.computeBuild(p), p).tubes.find((t) => t.port?.rear)!;
+    const tube = D.layout3d(B.computeBuild(p), p).tubes.find((t) => t.port?.wall === 'back')!;
     const [x, y, z] = tube.center;
     expect(D.inTube(tube, [x, y, z + tube.length / 2])).toBe(true);
     expect(D.inTube(tube, [x, y, z - 0.01])).toBe(false);
@@ -104,7 +104,7 @@ describe('a slot on the back wall', () => {
     const moved = rearPorts(cab(withPortAt(slot, 0, { k: 0, n: 1, dxCm: 1, dyCm: 2 })))[0]!;
     expect(moved.cx - rearPorts(c)[0]!.cx).toBeCloseTo(0.01, 12);
     expect(moved.cy - rearPorts(c)[0]!.cy).toBeCloseTo(0.02, 12);
-    expect(D.layout3d(B.computeBuild(slot), slot).tubes.find((t) => t.port?.rear)!.port!.slide).toBeUndefined();
+    expect(D.layout3d(B.computeBuild(slot), slot).tubes.find((t) => t.port?.wall === 'back')!.port!.slide).toBeUndefined();
     const low = withPortAt(slot, 0, { k: 0, n: 1, dxCm: 0, dyCm: 500 });
     expect(B.computeBuild(low).warnings.some((w) => w.includes('(back wall)') && w.includes('bottom wall'))).toBe(true);
   });

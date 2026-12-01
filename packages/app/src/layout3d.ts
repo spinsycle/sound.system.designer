@@ -7,7 +7,7 @@ import { type Mount, MOTOR_CLEAR_M, designMount } from './mount';
 import { isIso } from './model';
 import { arrangementOf } from './loudspeaker';
 import { type Units, formatLength } from './units';
-import { ISO_TUNNEL_GAP, baffleWall, driverFixed, frontPortCount, holePositions, outerHoles, wallsWithHoles, wedgePortRoom } from './buildlist';
+import { ISO_TUNNEL_GAP, baffleWall, depthBehind, driverFixed, frontPortCount, holePositions, outerHoles, wallsWithHoles, wedgePortRoom } from './buildlist';
 import { type DriverWall, type WallFrame, wallFrames, wallPoint } from './walls';
 import * as P from '@soundsystemdesigner/physics';
 import { BRACE_BAR } from '@soundsystemdesigner/physics';
@@ -112,15 +112,20 @@ export interface Driver3 {
   mount?: Mount;
 }
 
-/** A front port's place, so the 3D view can pick and move it: which port, its offset now (m, x right, y down the baffle), the one way a slot along a wall may slide, and whether the baffle is flat and upright (a drag maps straight onto it). */
+/**
+ * A port's place, so the 3D view can pick and move it: which port, the wall it is on (1.47), its offset now (m, across and down that wall as
+ * seen from outside), the wall's across and down directions in the scene, the walls it may go on (none: it stays on this one), and the one
+ * way a slot along a wall may slide (x across, y down).
+ */
 export interface PortRef {
   k: number;
+  wall: DriverWall;
   dx: number;
   dy: number;
+  eu: [number, number, number];
+  ev: [number, number, number];
+  walls: DriverWall[];
   slide?: 'x' | 'y';
-  drag: boolean;
-  /** On the back wall (1.27): offsets are as seen from behind, so across runs the other way in the scene. */
-  rear?: boolean;
 }
 
 export interface Tube3 {
@@ -142,6 +147,9 @@ export interface Tube3 {
   forward?: boolean;
   /** Turned about x (rad) as a disc's tilt: a port square to a wedge's sloping baffle runs back and down (1.30). */
   tilt?: number;
+  /** A port on any other wall (1.47): it runs from `center` along `dir` into the box, its opening's width along `across`; overrides the rest. */
+  dir?: [number, number, number];
+  across?: [number, number, number];
 }
 
 export interface Prism3 {
@@ -173,19 +181,30 @@ const mountOf3 = (h: HolePos): Pick<Driver3, 'mount'> => (h.mount ? { mount: h.m
 const outerHoles3 = (c: Cabinet, wO: number, hO: number, fromCorner = false): Hole3[] =>
   outerHoles(c).map((h) => ({ u: fromCorner ? h.cx : h.cx - wO / 2, v: fromCorner ? hO - h.cy : hO / 2 - h.cy, radius: h.diameterM / 2, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.wM!, h: h.hM! } : {}) }));
 
-/** The PortRef of front port j of a cabinet: its offset as it lands (after being held inside the baffle), not as typed. */
-function portRef(c: Cabinet, pt: { onWall?: boolean; vertical?: boolean }, j: number, drag: boolean, rear = false): PortRef {
-  const at = holePositions(c, rear).filter((h) => h.kind === 'port')[j];
-  const auto = c.portShift ? holePositions({ ...c, portShift: undefined }, rear).filter((h) => h.kind === 'port')[j] : at;
+/**
+ * The PortRef of port k of a cabinet, at `h` on `wall`: its offset as it lands (after being held inside the wall), not as typed. A slot along a
+ * wall slides along it only and stays on that wall; a horn's mouth stays put.
+ */
+function portRef(c: Cabinet, pt: { onWall?: boolean; vertical?: boolean }, h: HolePos, k: number, wall: DriverWall, t: number): PortRef {
+  const frames = wallFrames(c, t);
+  const f = frames[wall];
+  const slot = pt.onWall && wall !== 'back';
   return {
-    k: rear ? frontPortCount(c) + j : j,
-    ...(rear ? { rear: true } : {}),
-    dx: at && auto ? at.cx - auto.cx : 0,
-    dy: at && auto ? at.cy - auto.cy : 0,
-    ...(pt.onWall ? { slide: pt.vertical ? ('y' as const) : ('x' as const) } : {}),
-    drag,
+    k,
+    wall,
+    dx: h.at?.dx ?? 0,
+    dy: h.at?.dy ?? 0,
+    eu: f?.eu ?? [1, 0, 0],
+    ev: f?.ev ?? [0, -1, 0],
+    walls: slot || driverFixed(c) ? [] : (Object.keys(frames) as DriverWall[]),
+    ...(slot ? { slide: pt.vertical ? ('y' as const) : ('x' as const) } : {}),
   };
 }
+/** Port holes of a cabinet's baffle (or back wall), each with its number: as numbered on the cabinet, else in order (the back's after the front's). */
+const portsOf = (c: Cabinet, rear = false): { h: HolePos; k: number }[] =>
+  holePositions(c, rear)
+    .filter((h) => h.kind === 'port')
+    .map((h, i) => ({ h, k: h.pk ?? (rear ? frontPortCount(c) : 0) + i }));
 
 /**
  * The back wall's port tubes (1.27): from its outer face at z = zBack forward into the box. A port on the back is seen from behind, so
@@ -229,12 +248,11 @@ export function hornSectionPrisms(band: number, s: P.HornSection, cx: number, cy
 }
 
 function rearTubes(c: Cabinet, ports: readonly PortSpec[], band: number, xOf: (cx: number) => number, yOf: (cy: number) => number, zBack: number, depthI: number, t: number, out: Layout3): void {
-  const holes = holePositions(c, true).filter((h) => h.kind === 'port');
-  ports.slice(frontPortCount(c)).forEach((pt, j) => {
-    const port = holes[j];
-    if (!port) return;
-    out.tubes.push({ band, port: portRef(c, { ...pt, onWall: false }, j, true, true), center: [xOf(port.cx), yOf(port.cy), zBack], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, depthI), forward: true, ...rectOf(pt, port, t, true) });
-  });
+  for (const { h: port, k } of portsOf(c, true)) {
+    const pt = ports[k];
+    if (!pt) continue;
+    out.tubes.push({ band, port: portRef(c, pt, port, k, 'back', t), center: [xOf(port.cx), yOf(port.cy), zBack], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, depthI), forward: true, ...rectOf(pt, port, t, true) });
+  }
 }
 
 const holeOf = (h: ReturnType<typeof holePositions>[number], u: number, v: number): Hole3 => ({ u, v, radius: h.r, ...(h.shape === 'rect' ? { shape: 'rect' as const, w: h.w, h: h.h } : {}) });
@@ -577,7 +595,7 @@ function plateUV(pl: Box3 | Prism3, p: V): [number, number] {
  * another wall by hand, each cut through that wall's plate (found among the parts added since `from`), with its marker and its driver. The
  * baffle's drivers get their pick handles here too. `at` is where the cabinet's local origin (front face, centre line, underside) lands.
  */
-function otherWalls(c: Cabinet, band: number, at: V, t: number, out: Layout3, from: { boxes: number; prisms: number; discs: number }, fixed: boolean): void {
+function otherWalls(c: Cabinet, band: number, at: V, t: number, out: Layout3, from: { boxes: number; prisms: number; discs: number }, fixed: boolean, ports: readonly PortSpec[] = []): void {
   const frames = wallFrames(c, t);
   const home = baffleWall(c);
   const walls = fixed || driverFixed(c) ? [] : (Object.keys(frames) as DriverWall[]);
@@ -610,6 +628,9 @@ function otherWalls(c: Cabinet, band: number, at: V, t: number, out: Layout3, fr
         const mo = h.magnetOut ?? motorOut;
         out.drivers.push({ band, flange: mo ? add3(p, scale(f.n, -t)) : p, dir: mo ? f.n : scale(f.n, -1), radius: h.r, ...mountOf3(h) });
       }
+      // a port put on this wall (1.47): its tube runs from the outer face into the box, as deep as the box is behind the wall (the back's are drawn with the shape)
+      const pt = h.kind === 'port' && wall !== 'back' && h.pk !== undefined ? ports[h.pk] : undefined;
+      if (pt) out.tubes.push({ band, port: portRef(c, pt, h, h.pk!, wall, t), center: p, radius: pt.diameterM / 2, length: Math.min(pt.lengthM, depthBehind(c, f) + t), dir: scale(f.n, -1), across: f.eu, ...rectOf(pt, h, t, true) });
     }
   }
 }
@@ -666,7 +687,7 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
       const g = c.geometry;
       const cx = x + g.wO / 2;
       const from = { boxes: out.boxes.length, prisms: out.prisms.length, discs: out.discs.length };
-      const others = (lift = 0): void => otherWalls(c, band, [cx, lift, 0], t, out, from, fixed);
+      const others = (lift = 0): void => otherWalls(c, band, [cx, lift, 0], t, out, from, fixed, i === 0 ? b.ports : []);
       if (c.column) {
         const zMin = columnBoxes(c, band, cx, t, out);
         others();
@@ -680,12 +701,11 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
         const zMin = taperBoxes(c, band, cx, t, out);
         others();
         if (i === 0) {
-          const holes = holePositions(c).filter((h) => h.kind === 'port');
-          b.ports.forEach((pt, j) => {
-            const port = holes[j];
-            if (!port) return;
-            out.tubes.push({ band, port: portRef(c, pt, j, true), center: [cx + port.cx - c.taper!.wideO / 2, c.taper!.hO - port.cy, 0], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, c.taper!.dI), ...rectOf(pt, port, t) });
-          });
+          for (const { h: port, k } of portsOf(c)) {
+            const pt = b.ports[k];
+            if (!pt) continue;
+            out.tubes.push({ band, port: portRef(c, pt, port, k, 'front', t), center: [cx + port.cx - c.taper!.wideO / 2, c.taper!.hO - port.cy, 0], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, c.taper!.dI), ...rectOf(pt, port, t) });
+          }
           const tp = c.taper;
           const rearW = tp.axis === 'plan' ? tp.narrowO : tp.wideO;
           rearTubes(c, b.ports, band, (h) => cx + rearW / 2 - h, (h) => tp.hO - h, -tp.dO, tp.dI, t, out);
@@ -700,12 +720,11 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
         const zMin = wedgeBoxes(c, band, cx, t, out);
         others();
         if (i === 0) {
-          const slope = holePositions(c).filter((h) => h.kind === 'port');
           const w = c.wedge;
           const delta = w.dBottomI - w.dTopI;
-          b.ports.forEach((pt, j) => {
-            const port = slope[j];
-            if (!port) return;
+          portsOf(c).forEach(({ h: port, k: j }) => {
+            const pt = b.ports[j];
+            if (!pt) return;
             const y = w.hO - (port.cy * w.hO) / w.slantO;
             const z = (-delta * y) / w.hO;
             const x0 = cx + port.cx - g.wO / 2;
@@ -713,11 +732,11 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
               // a slot on the bottom lies level on the bottom panel (1.30): its front starts where its top meets the slope, nothing pokes out
               const h = (port.h * w.hO) / w.slantO;
               const back = (h / 2) * (delta / w.hO);
-              out.tubes.push({ band, port: portRef(c, pt, j, false), center: [x0, y, z - back], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, wedgePortRoom(w, port.cy, t, true) - back), rect: { w: port.w, h, t, against: 'bottom' } });
+              out.tubes.push({ band, port: portRef(c, pt, port, j, 'front', t), center: [x0, y, z - back], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, wedgePortRoom(w, port.cy, t, true) - back), rect: { w: port.w, h, t, against: 'bottom' } });
               return;
             }
             // any other port runs square to the sloping baffle, as its hole does (1.30)
-            out.tubes.push({ band, port: portRef(c, pt, j, false), center: [x0, y, z], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, wedgePortRoom(w, port.cy, t)), tilt: -Math.atan2(delta, w.hO), ...rectOf(pt, port, t) });
+            out.tubes.push({ band, port: portRef(c, pt, port, j, 'front', t), center: [x0, y, z], radius: pt.diameterM / 2, length: Math.min(pt.lengthM, wedgePortRoom(w, port.cy, t)), tilt: -Math.atan2(delta, w.hO), ...rectOf(pt, port, t) });
           });
         }
         x += g.wO;
@@ -736,17 +755,16 @@ export function layout3d(v: BuildView, p: Project, view?: View3): Layout3 {
       const cz = cabinetBoxes(c, band, cx, t, 0, shares, out);
       others(c.facing === 'down' ? (c.clearanceM ?? 0) : 0);
       if (i === 0) {
-        const holes = holePositions(c).filter((h) => h.kind === 'port');
         const down = c.facing === 'down';
         const lift = down ? (c.clearanceM ?? 0) : 0;
-        b.ports.forEach((pt, j) => {
-          const port = holes[j];
-          if (!port) return;
+        for (const { h: port, k: j } of portsOf(c)) {
+          const pt = b.ports[j];
+          if (!pt) continue;
           const rect = rectOf(pt, port, t);
           const length = Math.min(pt.lengthM, down ? g.hI : g.dI);
-          if (down) out.tubes.push({ band, port: portRef(c, pt, j, false), center: [cx + port.cx - g.wO / 2, lift, -port.cy], radius: pt.diameterM / 2, length, axis: 'y', ...rect });
-          else out.tubes.push({ band, port: portRef(c, pt, j, true), center: [cx + port.cx - g.wO / 2, g.hO - port.cy, 0], radius: pt.diameterM / 2, length, ...rect });
-        });
+          if (down) out.tubes.push({ band, port: portRef(c, pt, port, j, 'bottom', t), center: [cx + port.cx - g.wO / 2, lift, -port.cy], radius: pt.diameterM / 2, length, axis: 'y', ...rect });
+          else out.tubes.push({ band, port: portRef(c, pt, port, j, 'front', t), center: [cx + port.cx - g.wO / 2, g.hO - port.cy, 0], radius: pt.diameterM / 2, length, ...rect });
+        }
         rearTubes(c, b.ports, band, (h) => cx + g.wO / 2 - h, (h) => (down ? lift : 0) + g.hO - h, -g.dO, g.dI, t, out);
       }
       x += g.wO;
@@ -917,6 +935,14 @@ export function inPrism(pr: Prism3, p: V): boolean {
 /** A point inside a port tube (counted solid: a motor in a port blocks it as surely as one in a wall); a rectangular duct out to its panels' outer faces. */
 export function inTube(t: Tube3, p: V): boolean {
   const q0 = sub(p, t.center);
+  if (t.dir && t.across) {
+    // a port on another wall (1.47): along its own direction, across its opening
+    const along = dot(q0, t.dir);
+    if (along < -EPS || along > t.length + EPS) return false;
+    const a = dot(q0, t.across);
+    const b = dot(q0, cross(t.dir, t.across));
+    return t.rect ? Math.abs(a) <= t.rect.w / 2 + t.rect.t + EPS && Math.abs(b) <= t.rect.h / 2 + t.rect.t + EPS : Math.hypot(a, b) <= t.radius + EPS;
+  }
   // undo the tilt about x, so the tube runs along -z again
   const [c, s] = [Math.cos(t.tilt ?? 0), Math.sin(t.tilt ?? 0)];
   const q: V = [q0[0], c * q0[1] + s * q0[2], -s * q0[1] + c * q0[2]];

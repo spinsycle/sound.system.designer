@@ -42,8 +42,12 @@ export interface BuildOpts {
   driverAt?: DriverAt[];
 }
 
-/** A port moved by hand: cm across (right) and down the baffle from its automatic place. */
+/**
+ * A port moved by hand: cm across (right) and down its wall from its automatic place there. `wall` (1.47): the wall it is on, absent the one
+ * the app puts it on; on another wall it starts centred, as seen from outside that wall.
+ */
 export interface PortOffset {
+  wall?: DriverWall;
   dxCm: number;
   dyCm: number;
 }
@@ -83,7 +87,11 @@ export const sanitizeBraceAt = (v: unknown): { braceAt?: number[] } =>
 export const sanitizePortAt = (v: unknown): { portAt?: PortOffset[] } => {
   const ok = (x: unknown): x is number => typeof x === 'number' && Math.abs(x) <= 500;
   if (!Array.isArray(v) || v.length < 1 || v.length > 20) return {};
-  const out = v.map((o) => (o && typeof o === 'object' && ok((o as PortOffset).dxCm) && ok((o as PortOffset).dyCm) ? { dxCm: (o as PortOffset).dxCm, dyCm: (o as PortOffset).dyCm } : null));
+  const out = v.map((o) => {
+    if (!o || typeof o !== 'object') return null;
+    const d = o as PortOffset;
+    return ok(d.dxCm) && ok(d.dyCm) ? { ...(DRIVER_WALLS.includes(d.wall as DriverWall) ? { wall: d.wall } : {}), dxCm: d.dxCm, dyCm: d.dyCm } : null;
+  });
   return out.every((o) => o !== null) ? { portAt: out as PortOffset[] } : {};
 };
 

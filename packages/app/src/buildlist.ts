@@ -12,8 +12,8 @@ import type { PriceKey } from './pricing';
 import { type Design, builtHorn, portForSpeed, portLabel, portSpeedOf, bp6RearPortLengthM, bp8InnerPortLengthM, bp8RearPortLengthM, compute, driverOf, flareOf, isIso, portLengthOf, portOpeningM, prOf, tlGeometryOf, tlLineVolumeM3 } from './model';
 import { type Band, type Project, bandDriverPowerW, bandName, summary } from './system';
 import { type Units, formatLength } from './units';
-import type { DriverAt } from './build';
-import { DRIVER_WALLS, type DriverWall, holdIn, wallFrames } from './walls';
+import type { DriverAt, PortOffset } from './build';
+import { DRIVER_WALLS, type DriverWall, type WallFrame, edgeRoom, holdIn, wallFrames } from './walls';
 
 /** Joint spacing for screws, m. */
 export const SCREW_SPACING = 0.15;
@@ -46,6 +46,8 @@ export interface Cutout {
   onWall?: boolean;
   /** A driver's number in its cabinet (1.46): the front's (or a bottom baffle's) in order, then the back wall's. */
   dk?: number;
+  /** A port's number in its cabinet (1.47), once one is put on another wall: the front's in order, then the back wall's, as before. */
+  pk?: number;
   /** A driver placed by hand (1.46): how far it landed from where the app puts it on its wall, m (across, down, as seen from outside). */
   at?: { dx: number; dy: number };
 }
@@ -322,10 +324,11 @@ export interface HolePos {
   h: number;
   mount?: Mount;
   dk?: number;
+  pk?: number;
   at?: { dx: number; dy: number };
 }
 
-const holePos = (h: Cutout, cx: number, cy: number): HolePos => ({ kind: h.kind, cx, cy, r: h.diameterM / 2, shape: h.shape === 'rect' ? 'rect' : 'round', w: h.shape === 'rect' ? h.wM! : h.diameterM, h: h.shape === 'rect' ? h.hM! : h.diameterM, ...(h.magnetOut === undefined ? {} : { magnetOut: h.magnetOut }), ...(h.mount ? { mount: h.mount } : {}), ...(h.dk === undefined ? {} : { dk: h.dk }), ...(h.at ? { at: h.at } : {}) });
+const holePos = (h: Cutout, cx: number, cy: number): HolePos => ({ kind: h.kind, cx, cy, r: h.diameterM / 2, shape: h.shape === 'rect' ? 'rect' : 'round', w: h.shape === 'rect' ? h.wM! : h.diameterM, h: h.shape === 'rect' ? h.hM! : h.diameterM, ...(h.magnetOut === undefined ? {} : { magnetOut: h.magnetOut }), ...(h.mount ? { mount: h.mount } : {}), ...(h.dk === undefined ? {} : { dk: h.dk }), ...(h.pk === undefined ? {} : { pk: h.pk }), ...(h.at ? { at: h.at } : {}) });
 
 export function holePositions(c: Cabinet, rear = false): HolePos[] {
   if (rear) {
@@ -373,14 +376,18 @@ export function wallsWithHoles(c: Cabinet): { wall: DriverWall; holes: HolePos[]
 
 /** Which cut-list panel a wall is. */
 const WALL_PANEL: Record<DriverWall, RegExp> = { front: /^Front baffle/, back: /^Back/, top: /^Top/, bottom: /^(Bottom|Top and bottom)/, left: /^Sides/, right: /^Sides/ };
-/** A panel's note for the drivers put on a wall other than the baffle and the back (1.46): which one, and its holes. */
+/** A panel's note for the drivers and ports put on a wall other than the baffle and the back (1.46, 1.47): which one, and its holes. */
 function wallHoleNote(c: Cabinet, pn: P.Panel, u: Units): string {
   const out: string[] = [];
   for (const w of DRIVER_WALLS) {
     const hs = c.wallHoles?.[w];
     if (!hs?.length || !WALL_PANEL[w].test(pn.name)) continue;
-    const sizes = [...new Set(hs.map((h) => fl(h.diameterM, u)))].join(', ');
-    out.push(`${w === 'left' || w === 'right' ? `the ${w} one` : `the ${w}`}: ${hs.length} driver hole${hs.length > 1 ? 's' : ''} ${sizes}, placed as its drawing shows`);
+    const kinds = (['driver', 'port'] as const).map((kind) => {
+      const of = hs.filter((h) => h.kind === kind);
+      const sizes = [...new Set(of.map((h) => (h.shape === 'rect' ? `${fl(h.wM!, u)} x ${fl(h.hM!, u)}` : fl(h.diameterM, u))))].join(', ');
+      return of.length ? `${of.length} ${kind} hole${of.length > 1 ? 's' : ''} ${sizes}` : '';
+    });
+    out.push(`${w === 'left' || w === 'right' ? `the ${w} one` : `the ${w}`}: ${kinds.filter(Boolean).join(' and ')}, placed as its drawing shows`);
   }
   return out.join('; ');
 }
@@ -458,6 +465,84 @@ export function placeDrivers(c: Cabinet, at: readonly (DriverAt | undefined)[], 
 }
 
 /**
+ * Ports put on another wall by hand (1.47). Every port is numbered (`pk`) as before, the front's then the back's; port k with a wall other
+ * than its own leaves its place (the holes it leaves keep theirs), is laid out with the others moved there, moved by its offset and held a
+ * wall thickness inside the wall's outline. A port on its own wall is left to `portShift`. A slot is built against its wall, so it stays.
+ */
+export function placePorts(c: Cabinet, at: readonly (PortOffset | undefined)[], name: string, u: Units, warnings: string[]): void {
+  if (!at.some((a) => a?.wall)) return;
+  const why = driverFixed(c);
+  if (why) {
+    warnings.push(`${name}: the ports stay where the design puts them (${why}).`);
+    return;
+  }
+  const t = wallOf(c);
+  const frames = wallFrames(c, t);
+  const home = baffleWall(c);
+  const base = holePositions({ ...c, portShift: undefined });
+  const front: Hole[] = (c.holes ?? c.cutouts).map((h, i) => ({ ...h, cx: base[i]!.cx, cy: base[i]!.cy }));
+  const rear: Hole[] = (c.rearHoles ?? []).map((h) => ({ ...h }));
+  let k = 0;
+  for (const h of [...front, ...rear]) if (h.kind === 'port') h.pk = k++;
+  const moved: Partial<Record<DriverWall, Hole[]>> = {};
+  for (const [from, list] of [[home, front], ['back', rear]] as const) {
+    for (const h of [...list]) {
+      const to = h.kind === 'port' ? at[h.pk!]?.wall : undefined;
+      if (!to || to === from || !frames[to]) continue;
+      if (h.onWall) {
+        warnings.push(`${name}: port ${h.pk! + 1} is a slot built against its wall, so it stays on the ${from}; make it a round or rectangular port to move it.`);
+        continue;
+      }
+      list.splice(list.indexOf(h), 1);
+      (moved[to] ??= []).push(h);
+    }
+  }
+  for (const w of DRIVER_WALLS) {
+    const hs = moved[w];
+    if (!hs) continue;
+    const f = frames[w]!;
+    const auto = gridHoles(hs, [], 0, f.w, f.h);
+    hs.forEach((h, i) => {
+      const a = at[h.pk!]!;
+      const s = sizeOf(h);
+      const p = holdIn(f, t, auto[i]!.cx + a.dxCm / 100, auto[i]!.cy + a.dyCm / 100, { w: s.w, h: s.h, round: h.shape !== 'rect' });
+      if (!p.fits) warnings.push(`${name}: port ${h.pk! + 1} does not fit the ${w} wall (${fl(f.w, u)} x ${fl(f.h, u)}); pick a bigger wall.`);
+      h.cx = p.cx;
+      h.cy = p.cy;
+      h.at = { dx: p.cx - auto[i]!.cx, dy: p.cy - auto[i]!.cy };
+    });
+    if (w === home) front.push(...hs);
+    else if (w === 'back') rear.push(...hs);
+    else (c.wallHoles ??= {})[w] = [...(c.wallHoles?.[w] ?? []), ...hs];
+  }
+  c.holes = front;
+  c.rearHoles = rear.length ? rear : undefined;
+}
+
+/** How deep the box is inside behind a wall, m: what a port on it can run into before it meets the far wall. */
+export function depthBehind(c: Cabinet, f: WallFrame): number {
+  const g = c.geometry;
+  const [x, y] = f.n.map(Math.abs) as [number, number, number];
+  return x > 0.5 ? g.wI : y > 0.5 ? (c.wedge ? c.wedge.hO - 2 * wallOf(c) : g.hI) : c.wedge ? c.wedge.dBottomI : c.taper ? c.taper.dI : g.dI;
+}
+
+/** Ports on a wall other than the baffle and the back (1.47) longer than the box is deep behind it. */
+export function portDepthWarnings(name: string, c: Cabinet, ports: readonly PortBuild[], u: Units): string[] {
+  const frames = wallFrames(c, wallOf(c));
+  const out: string[] = [];
+  for (const [w, hs] of Object.entries(c.wallHoles ?? {}) as [DriverWall, Hole[]][]) {
+    const f = frames[w];
+    if (!f) continue;
+    for (const h of hs) {
+      const len = h.kind === 'port' ? ports[h.pk!]?.lengthM : undefined;
+      const room = depthBehind(c, f);
+      if (len !== undefined && len > room + 1e-9) out.push(`${name}: port ${h.pk! + 1} is ${fl(len, u)} long, but the box is only ${fl(room, u)} deep behind the ${w} wall; put it on a deeper wall or make the box deeper.`);
+    }
+  }
+  return out;
+}
+
+/**
  * The baffle's width and height (the slope of a wedge, the depth of a baffle facing down), and the wall thickness, m. `rear`: the back
  * wall (a plan trapezoid's narrow end; a tower's back is as wide as its front at the bottom).
  */
@@ -481,15 +566,18 @@ function shiftPorts(c: Cabinet, src: readonly Cutout[], base: HolePos[], first =
   const { w: W, h: H, t } = baffleSize(c, rear);
   let k = first;
   return base.map((p, i) => {
-    if (p.kind !== 'port') return p;
-    const s = c.portShift![k++];
+    // a port put here from another wall (1.47) is placed with its offset already
+    if (p.kind !== 'port' || p.at) return p;
+    const s = c.portShift![p.pk ?? k++];
     if (!s) return p;
     // the back wall's ports are not built against a wall, so none of them is held to one direction
     const slide = rear ? undefined : slotSlide(src[i]!);
     const dx = slide === 'y' ? 0 : s.dx;
     const dy = slide === 'x' ? 0 : s.dy;
     const clamp = (v: number, half: number, size: number): number => Math.min(Math.max(v, t + half), size - t - half);
-    return { ...p, cx: clamp(p.cx + dx, p.w / 2, W), cy: clamp(p.cy + dy, p.h / 2, H) };
+    const cx = clamp(p.cx + dx, p.w / 2, W);
+    const cy = clamp(p.cy + dy, p.h / 2, H);
+    return { ...p, cx, cy, ...(cx !== p.cx || cy !== p.cy ? { at: { dx: cx - p.cx, dy: cy - p.cy } } : {}) };
   });
 }
 
@@ -509,6 +597,7 @@ export function portGapWarnings(name: string, c: Cabinet, u: Units): string[] {
   all.forEach((p, i) => {
     if (p.kind !== 'port') return;
     k++;
+    const n = p.pk === undefined ? k : p.pk + 1;
     const size = Math.min(p.w, p.h);
     const slide = rear ? undefined : slotSlide(src[i]!); // walls a back-wall slot is not built against
     const walls: [string, number][] = [
@@ -520,13 +609,31 @@ export function portGapWarnings(name: string, c: Cabinet, u: Units): string[] {
     // on the back wall, seen from behind, left and right swap
     if (rear) for (const w of walls) w[0] = w[0] === 'left' ? 'right' : w[0] === 'right' ? 'left' : w[0];
     const near = walls.filter(([wall, gap]) => gap < size - 1e-9 && !(slide === 'x' && wall === 'bottom') && !(slide === 'y' && (wall === 'left' || wall === 'right')));
-    for (const [wall, gap] of near) out.push(`${name}: port ${k}${rear ? ' (back wall)' : ''} is ${fl(Math.max(gap, 0), u)} from the ${wall} wall; keep at least ${fl(size, u)} (its own size) or the air turning into it restricts the flow.`);
+    for (const [wall, gap] of near) out.push(`${name}: port ${n}${rear ? ' (back wall)' : ''} is ${fl(Math.max(gap, 0), u)} from the ${wall} wall; keep at least ${fl(size, u)} (its own size) or the air turning into it restricts the flow.`);
     for (const d of all.filter((x) => x.kind === 'driver')) {
       const gap = Math.hypot(p.cx - d.cx, p.cy - d.cy) - d.r - p.r;
-      if (gap < 0) out.push(`${name}: port ${k} overlaps a driver hole; move it clear.`);
-      else if (gap < size - 1e-9) out.push(`${name}: port ${k} is ${fl(gap, u)} from a driver hole; keep at least ${fl(size, u)} or the air turning into it restricts the flow.`);
+      if (gap < 0) out.push(`${name}: port ${n} overlaps a driver hole; move it clear.`);
+      else if (gap < size - 1e-9) out.push(`${name}: port ${n} is ${fl(gap, u)} from a driver hole; keep at least ${fl(size, u)} or the air turning into it restricts the flow.`);
     }
   });
+  }
+  // ports on the other walls (1.47): the same gaps, to the inside of that wall's edges and to the drivers on it
+  const frames = c.wallHoles ? wallFrames(c, wallOf(c)) : {};
+  for (const [w, hs] of Object.entries(c.wallHoles ?? {}) as [DriverWall, Hole[]][]) {
+    const f = frames[w];
+    if (!f) continue;
+    const t = wallOf(c);
+    const all = hs.map((h) => holePos(h, h.cx, h.cy));
+    for (const p of all.filter((x) => x.kind === 'port')) {
+      const size = Math.min(p.w, p.h);
+      const gap = edgeRoom(f.poly, p.cx, p.cy, { w: p.w, h: p.h, round: p.shape !== 'rect' }) - t;
+      if (gap < size - 1e-9) out.push(`${name}: port ${p.pk! + 1} (${w} wall) is ${fl(Math.max(gap, 0), u)} from the edge of the inside; keep at least ${fl(size, u)} (its own size) or the air turning into it restricts the flow.`);
+      for (const d of all.filter((x) => x.kind === 'driver')) {
+        const dg = Math.hypot(p.cx - d.cx, p.cy - d.cy) - d.r - p.r;
+        if (dg < 0) out.push(`${name}: port ${p.pk! + 1} (${w} wall) overlaps a driver hole; move it clear.`);
+        else if (dg < size - 1e-9) out.push(`${name}: port ${p.pk! + 1} (${w} wall) is ${fl(dg, u)} from a driver hole; keep at least ${fl(size, u)} or the air turning into it restricts the flow.`);
+      }
+    }
   }
   return out;
 }
@@ -1665,11 +1772,7 @@ export function computeBuild(p: Project): BuildView {
       bb.warnings.push(`${bb.name}: the drivers stay where the design puts them (${iso[k] ? 'an isobaric pair is built round its tunnel on the front' : "a horn's driver sits at its throat"}).`);
       return;
     }
-    for (const c of bb.cabinets) {
-      placeDrivers(c, at, bb.name, p.units, bb.warnings);
-      const frames = wallFrames(c, wallOf(c));
-      for (const [w, hs] of Object.entries(c.wallHoles ?? {}) as [DriverWall, Hole[]][]) bb.warnings.push(...frameClashes(`${bb.name} (${w} wall)`, hs.map((h) => holePos(h, h.cx, h.cy)), frames[w]!.w, frames[w]!.h, p.units));
-    }
+    for (const c of bb.cabinets) placeDrivers(c, at, bb.name, p.units, bb.warnings);
   });
   // ports moved by hand (1.26): every cabinet of the band, before anything reads the holes
   const portAt = p.kind === 'speaker' ? [p.speaker.portAt] : p.kind === 'car' ? [p.car.build.portAt] : p.bands.slice(0, p.nBands).map((b) => b.build.portAt);
@@ -1677,10 +1780,20 @@ export function computeBuild(p: Project): BuildView {
     const at = portAt[k];
     if (!at?.length) return;
     for (const c of bb.cabinets) {
+      // on another wall first (1.47), then the offsets of the ports on their own wall
+      placePorts(c, at, bb.name, p.units, bb.warnings);
       c.portShift = at.map((s) => ({ dx: s.dxCm / 100, dy: s.dyCm / 100 }));
-      bb.warnings.push(...portGapWarnings(bb.name, c, p.units));
+      bb.warnings.push(...portGapWarnings(bb.name, c, p.units), ...portDepthWarnings(bb.name, c, bb.ports, p.units));
     }
   });
+  // the walls holes were put on by hand: holes that overlap there
+  for (const bb of bands) {
+    for (const c of bb.cabinets) {
+      if (!c.wallHoles) continue;
+      const frames = wallFrames(c, wallOf(c));
+      for (const [w, hs] of Object.entries(c.wallHoles) as [DriverWall, Hole[]][]) bb.warnings.push(...frameClashes(`${bb.name} (${w} wall)`, hs.map((h) => holePos(h, h.cx, h.cy)), frames[w]!.w, frames[w]!.h, p.units));
+    }
+  }
   if (p.kind === 'speaker') applyDoubleBaffle(bands[0]!, outerOf(p.speaker, p.shop.thicknessMm), wallM, p.units);
   else if (p.kind === 'car') applyDoubleBaffle(bands[0]!, outerOf(p.car.build, p.shop.thicknessMm), wallM, p.units);
   else bands.forEach((bb, k) => applyDoubleBaffle(bb, outerOf(p.bands[k]!.build, p.shop.thicknessMm), wallM, p.units));

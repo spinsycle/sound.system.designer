@@ -91,7 +91,7 @@ interface Look {
 function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clashes, hidden, frameKey, picked }: Look): void {
   rig.tc.detach();
   disposeGroup(rig.group);
-  let pickedMesh: THREE.Mesh | null = null;
+  let pickedMesh: THREE.Object3D | null = null;
   let pickedTag: PickTag | null = null;
   const isPicked = (band: number, what: Picked['what'], r?: { k: number }): boolean => !!r && !!picked && picked.what === what && picked.band === band && picked.k === r.k;
   const braceTag = (band: number, ref?: BraceRef): PickTag | undefined => (ref ? { band, what: 'brace', ref } : undefined);
@@ -99,7 +99,7 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
   const [w, h, d] = layout.extent;
   const centre = new THREE.Vector3(w / 2, h / 2, -d / 2);
   const edge = new THREE.LineBasicMaterial({ color: 0x1a1a19 });
-  const addMesh = (geo: THREE.BufferGeometry, col: number, opacity: number, at: THREE.Vector3, tilt = 0, part?: Wall, tag?: PickTag): void => {
+  const addMesh = (geo: THREE.BufferGeometry, col: number, opacity: number, at: THREE.Vector3, tilt = 0, part?: Wall, tag?: PickTag, quat?: THREE.Quaternion): void => {
     const mat = new THREE.MeshStandardMaterial({ color: col, transparent: opacity < 1, opacity, roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geo, mat);
     if (part) mesh.userData.part = part;
@@ -110,10 +110,12 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
     }
     mesh.position.copy(at);
     mesh.rotation.x = tilt;
+    if (quat) mesh.quaternion.copy(quat);
     rig.group.add(mesh);
     const lines = new THREE.LineSegments(new THREE.EdgesGeometry(geo), edge.clone());
     lines.position.copy(at);
     lines.rotation.x = tilt;
+    if (quat) lines.quaternion.copy(quat);
     rig.group.add(lines);
   };
   const opacity = transparent ? 0.35 : 1;
@@ -187,8 +189,30 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
     }
     // a tilted tube (1.30) runs along -z turned about x: its middle is half its length along that direction
     const tl = t.tilt ?? 0;
-    const at = up ? new THREE.Vector3(t.center[0], t.center[1] + t.length / 2, t.center[2]) : new THREE.Vector3(t.center[0], t.center[1] + Math.sin(tl) * (t.length / 2) * (t.forward ? -1 : 1), t.center[2] + (t.forward ? 1 : -1) * Math.cos(tl) * (t.length / 2));
-    addMesh(geo, hit('tubes', ti) ? CLASH : isPicked(t.band, 'port', t.port) ? PICKED : 0xd8d6d0, 0.9, at, tl, undefined, t.port ? { band: t.band, what: 'port', ref: t.port } : undefined);
+    let at = up ? new THREE.Vector3(t.center[0], t.center[1] + t.length / 2, t.center[2]) : new THREE.Vector3(t.center[0], t.center[1] + Math.sin(tl) * (t.length / 2) * (t.forward ? -1 : 1), t.center[2] + (t.forward ? 1 : -1) * Math.cos(tl) * (t.length / 2));
+    // a port on any other wall (1.47): built along local -z, turned so -z runs along its direction and x across its opening
+    let quat: THREE.Quaternion | undefined;
+    if (t.dir && t.across) {
+      const dir = new THREE.Vector3(...t.dir);
+      const x = new THREE.Vector3(...t.across);
+      const z = dir.clone().negate();
+      quat = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z));
+      at = new THREE.Vector3(...t.center).addScaledVector(dir, t.length / 2);
+    }
+    const tag: PickTag | undefined = t.port ? { band: t.band, what: 'port', ref: t.port } : undefined;
+    addMesh(geo, hit('tubes', ti) ? CLASH : isPicked(t.band, 'port', t.port) ? PICKED : 0xd8d6d0, 0.9, at, tl, undefined, tag, quat);
+    if (tag && t.port && isPicked(t.band, 'port', t.port)) {
+      // the handle sits on the port's opening, its arrows across and down the port's wall (1.47), whichever way that wall faces
+      const eu = new THREE.Vector3(...t.port.eu);
+      const n = new THREE.Vector3(...t.port.ev).cross(eu);
+      const handle = new THREE.Object3D();
+      handle.position.set(...t.center);
+      handle.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(eu, n.clone().cross(eu), n));
+      handle.userData.pick = tag;
+      rig.group.add(handle);
+      pickedMesh = handle;
+      pickedTag = tag;
+    }
   }
   if (speakers) {
     // each driver: a flange ring, a cone dish narrowing away from the flange and a motor behind it, along the driver's direction
@@ -291,11 +315,11 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
     }
   }
   edge.dispose();
-  // the handle: a brace along the depth; a port across its baffle (one way for a slot along a wall), only where the baffle is flat and upright;
-  // a driver across its own wall, whichever way the wall faces (1.46)
+  // the handle: a brace along the depth; a driver (1.46) or a port (1.47) across its own wall, whichever way the wall faces (a slot along
+  // a wall one way only)
   const tag = pickedTag as PickTag | null;
-  if (pickedMesh && tag && (tag.what !== 'port' || tag.ref.drag) && (tag.what !== 'driver' || tag.ref.walls.length > 0)) {
-    rig.tc.space = tag.what === 'driver' ? 'local' : 'world';
+  if (pickedMesh && tag && (tag.what !== 'driver' || tag.ref.walls.length > 0)) {
+    rig.tc.space = tag.what === 'brace' ? 'world' : 'local';
     rig.tc.showZ = tag.what === 'brace';
     rig.tc.showX = tag.what === 'driver' || (tag.what === 'port' && tag.ref.slide !== 'y');
     rig.tc.showY = tag.what === 'driver' || (tag.what === 'port' && tag.ref.slide !== 'x');

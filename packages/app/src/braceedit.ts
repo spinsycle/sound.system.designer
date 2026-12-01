@@ -3,6 +3,7 @@
 // Moving a brace by hand (1.25): where the 3D view's drag or number puts a brace, and storing the placement in the project.
 import type { DriverAt, PortOffset } from './build';
 import type { BraceRef } from './layout3d';
+import type { DriverWall } from './walls';
 import { type Project, sanitizeProject } from './system';
 import { type Units, fromMm, parseLength } from './units';
 
@@ -32,11 +33,11 @@ export function withBraceAt(p: Project, band: number, at: number[] | undefined):
  * The project with front port k of a cabinet moved to (dxCm, dyCm) from its automatic place, of `n` front ports (the others keep
  * their offsets, 0 where none was set); `undefined` puts every port of the cabinet back. `band` as for withBraceAt.
  */
-export function withPortAt(p: Project, band: number, move: { k: number; n: number; dxCm: number; dyCm: number } | undefined): Project {
+export function withPortAt(p: Project, band: number, move: { k: number; n: number; wall?: DriverWall; dxCm: number; dyCm: number } | undefined): Project {
   const put = <T extends { portAt?: PortOffset[] }>(o: T): T => {
     const { portAt: old, ...rest } = o;
     if (!move) return rest as T;
-    const at = Array.from({ length: Math.max(move.n, move.k + 1) }, (_, i) => (i === move.k ? { dxCm: move.dxCm, dyCm: move.dyCm } : (old?.[i] ?? { dxCm: 0, dyCm: 0 })));
+    const at = Array.from({ length: Math.max(move.n, move.k + 1) }, (_, i) => (i === move.k ? { ...(move.wall ? { wall: move.wall } : {}), dxCm: move.dxCm, dyCm: move.dyCm } : (old?.[i] ?? { dxCm: 0, dyCm: 0 })));
     return { ...rest, portAt: at } as T;
   };
   // a home speaker's ports used to be nudged together (portPos, before 1.27): Reset takes that back too, so every port is at the app's spot

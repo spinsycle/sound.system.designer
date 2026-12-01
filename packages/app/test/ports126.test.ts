@@ -35,7 +35,7 @@ describe('a moved port', () => {
     expect(X.baffleSvg(c, 'x', 'mm')).not.toBe(X.baffleSvg(cab(base), 'x', 'mm'));
     expect(B.holePositions(c).filter((h) => h.kind === 'driver')).toEqual(B.holePositions(cab(base)).filter((h) => h.kind === 'driver'));
     // the tube reports where it landed, for the 3D view
-    expect(tube.port).toEqual({ k: 0, dx: expect.closeTo(0.05, 12), dy: expect.closeTo(-0.03, 12), drag: true });
+    expect(tube.port).toMatchObject({ k: 0, wall: 'front', dx: expect.closeTo(0.05, 12), dy: expect.closeTo(-0.03, 12) });
   });
 
   it('is held a wall thickness in from the edge, and the 3D view reports where it landed', () => {
@@ -60,7 +60,7 @@ describe('a moved port', () => {
     expect(c.facing).toBe('down');
     const at = ports(c)[0]!;
     expect(at.cy).toBeCloseTo(c.geometry.dO - 0.018 - at.h / 2, 12);
-    expect(D.layout3d(B.computeBuild(down), down).tubes[0]!.port!.drag).toBe(false);
+    expect(D.layout3d(B.computeBuild(down), down).tubes[0]!.port!.wall).toBe('bottom');
   });
 
   it('the second of two ports moves by the second offset, the first by the first', () => {
