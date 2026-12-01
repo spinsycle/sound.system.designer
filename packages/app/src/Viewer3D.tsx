@@ -6,12 +6,13 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { type BuildView, computeBuild, portGapWarnings } from './buildlist';
 import { type DriverRef, type PortRef, type Wall, WALLS, clashWarnings, clearances, layout3d, views3d } from './layout3d';
 import type { DriverWall } from './walls';
-import { type Picked, Scene3D } from './Scene3D';
+import { FACES, type Picked, Scene3D, faceOut } from './Scene3D';
+import { DIMS, type Dim, dimOfFace, resizeProject, resizeWhy, sizeOf } from './resize';
 import { Notes, useLocalize } from './ui';
 import type { Project } from './system';
 import { Field } from './BoxDesigner';
 import { moveBrace, parseOffset, placeBrace, withBraceAt, withDriverAt, withPortAt } from './braceedit';
-import { fromMm, toMm } from './units';
+import { formatLength, fromMm, toMm } from './units';
 
 /**
  * `focusBand`: open on that band's cabinet instead of the whole system. Without `build`, it is worked out from the project. With
@@ -36,6 +37,14 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
     return WALLS.filter((w) => has.has(w.id));
   }, [layout]);
   const [picked, setPicked] = useState<Picked | null>(null);
+  // resizing by a face (1.49): on, a click on a wall picks it instead of hiding it; the locked dimensions never move; the project before
+  // the first drag, so it can be put back; why the last resize was refused
+  const [resize, setResize] = useState(false);
+  const [lock, setLock] = useState<readonly Dim[]>([]);
+  const [before, setBefore] = useState<Project | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const faceCab = picked?.what === 'face' ? build.bands[picked.band]?.cabinets[0] : undefined;
+  const face = picked?.what === 'face' ? FACES[picked.k]! : undefined;
   // the picked brace or port as the layout has it now (gone when bracing is turned off, the port removed or the view changed)
   const ref = useMemo(() => {
     if (picked?.what !== 'brace') return null;
@@ -76,6 +85,7 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
   const hasBraces = layout.boxes.some((b) => b.brace) || layout.prisms.some((q) => q.brace);
   const hasPorts = layout.tubes.some((t) => t.port);
   const u = project.units;
+  const fmt = (m: number): string => formatLength(m * 1000, u);
   const putBraces = (band: number, at: number[] | undefined): void => onChange?.(withBraceAt(project, band, at));
   const putDriver = (band: number, k: number, wall: DriverWall | undefined, dxM: number, dyM: number): void =>
     onChange?.(withDriverAt(project, band, { k, n: driverRefs.get(band)?.size ?? k + 1, at: { ...(wall ? { wall } : {}), dxCm: Math.round(dxM * 1000) / 10, dyCm: Math.round(dyM * 1000) / 10 } }));
@@ -93,8 +103,28 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
       parse={(t) => parseOffset(t, u)}
     />
   );
+  /** Sets the picked face's dimension to `toM` inside, holding the air with the locks; or says why not. */
+  const resizeTo = (band: number, dim: Dim, toM: number): void => {
+    const c = build.bands[band]?.cabinets[0];
+    if (!c || !onChange) return;
+    const r = resizeProject(project, band, c, dim, toM, lock);
+    if ('why' in r) return setRefused(r.why);
+    setRefused(null);
+    setBefore((b) => b ?? project);
+    onChange(r.project);
+  };
+  const pickWall = (w: Wall, band: number): void => {
+    if (!resize) return toggle(w);
+    const k = FACES.indexOf(w);
+    if (k >= 0) setPicked({ band, k, what: 'face' });
+  };
   // a drag in the scene: a brace moves along the depth, a port across its baffle (y up in the scene is up the baffle, so down is -y)
   const onMove = (pk: Picked, d: { x: number; y: number; z: number }): void => {
+    if (pk.what === 'face' && faceCab) {
+      const f = FACES[pk.k]!;
+      const dim = dimOfFace(f);
+      resizeTo(pk.band, dim, sizeOf(faceCab).inside[dim] + faceOut(f, d));
+    }
     if (pk.what === 'brace' && ref) putBraces(pk.band, moveBrace(ref, pk.k, d.z));
     if (pk.what === 'port' && port) {
       const du = d.x * port.eu[0] + d.y * port.eu[1] + d.z * port.eu[2];
@@ -132,7 +162,72 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
         <button type="button" aria-pressed={speakers} className={speakers ? 'on' : ''} onClick={() => setSpeakers(!speakers)}>
           Show speakers
         </button>
+        {onChange && (
+          <button
+            type="button"
+            aria-pressed={resize}
+            className={resize ? 'on' : ''}
+            onClick={() => {
+              setResize(!resize);
+              setPicked(null);
+              setRefused(null);
+            }}
+          >
+            Resize box
+          </button>
+        )}
       </div>
+      {onChange && resize && (
+        <div className="brace-edit" role="group" aria-label="Resize box">
+          <div className="actions" role="group" aria-label="Locked dimensions">
+            <span>Lock</span>
+            {DIMS.map((x) => (
+              <button key={x.id} type="button" aria-pressed={lock.includes(x.id)} className={lock.includes(x.id) ? 'on' : ''} onClick={() => setLock(lock.includes(x.id) ? lock.filter((k) => k !== x.id) : [...lock, x.id])}>
+                {x.label}
+              </button>
+            ))}
+          </div>
+          {faceCab && face && picked ? (
+            resizeWhy(faceCab) ? (
+              <p className="resize-readout">{resizeWhy(faceCab)}</p>
+            ) : (
+              <>
+                {(() => {
+                  const dim = dimOfFace(face);
+                  const s = sizeOf(faceCab);
+                  const walls = s.outside[dim] - s.inside[dim];
+                  const label = DIMS.find((x) => x.id === dim)!.label;
+                  return lengthField('face-size', `${label} outside (the ${wallLabel(face as DriverWall).toLowerCase()} face moves)`, s.outside[dim], walls + 0.02, 5, (m) => resizeTo(picked.band, dim, m - walls));
+                })()}
+                <p className="resize-readout">
+                  {`Outside ${DIMS.map((x) => fmt(sizeOf(faceCab).outside[x.id])).join(' x ')} ${u}, ${(faceCab.geometry.netM3 * 1000).toFixed(1)} L of air. `}
+                  Drag the arrow or type: the {lock.length ? 'unlocked' : 'other'} dimensions change to hold the air.
+                </p>
+              </>
+            )
+          ) : (
+            <p className="resize-readout">Click a wall to move it in or out. The box keeps its air: the dimensions you have not locked change to make up for it.</p>
+          )}
+          {refused && <p className="resize-readout refused">{refused}</p>}
+          <div className="actions">
+            <button type="button" disabled={!before} onClick={() => {
+              if (before) onChange(before);
+              setBefore(null);
+              setRefused(null);
+            }}>
+              Put back
+            </button>
+            <button type="button" onClick={() => {
+              setResize(false);
+              setPicked(null);
+              setBefore(null);
+              setRefused(null);
+            }}>
+              Done
+            </button>
+          </div>
+        </div>
+      )}
       <div className="actions walls" role="group" aria-label="Walls shown">
         <span>Walls</span>
         {present.map((w) => (
@@ -272,8 +367,8 @@ export function Viewer3D({ project, build: given, focusBand, onChange }: { proje
         clashes={clashes}
         hidden={hidden}
         frameKey={view.id}
-        onPickWall={toggle}
-        picked={ref || port || driver ? picked : null}
+        onPickWall={pickWall}
+        picked={ref || port || driver || (face && faceCab) ? picked : null}
         {...(onChange ? { onPick: setPicked, onMove } : {})}
       />
       {onChange && moveWarnings.length > 0 && (

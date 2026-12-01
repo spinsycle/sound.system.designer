@@ -1261,6 +1261,14 @@ section > details:not(.notes-fold):not([open]) > summary h2 {
 .viewer-dock .hint {
   display: none;
 }
+/* the resize readout (1.49): the size and air it holds, shown even where the dock hides its hints */
+.resize-readout {
+  margin: 4px 0;
+  font-size: 0.85em;
+}
+.resize-readout.refused {
+  color: var(--fault);
+}
 .viewer-dock details[open] .hint.keep {
   display: block;
 }

@@ -2464,6 +2464,20 @@ const mutations = [
   [app('layout3d.ts'), "const frontPlate = wall('front', [g.wO, g.hO, W.front], 0, 0, g.dO / 2 - W.front / 2);", "const frontPlate = wall('front', [g.wO, g.hO, W.back], 0, 0, g.dO / 2 - W.front / 2);"],
   [app('layout3d.ts'), "box('bottom', [wO, W.bottom, db], 0, W.bottom / 2, -db / 2);", "box('bottom', [wO, W.top, db], 0, W.bottom / 2, -db / 2);"],
   [app('layout3d.ts'), "const ti = W.inner;", "const ti = t;"],
+  // 1.49.0: resize a box by a face
+  [app('resize.ts'), "const free = DIMS.map((x) => x.id).filter((k) => k !== dim && !lock.includes(k));", "const free = DIMS.map((x) => x.id).filter((k) => k !== dim);"],
+  [app('resize.ts'), 'if (free.length === 0 || !(to > 0)) return null;', 'if (!(to > 0)) return null;'],
+  [app('resize.ts'), 'const f = (v / rest) ** (1 / free.length);', 'const f = (v / rest) ** (1 / 3);'],
+  [app('resize.ts'), "export const dimOfFace = (face: string): Dim => (face === 'front' || face === 'back' ? 'd' : face === 'top' || face === 'bottom' ? 'h' : 'w');", "export const dimOfFace = (face: string): Dim => (face === 'front' ? 'd' : face === 'top' || face === 'bottom' ? 'h' : 'w');"],
+  [app('resize.ts'), 'c.fold || c.column || c.hornBox ?', 'c.column ?'],
+  [app('resize.ts'), "if (w) return { inside: { w: w.wI, h: w.hI, d: w.dBottomI },", "if (w) return { inside: { w: w.wI, h: w.hI, d: w.dTopI },"],
+  [app('resize.ts'), "if (t) return { inside: { w: t.wideI, h: t.hI, d: t.dI },", "if (t) return { inside: { w: t.narrowI, h: t.hI, d: t.dI },"],
+  [app('resize.ts'), 'const wCm = (size.w + outside.w - inside.w) * 100;', 'const wCm = size.w * 100;'],
+  [app('resize.ts'), "if ((['rw', 'rh', 'rd'] as const).some((k) => ratio[k] < R[k].min || ratio[k] > R[k].max))", "if (false)"],
+  [app('resize.ts'), 'if (off < 1e-5) break;', 'break;'],
+  [app('resize.ts'), 'want = holdAir(want, dim, to, lock, got.w * got.h * got.d)!;', 'want = holdAir(want, dim, to, lock)!;'],
+  [app('resize.ts'), "if (wCm < r.baffleWidthCm.min || wCm > r.baffleWidthCm.max ||", "if ("],
+  [app('Scene3D.tsx'), "const FACE_OUT: Record<string, [number, number, number]> = { front: [0, 0, 1], back: [0, 0, -1],", "const FACE_OUT: Record<string, [number, number, number]> = { front: [0, 0, 1], back: [0, 0, 1],"],
 ];
 
 // `check` is the gate without the production build, which no mutation here can affect

@@ -2,6 +2,12 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.49.0 (2026-12-01)
+
+- **Resize box:** a new button above the 3D view. On, a click on a wall picks it, with one arrow to move it in or out and a field for the outside size that way. The box keeps its air: the width, height or depth you have not locked change together to make up for it, and **Lock** keeps any of them where they are (with two locked, the app asks to unlock one). **Put back** undoes the resizes.
+- The shape is written back as the box's proportions (the home speaker's baffle width and height), so it holds when anything else changes. A port sized for air speed can change with the shape; the app re-solves until the dragged and locked sizes land where they were put. Every shape with proportions takes it: rectangular, trapezoid, tower and the car wedge (its slope kept); horns, folded horns, TQWTs and lines keep the size their design gives.
+- No change to project files (the new shape is the proportions already saved).
+
 ## 1.48.0 (2026-12-01)
 
 - **A board per panel:** a rectangular box (PA band, home speaker, car box) or a car wedge can cut each of the front baffle, back, top, bottom, sides, and the braces, dividers and shelves from its own stock (A board per panel, under Double baffle). The inside and the air are unchanged; the outside adds each wall's own board, each panel is cut to meet its neighbours, and the 3D view draws every wall at its thickness. On the home speaker page the baffle you type stays the outside.

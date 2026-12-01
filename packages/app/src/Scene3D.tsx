@@ -30,10 +30,20 @@ interface Rig {
 export interface Picked {
   band: number;
   k: number;
-  what: 'brace' | 'port' | 'driver';
+  /** A face (1.49): `k` is its index in FACES, and the handle moves it in or out. */
+  what: 'brace' | 'port' | 'driver' | 'face';
 }
+/** The faces a box is resized by (1.49), in the order a picked face's `k` counts. */
+export const FACES: readonly Wall[] = ['front', 'back', 'top', 'bottom', 'left', 'right'];
+/** Which way each face's handle moves it out of the box, in the scene's axes. */
+const FACE_OUT: Record<string, [number, number, number]> = { front: [0, 0, 1], back: [0, 0, -1], top: [0, 1, 0], bottom: [0, -1, 0], right: [1, 0, 0], left: [-1, 0, 0] };
+/** How far a face's drag moved it out of the box, m (negative: in). */
+export const faceOut = (face: Wall, d: { x: number; y: number; z: number }): number => {
+  const n = FACE_OUT[face] ?? [0, 0, 0];
+  return d.x * n[0] + d.y * n[1] + d.z * n[2];
+};
 /** What a pickable mesh carries. */
-type PickTag = { band: number } & ({ what: 'brace'; ref: BraceRef } | { what: 'port'; ref: PortRef } | { what: 'driver'; ref: DriverRef });
+type PickTag = { band: number } & ({ what: 'brace'; ref: BraceRef } | { what: 'port'; ref: PortRef } | { what: 'driver'; ref: DriverRef } | { what: 'face'; ref: { k: number } });
 /** Picked: drawn in this. */
 const PICKED = 0xffb040;
 
@@ -99,10 +109,15 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
   const [w, h, d] = layout.extent;
   const centre = new THREE.Vector3(w / 2, h / 2, -d / 2);
   const edge = new THREE.LineBasicMaterial({ color: 0x1a1a19 });
-  const addMesh = (geo: THREE.BufferGeometry, col: number, opacity: number, at: THREE.Vector3, tilt = 0, part?: Wall, tag?: PickTag, quat?: THREE.Quaternion): void => {
+  // a picked face (1.49): the first wall of that band and part is drawn picked, and the handle sits at its middle
+  const face = picked?.what === 'face' ? FACES[picked.k] : undefined;
+  let faceAt: THREE.Vector3 | null = null;
+  const isFace = (band: number, part?: Wall): boolean => !!face && !faceAt && part === face && band === picked!.band;
+  const addMesh = (geo: THREE.BufferGeometry, col: number, opacity: number, at: THREE.Vector3, tilt = 0, part?: Wall, tag?: PickTag, quat?: THREE.Quaternion, band?: number): void => {
     const mat = new THREE.MeshStandardMaterial({ color: col, transparent: opacity < 1, opacity, roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geo, mat);
     if (part) mesh.userData.part = part;
+    if (part && band !== undefined) mesh.userData.band = band;
     if (tag) mesh.userData.pick = tag;
     if (tag && isPicked(tag.band, tag.what, tag.ref)) {
       pickedMesh = mesh;
@@ -137,11 +152,14 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
     } else if (b.holes?.length) geo = plate(b.size[0], b.size[1], b.size[2], b.holes);
     else if (b.round) geo = new THREE.CylinderGeometry(b.size[1] / 2, b.size[1] / 2, b.size[0], 20).rotateZ(Math.PI / 2); // a dowel along x (1.33)
     else geo = new THREE.BoxGeometry(...b.size);
-    addMesh(geo, hit('boxes', bi) ? CLASH : isPicked(b.band, 'brace', b.brace) ? PICKED : b.kind === 'brace' ? 0xc9a36b : colour(b.band), b.kind === 'panel' ? opacity : 0.9, c, b.tilt ?? 0, b.part, braceTag(b.band, b.brace));
+    const faceHere = isFace(b.band, b.part);
+    if (faceHere) faceAt = c.clone();
+    addMesh(geo, hit('boxes', bi) ? CLASH : faceHere || isPicked(b.band, 'brace', b.brace) ? PICKED : b.kind === 'brace' ? 0xc9a36b : colour(b.band), b.kind === 'panel' ? opacity : 0.9, c, b.tilt ?? 0, b.part, braceTag(b.band, b.brace), undefined, b.band);
   });
   for (const [qi, q] of layout.prisms.entries()) {
     if (q.part && hidden.has(q.part)) continue;
-    const colourOf = hit('prisms', qi) ? CLASH : isPicked(q.band, 'brace', q.brace) ? PICKED : q.kind === 'brace' ? 0xc9a36b : q.kind === 'horn' ? 0xe8e4da : colour(q.band);
+    const faceHere = isFace(q.band, q.part);
+    const colourOf = hit('prisms', qi) ? CLASH : faceHere || isPicked(q.band, 'brace', q.brace) ? PICKED : q.kind === 'brace' ? 0xc9a36b : q.kind === 'horn' ? 0xe8e4da : colour(q.band);
     const opacityOf = q.kind === 'brace' || q.kind === 'horn' ? 0.9 : opacity;
     // eight corners: the throat quad then the mouth quad, each in order bottom-left, bottom-right, top-right, top-left
     const p = q.points.flat();
@@ -152,8 +170,9 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
       const mid = new THREE.Vector3();
       for (const pt of q.points) mid.add(new THREE.Vector3(...pt));
       mid.divideScalar(q.points.length);
-      off.copy(mid.sub(new THREE.Vector3(...q.origin)).multiplyScalar(explode));
+      off.copy(mid.clone().sub(new THREE.Vector3(...q.origin)).multiplyScalar(explode));
     }
+    if (faceHere) faceAt = q.points.reduce((a, pt) => a.add(new THREE.Vector3(...pt)), new THREE.Vector3()).divideScalar(q.points.length).add(off);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     geo.setIndex(idx);
@@ -172,10 +191,10 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
       const pg = outlinePlate(corner.map(([x, y]) => [x - bw / 2, y - bh / 2] as [number, number]), thick, q.holes.map((o) => ({ ...o, u: o.u - bw / 2, v: o.v - bh / 2 })));
       const mid = a0.clone().addScaledVector(exn, bw / 2).addScaledVector(eyn, bh / 2).addScaledVector(ezn, -thick / 2);
       pg.applyMatrix4(new THREE.Matrix4().makeBasis(exn, eyn, ezn).setPosition(mid));
-      addMesh(pg, colourOf, opacityOf, off.clone(), 0, q.part, braceTag(q.band, q.brace));
+      addMesh(pg, colourOf, opacityOf, off.clone(), 0, q.part, braceTag(q.band, q.brace), undefined, q.band);
       continue;
     }
-    addMesh(geo, colourOf, opacityOf, off.clone(), 0, q.part, braceTag(q.band, q.brace));
+    addMesh(geo, colourOf, opacityOf, off.clone(), 0, q.part, braceTag(q.band, q.brace), undefined, q.band);
   }
   for (const [ti, t] of layout.tubes.entries()) {
     const up = t.axis === 'y';
@@ -317,6 +336,20 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
   edge.dispose();
   // the handle: a brace along the depth; a driver (1.46) or a port (1.47) across its own wall, whichever way the wall faces (a slot along
   // a wall one way only)
+  // a picked face: one arrow, along the axis the face moves on
+  const fa = faceAt as THREE.Vector3 | null;
+  if (face && fa && picked) {
+    const handle = new THREE.Object3D();
+    handle.position.copy(fa);
+    handle.userData.pick = { band: picked.band, what: 'face', ref: { k: picked.k } } satisfies PickTag;
+    rig.group.add(handle);
+    const n = FACE_OUT[face]!;
+    rig.tc.space = 'world';
+    rig.tc.showX = n[0] !== 0;
+    rig.tc.showY = n[1] !== 0;
+    rig.tc.showZ = n[2] !== 0;
+    rig.tc.attach(handle);
+  }
   const tag = pickedTag as PickTag | null;
   if (pickedMesh && tag && (tag.what !== 'driver' || tag.ref.walls.length > 0)) {
     rig.tc.space = tag.what === 'brace' ? 'world' : 'local';
@@ -356,8 +389,8 @@ export function Scene3D({
   clashes?: readonly Clash[];
   hidden?: ReadonlySet<Wall>;
   frameKey?: string;
-  /** A click (not a drag) on a wall. */
-  onPickWall?: (w: Wall) => void;
+  /** A click (not a drag) on a wall, and the band it belongs to. */
+  onPickWall?: (w: Wall, band: number) => void;
   /** The brace or port drawn picked, with the drag handle on it. */
   picked?: Picked | null;
   /** A click on a brace or a front port (when they can be moved), or on nothing (null). */
@@ -438,7 +471,7 @@ export function Scene3D({
       const tag = hit?.object.userData.pick as PickTag | undefined;
       if (tag && pickOne.current) return pickOne.current({ band: tag.band, k: tag.ref.k, what: tag.what });
       const part = hit?.object.userData.part as Wall | undefined;
-      if (part && pick.current) return pick.current(part);
+      if (part && pick.current) return pick.current(part, (hit!.object.userData.band as number | undefined) ?? 0);
       if (!hit) pickOne.current?.(null);
     };
     renderer.domElement.addEventListener('pointerdown', onDown);
