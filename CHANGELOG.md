@@ -2,6 +2,13 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.57.0 (2026-12-02)
+
+- **Export to WinISD** on the box page's Response tab: the design as a WinISD project (`.wpr`) and its driver as a driver file (`.wdr`). The formats were read from files WinISD saved (a test compares the app's output with them, kept in `packages/app/test/fixtures/winisd/`), not written from memory. Sealed, ported (round or rectangular port), 4th and 6th order band-pass and passive-radiator boxes; "Drivers sharing the box" sets WinISD's driver count, an isobaric design is written as the single driver with WinISD's isobaric switch on. Horn, transmission line, TQWT and 8th-order band-pass are refused with a reason.
+- Port lengths are written with WinISD's own speed of sound (343.68 m/s) and end correction so WinISD reads back the designed tuning; a box with no loss is written as QL 100, WinISD's own default.
+- Hornresp export is not in this release: one real export was read, which covers only a front-loaded horn; it waits for samples of the other cases.
+- No physics change, no spec change, no project-file change. 27 new mutations, all caught.
+
 ## 1.56.0 (2026-12-01)
 
 - **As built** tab on the box page: open a measured impedance of the finished box (ZMA from REW, DATS or Driver Probe) and it is overlaid on the design's predicted impedance and on a fitted model. The fit holds the driver at its database values and finds, from 10 to 400 Hz: for a **sealed** box the volume and a leakage QL; **ported** the volume, tuning Fb and QL; **passive radiator** the radiator's resonance (so the box tuning) and QL. A file with no phase column is fitted on size only.

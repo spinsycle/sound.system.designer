@@ -4,6 +4,7 @@ import * as P from '@soundsystemdesigner/physics';
 import { PAGE_TABS, shows } from './boxwizard';
 import { type AsBuiltFile, AsBuiltCharts, AsBuiltSection } from './AsBuiltPanel';
 import { asBuilt } from './asbuilt';
+import { WinisdSection } from './WinisdPanel';
 // One box or horn: driver, enclosure, plots. Edits a Design it is given; the app shell owns and stores it.
 import { type ReactNode, useMemo, useState } from 'react';
 import { Chart, ProfileChart, niceScale } from './Chart';
@@ -651,6 +652,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
               </table>
             </Section>
           )}
+          {v('export') && <WinisdSection design={design} />}
           {v('asbuilt') && <AsBuiltSection design={design} file={asBuiltFile} onFile={(f) => onAsBuiltFile?.(f)} result={abResult} onUse={onChange} />}
           {v('result') && (
           <Section title="Result" className="span-all">

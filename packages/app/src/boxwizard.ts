@@ -93,7 +93,7 @@ const PARTS: Record<string, readonly string[]> = {
   'box/@driver': ['driver', 'response', 'impedance'],
   'box/@enclosure': ['boxtype', 'boxfields', 'cookbook', 'designers', 'pr', 'tl', 'horn', 'profile', 'response', 'excursion'],
   'box/@build': ['layout', 'cabinet', 'panels', 'response'],
-  'box/@response': ['result', 'response', 'excursion', 'impedance', 'phase', 'groupdelay', 'profile'],
+  'box/@response': ['result', 'export', 'response', 'excursion', 'impedance', 'phase', 'groupdelay', 'profile'],
   'box/@compare': ['compare', 'finder', 'response'],
   'box/@asbuilt': ['asbuilt'],
   'speaker/@cabinet': ['speaker', 'level'],
