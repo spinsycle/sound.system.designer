@@ -281,6 +281,11 @@ export interface Design {
    * absent is on, and it matters only when the driver has one.
    */
   useMeasured?: boolean;
+  /**
+   * Leakage Q of a sealed box (1.56, spec v0.35), from an as-built fit. Absent is lossless, as every sealed design was before; it applies only
+   * while no fill is on (the fill models its own loss). The box losses field above is for the other box types.
+   */
+  sealedQL?: number;
   /** The splice frequency, Hz; absent is 300. */
   spliceHz?: number;
   pr: PassiveDesign;
@@ -487,6 +492,7 @@ export function sanitize(input: unknown): Design {
   out.portModes = typeof i.portModes === 'boolean' ? i.portModes : fresh ? d.portModes : false;
   // measured splice (1.53): only the exceptions are stored
   if (i.useMeasured === false) out.useMeasured = false;
+  if (typeof i.sealedQL === 'number' && Number.isFinite(i.sealedQL)) out.sealedQL = P.clamp(i.sealedQL, 1, 1000);
   const spliceHz = num(i.spliceHz, SPLICE_RANGE, P.DEFAULT_SPLICE_HZ);
   if (spliceHz !== P.DEFAULT_SPLICE_HZ) out.spliceHz = spliceHz;
   const pr = obj(i.pr);
@@ -872,12 +878,25 @@ export function bandpassStart(d: Design, kind: 'bandpass6' | 'bandpass8', count 
 /** Rear port length for the design's rear tuning, m (a round port). */
 export const bp6RearPortLengthM = (d: Design): number => P.portLengthM(d.volumeL / 1000, d.bp6.rearTuneHz, d.bp6.rearPortDiameterCm / 100);
 
+/** A sealed box with leakage QL (1.56): the pressure response follows from the displacement, g = s^2 x Re Mms / Bl (1 in the passband). */
+function sealedLeakRaw(d: Design): (f: number) => Raw {
+  const driver = driverOf(d);
+  const r = P.deriveDriver(driver);
+  const vb = Math.max(d.volumeL, 0.01) / 1000;
+  return (f) => {
+    const x = P.sealedLeakX(f, driver, r, vb, d.sealedQL!);
+    const s = P.jw(f);
+    return { g: P.scale(P.mul(P.mul(s, s), x), (driver.re * r.mms) / r.bl), x, z: P.impedanceFromDisplacement(f, x, r.bl, driver.re, driver.le) };
+  };
+}
+
 function directRaw(d: Design): (f: number) => Raw {
   if (d.type === 'bandpass8') return bandpass8Raw(d);
   if (d.type === 'bandpass6') return bandpass6Raw(d);
   if (d.type === 'passive') return passiveRaw(d);
   if (d.type === 'tline' || d.type === 'tqwt') return tlRaw(d);
   if (d.type === 'sealed' && fillOf(d) > 0) return sealedFilledRaw(d);
+  if (d.type === 'sealed' && d.sealedQL !== undefined) return sealedLeakRaw(d);
   if (d.type === 'ported') d = ventedAsFilled(d);
   if (d.type === 'ported' && d.portModes) {
     const duct = ductRaw(d);
@@ -1245,6 +1264,7 @@ export function compute(input: Design, wallM = DEFAULT_WALL_M, portPowerW = inpu
       const s = P.sealedFilled(driver.fs, derived.qts, driver.vasM3, vb, fillOf(d));
       readouts.push({ label: 'Box resonance fc', value: `${fmt(s.fc)} Hz` }, { label: 'Qtc', value: s.qtc.toFixed(3) }, { label: 'F3', value: `${fmt(P.sealedF3(s.fc, s.qtc))} Hz` });
       markers.push({ f: s.fc, label: 'fc' });
+      if (d.sealedQL !== undefined && fillOf(d) === 0) notes.push(`Box leakage QL ${d.sealedQL.toFixed(1)} (from an as-built fit): the impedance and response include a leak across the box; the readouts above are the lossless box's.`);
     } else if (d.type === 'ported') {
       const vf = P.ventedFilled(vb, d.tuneHz, d.qL > 0 ? d.qL : undefined, fillOf(d));
       const f3 = P.ventedF3(driver.fs, derived.qts, driver.vasM3 / vf.vb, vf.fb, vf.ql);

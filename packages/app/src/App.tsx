@@ -35,6 +35,7 @@ import { UNIT_SYSTEMS, type UnitSystem, lengthUnitOf, loadUnitSystem, saveUnitSy
 import { BandBuildControls } from './BandBuild';
 import { LibraryView, SavedBar } from './LibraryView';
 import { RoomView } from './RoomView';
+import { type AsBuiltFile } from './AsBuiltPanel';
 import { ListenView } from './ListenView';
 import { DEFAULT_ROOM, type RoomState } from './roomplan';
 import { BoxWizard, SystemWizard } from './Wizard';
@@ -80,6 +81,8 @@ export function App() {
   /** A page that replaces the design while it is open: Drivers, Driver Probe, the price list or the invoice. */
   /** The Room page's room, kept while the app is open. */
   const [room, setRoom] = useState<RoomState>(DEFAULT_ROOM);
+  /** The measured impedance loaded on the box page's As built tab, per band, for as long as the app is open. */
+  const [asBuiltFiles, setAsBuiltFiles] = useState<Record<number, AsBuiltFile>>({});
   const [page, setPage] = useState<'drivers' | 'probe' | 'prices' | 'invoice' | 'library' | 'room' | 'listen' | 'boxwiz' | 'xowiz' | 'syswiz' | 'about' | null>(null);
   /** The price list, shared by every project (1.21). */
   const [catalog, setCatalog] = useState<Catalog>(() => loadCatalog());
@@ -349,7 +352,7 @@ export function App() {
       ) : build ? (
         <BuildView project={project} onChange={setProject} />
       ) : box ? (
-        <BoxDesigner db={db} kinds={bandKinds(project.nBands, project.selected)} wallM={project.shop.thicknessMm / 1000} portPowerW={bandDriverPowerW(project.bands[project.selected]!)} design={project.bands[project.selected]!.design} count={project.bands[project.selected]!.count} perBox={project.bands[project.selected]!.perBox} onPerBox={(perBox) => set({ bands: project.bands.map((b, k) => (k === project.selected ? { ...b, perBox } : b)) })} onChange={(design) => set({ bands: project.bands.map((b, k) => (k === project.selected ? { ...b, design } : b)) })} viewer={<ViewerDock project={project} focusBand={project.selected} onChange={setProject} />} cabinet={<BandBuildControls project={project} k={project.selected} onChange={setProject} />} />
+        <BoxDesigner asBuiltFile={asBuiltFiles[project.selected] ?? null} onAsBuiltFile={(f) => setAsBuiltFiles((m) => { const n = { ...m }; if (f) n[project.selected] = f; else delete n[project.selected]; return n; })} db={db} kinds={bandKinds(project.nBands, project.selected)} wallM={project.shop.thicknessMm / 1000} portPowerW={bandDriverPowerW(project.bands[project.selected]!)} design={project.bands[project.selected]!.design} count={project.bands[project.selected]!.count} perBox={project.bands[project.selected]!.perBox} onPerBox={(perBox) => set({ bands: project.bands.map((b, k) => (k === project.selected ? { ...b, perBox } : b)) })} onChange={(design) => set({ bands: project.bands.map((b, k) => (k === project.selected ? { ...b, design } : b)) })} viewer={<ViewerDock project={project} focusBand={project.selected} onChange={setProject} />} cabinet={<BandBuildControls project={project} k={project.selected} onChange={setProject} />} />
       ) : speaker ? (
         <SpeakerView db={db} project={project} onChange={setProject} />
       ) : car ? (

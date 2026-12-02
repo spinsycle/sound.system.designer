@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import * as P from '@soundsystemdesigner/physics';
 import { PAGE_TABS, shows } from './boxwizard';
+import { type AsBuiltFile, AsBuiltCharts, AsBuiltSection } from './AsBuiltPanel';
+import { asBuilt } from './asbuilt';
 // One box or horn: driver, enclosure, plots. Edits a Design it is given; the app shell owns and stores it.
 import { type ReactNode, useMemo, useState } from 'react';
 import { Chart, ProfileChart, niceScale } from './Chart';
@@ -148,7 +150,7 @@ export function ModelControl({ design, onChange, idp = 'model' }: { design: Desi
 }
 
 /** `viewer` sits at the top of the plots column, `cabinet` (the band's shape and bracing) after the box settings. */
-export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox, wallM, db = emptyDb(), portPowerW, viewer, cabinet, kinds, wiz }: { wiz?: string; kinds?: readonly DriverKind[]; design: Design; onChange: (d: Design) => void; count?: number; perBox?: number; onPerBox?: (n: number) => void; wallM?: number; db?: DriverDb; portPowerW?: number; viewer?: ReactNode; cabinet?: ReactNode }) {
+export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox, wallM, db = emptyDb(), portPowerW, viewer, cabinet, kinds, wiz, asBuiltFile = null, onAsBuiltFile }: { asBuiltFile?: AsBuiltFile | null; onAsBuiltFile?: (f: AsBuiltFile | null) => void; wiz?: string; kinds?: readonly DriverKind[]; design: Design; onChange: (d: Design) => void; count?: number; perBox?: number; onPerBox?: (n: number) => void; wallM?: number; db?: DriverDb; portPowerW?: number; viewer?: ReactNode; cabinet?: ReactNode }) {
   const loc = useLocalize();
   const us = useUnitSystem();
   /** In the Box wizard, only this step's parts show (1.36); outside it, the open tab's (1.40). */
@@ -157,6 +159,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
   const v = (part: string): boolean => shows('box', wiz ?? (printing ? undefined : `@${tab}`), part);
   const [hover, setHover] = useState<number | null>(null);
   const c = useMemo(() => compute(design, wallM, portPowerW), [design, wallM, portPowerW]);
+  const abResult = useMemo(() => (asBuiltFile && tab === 'asbuilt' ? asBuilt(design, asBuiltFile.curve, wallM) : null), [design, asBuiltFile, wallM, tab]);
 
   const set = (patch: Partial<Design>): void => onChange(sanitize({ ...design, ...patch }));
   const setHorn = (patch: Partial<HornDesign>): void => set({ horn: { ...design.horn, ...patch } });
@@ -648,6 +651,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
               </table>
             </Section>
           )}
+          {v('asbuilt') && <AsBuiltSection design={design} file={asBuiltFile} onFile={(f) => onAsBuiltFile?.(f)} result={abResult} onUse={onChange} />}
           {v('result') && (
           <Section title="Result" className="span-all">
             <dl className="sheet cols">
@@ -686,6 +690,7 @@ export function BoxDesigner({ design, onChange, count = 1, perBox = 1, onPerBox,
       }
       charts={
         <>
+          {v('asbuilt') && abResult && abResult.ok && <AsBuiltCharts ab={abResult.value} hover={hover} onHover={setHover} />}
           {v('profile') && c.horn && <ProfileChart lengthM={c.horn.lengthM} ideal={c.horn.ideal} built={c.horn.built} />}
           {v('response') && <Chart {...common} title="Response" unit="dB" values={c.curves.responseDb} overlays={c.overlays.responseDb} yMin={-36} yMax={respTop} yStep={respTop > 24 ? 12 : 6} />}
           {v('excursion') && <Chart {...common} title={`Cone excursion at ${show(design.powerW)} W`} unit="mm peak" values={c.curves.excursionMm} overlays={c.overlays.excursionMm} yMin={0} yMax={exc.max} yStep={exc.step} hLine={{ y: xmaxMm, label: 'Xmax' }} />}

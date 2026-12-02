@@ -95,6 +95,7 @@ const PARTS: Record<string, readonly string[]> = {
   'box/@build': ['layout', 'cabinet', 'panels', 'response'],
   'box/@response': ['result', 'response', 'excursion', 'impedance', 'phase', 'groupdelay', 'profile'],
   'box/@compare': ['compare', 'finder', 'response'],
+  'box/@asbuilt': ['asbuilt'],
   'speaker/@cabinet': ['speaker', 'level'],
   'speaker/@build': ['speakerbuild', 'level'],
   'speaker/@drivers': ['slots', 'level'],
@@ -123,6 +124,7 @@ export const PAGE_TABS: Record<'box' | 'speaker' | 'car' | 'system' | 'crossover
     { id: 'build', label: 'Layout' },
     { id: 'response', label: 'Response' },
     { id: 'compare', label: 'Compare' },
+    { id: 'asbuilt', label: 'As built' },
   ],
   speaker: [
     { id: 'cabinet', label: 'Cabinet' },

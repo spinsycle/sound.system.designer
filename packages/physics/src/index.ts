@@ -28,6 +28,8 @@ export * from './system';
 export * from './room';
 export * from './roommodes';
 export * from './fft';
+export * from './lm';
+export * from './asbuilt';
 export * from './cabinet';
 export * from './speaker';
 export * from './diffraction';

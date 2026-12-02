@@ -9105,6 +9105,37 @@
       }
     },
     {
+      "id": "sealed_leak_z",
+      "desc": "Sealed 60 L box with leakage QL 7 (leak resistance QL / (wc0 Cmb) across the box compliance, wc0 the lossless resonance) for a 30 Hz driver (Qes 0.40, Qms 4, Vas 200 L, Sd 530 cm2, Re 5.6 ohm): impedance at five frequencies, and QL 1e12 against the lossless box",
+      "inputs": {
+        "fs": 30.0,
+        "qes": 0.4,
+        "qms": 4.0,
+        "vas_m3": 0.2,
+        "sd_m2": 0.053,
+        "re": 5.6,
+        "vb_m3": 0.06,
+        "ql": 7.0
+      },
+      "outputs": {
+        "z_ohm_15": 6.698938972122365,
+        "phase_deg_15": 15.147998214310917,
+        "z_ohm_30": 8.160945583074753,
+        "phase_deg_30": 29.327368074170785,
+        "z_ohm_45": 13.08548636335852,
+        "phase_deg_45": 40.33698232028039,
+        "z_ohm_60": 32.922925233676644,
+        "phase_deg_60": 12.355402904825922,
+        "z_ohm_100": 9.462529239823478,
+        "phase_deg_100": -44.86330575120759,
+        "z_ohm_lossless_limit_45": 12.225432552061385,
+        "z_ohm_lossless_45": 12.225432552055194
+      },
+      "tol": {
+        "rel": 1e-09
+      }
+    },
+    {
       "id": "room_axial_modes",
       "desc": "Rectangular room 5 x 4 x 3 m: the first axial modes c/(2L) of each axis (Hz) and how many modes lie at or under 250 Hz",
       "inputs": {

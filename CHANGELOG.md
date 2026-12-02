@@ -2,6 +2,14 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.56.0 (2026-12-01)
+
+- **As built** tab on the box page: open a measured impedance of the finished box (ZMA from REW, DATS or Driver Probe) and it is overlaid on the design's predicted impedance and on a fitted model. The fit holds the driver at its database values and finds, from 10 to 400 Hz: for a **sealed** box the volume and a leakage QL; **ported** the volume, tuning Fb and QL; **passive radiator** the radiator's resonance (so the box tuning) and QL. A file with no phase column is fitted on size only.
+- Readout of designed against as built with 95 % bands and plain advice ("Tuned 4.0 Hz low: shorten the port 2.2 cm", worked from the port as built in the volume it really has; mass to add or take off a radiator; a leak flag when QL is under 5). **Use as-built values** puts the fit into the design, with an Undo. A file that is not this box (a fit more than 30 % off, or on the edge of the allowed volume and tuning) is refused, not shown.
+- The sealed box gets a leakage model (a leak across the box compliance, QL) in an optional design field `sealedQL`; absent is the lossless box every sealed design has been, so saved designs read as before. It does not apply while poly fill is on.
+- The Driver Probe's Levenberg-Marquardt fitter is now a shared `physics/src/lm.ts`; its tests, including the firmware parity, pass unchanged. The measured file is kept per band while the app is open, not in the project file.
+- Shared physics spec v0.35 (box fit), 1 new vector (a sealed box with leakage), 425 in all. 21 new mutations, all caught.
+
 ## 1.55.0 (2026-12-01)
 
 - **Listen page** (sidebar, Tools): open your own audio file and play it through up to three designs (A, B, C) and the bare file (Flat), switching while it plays with a 20 ms crossfade. Choices: the PA system sum (on axis at the listening distance, with placement and measured responses), the home speaker, each active PA band at 1 m, saved library boxes, and the Room page's seats (bass only). Each is level matched at 1 kHz (80 Hz for a Room seat). Loop region, volume, a note about headphones. The file stays on the computer.

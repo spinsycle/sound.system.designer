@@ -5,6 +5,7 @@
 // Designer's driver fields do not carry):  Z(f) = Re + j 2 pi f Le + (Re Qms / Qes) / (1 + j Qms (f/fs - fs/f)).
 import { type Cx, add, cx, div, jw, scale } from './complex';
 import { C, RHO } from './constants';
+import { levenbergMarquardt } from './lm';
 
 export interface ImpedancePoint {
   f: number;
@@ -58,57 +59,6 @@ function residuals(pts: readonly ImpedancePoint[], t: Theta): number[] {
   return r;
 }
 
-/** Solves A x = b (Gauss, partial pivot); returns null if singular. A is n x n, row-major copies. */
-function solve(A: number[][], b: number[]): number[] | null {
-  const n = b.length;
-  const M = A.map((row, i) => [...row, b[i]!]);
-  for (let c = 0; c < n; c++) {
-    let piv = c;
-    for (let r = c + 1; r < n; r++) if (Math.abs(M[r]![c]!) > Math.abs(M[piv]![c]!)) piv = r;
-    if (Math.abs(M[piv]![c]!) < 1e-300) return null;
-    [M[c], M[piv]] = [M[piv]!, M[c]!];
-    for (let r = c + 1; r < n; r++) {
-      const k = M[r]![c]! / M[c]![c]!;
-      for (let j = c; j <= n; j++) M[r]![j]! -= k * M[c]![j]!;
-    }
-  }
-  const x = new Array<number>(n).fill(0);
-  for (let r = n - 1; r >= 0; r--) {
-    let s = M[r]![n]!;
-    for (let j = r + 1; j < n; j++) s -= M[r]![j]! * x[j]!;
-    x[r] = s / M[r]![r]!;
-  }
-  return x;
-}
-
-function jacobian(pts: readonly ImpedancePoint[], t: Theta): number[][] {
-  const cols: number[][] = [];
-  for (let k = 0; k < 5; k++) {
-    const h = k === 4 ? 1e-4 : 1e-6;
-    const a = [...t] as Theta;
-    const b = [...t] as Theta;
-    a[k] += h;
-    b[k] -= h;
-    const ra = residuals(pts, a);
-    const rb = residuals(pts, b);
-    cols.push(ra.map((v, i) => (v - rb[i]!) / (2 * h)));
-  }
-  return cols; // cols[k][i]
-}
-
-function normalEq(J: number[][]): number[][] {
-  const A: number[][] = [];
-  for (let i = 0; i < 5; i++) {
-    A.push([]);
-    for (let j = 0; j < 5; j++) {
-      let s = 0;
-      for (let n = 0; n < J[i]!.length; n++) s += J[i]![n]! * J[j]![n]!;
-      A[i]!.push(s);
-    }
-  }
-  return A;
-}
-
 /** Starting point from the curve's shape: min |Z| ~ Re, peak at fs, half-power width for Q. */
 function initialGuess(pts: readonly ImpedancePoint[]): Theta {
   const mag = pts.map((q) => Math.hypot(q.re, q.im));
@@ -134,52 +84,13 @@ function initialGuess(pts: readonly ImpedancePoint[]): Theta {
 export function fitFreeAir(points: readonly ImpedancePoint[]): FreeAirFit {
   if (points.length < 12) throw new Error('need at least 12 impedance points');
   const pts = [...points].sort((a, b) => a.f - b.f);
-  let t = initialGuess(pts);
-  let r = residuals(pts, t);
-  let ssr = r.reduce((s, v) => s + v * v, 0);
-  let lambda = 1e-3;
-  let it = 0;
-  for (; it < 200; it++) {
-    const J = jacobian(pts, t);
-    const A = normalEq(J);
-    const g = J.map((col) => col.reduce((s, v, i) => s + v * r[i]!, 0));
-    let improved = false;
-    for (let tries = 0; tries < 12; tries++) {
-      const Ad = A.map((row, i) => row.map((v, j) => (i === j ? v * (1 + lambda) + 1e-12 : v)));
-      const dx = solve(Ad, g.map((v) => -v));
-      if (dx) {
-        const tn = t.map((v, i) => v + dx[i]!) as Theta;
-        const rn = residuals(pts, tn);
-        const sn = rn.reduce((s, v) => s + v * v, 0);
-        if (Number.isFinite(sn) && sn < ssr) {
-          const rel = (ssr - sn) / ssr;
-          t = tn;
-          r = rn;
-          ssr = sn;
-          lambda = Math.max(lambda / 5, 1e-9);
-          improved = true;
-          if (rel < 1e-10) it = 1e9;
-          break;
-        }
-      }
-      lambda *= 5;
-    }
-    if (!improved || it >= 1e9) break;
-  }
+  const fit = levenbergMarquardt((t) => residuals(pts, t as Theta), initialGuess(pts), [1e-6, 1e-6, 1e-6, 1e-6, 1e-4]);
+  const t = fit.theta as Theta;
+  const r = fit.residuals;
+  const ssr = fit.ssr;
   const p = toP(t);
-  const J = jacobian(pts, t);
-  const A = normalEq(J);
-  const dof = Math.max(1, r.length - 5);
-  const s2 = ssr / dof;
-  // covariance = s2 A^-1, one column at a time
-  const cov: number[][] = [];
-  for (let k = 0; k < 5; k++) {
-    const e = [0, 0, 0, 0, 0];
-    e[k] = 1;
-    const col = solve(A.map((row, i) => row.map((v, j) => (i === j ? v + 1e-12 : v))), e);
-    if (!col) throw new Error('degenerate impedance curve');
-    cov.push(col.map((v) => v * s2));
-  }
+  const cov = fit.cov;
+  if (!cov) throw new Error('degenerate impedance curve');
   const sd = (k: number) => Math.sqrt(Math.max(0, cov[k]![k]!));
   const qts = 1 / (1 / p[2]! + 1 / p[3]!);
   const gq = [0, 0, qts / p[2]!, qts / p[3]!, 0];
@@ -190,7 +101,7 @@ export function fitFreeAir(points: readonly ImpedancePoint[]): FreeAirFit {
     re: p[0]!, fs: p[1]!, qms: p[2]!, qes: p[3]!, qts, leMH: p[4]!,
     bands: { re: K * sd(0), fs: K * sd(1), qms: K * sd(2), qes: K * sd(3), qts: K * Math.sqrt(vq), leMH: K * sd(4) },
     rmsResidual: Math.sqrt(ssr / r.length),
-    iterations: it >= 1e9 ? 200 : it,
+    iterations: fit.iterations,
   };
 }
 

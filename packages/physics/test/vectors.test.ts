@@ -1036,6 +1036,19 @@ describe('shared vectors', () => {
     expectVec('splice_phase_guard', 'good', ex.trusted ? 1 : 0);
   });
 
+  it('sealed box with leakage (v0.35)', () => {
+    const v = vec('sealed_leak_z').inputs;
+    const d = P.deriveDriver({ name: 'x', fs: v.fs!, qes: v.qes!, qms: v.qms!, vasM3: v.vas_m3!, sd: v.sd_m2!, re: v.re!, xmax: 0.01, pe: 100 });
+    const drv: P.DriverSpec = { name: 'x', fs: v.fs!, qes: v.qes!, qms: v.qms!, vasM3: v.vas_m3!, sd: v.sd_m2!, re: v.re!, xmax: 0.01, pe: 100 };
+    const z = (f: number, ql: number): P.Cx => P.impedanceFromDisplacement(f, P.sealedLeakX(f, drv, d, v.vb_m3!, ql), d.bl, v.re!);
+    for (const f of [15, 30, 45, 60, 100]) {
+      expectVec('sealed_leak_z', `z_ohm_${f}`, P.abs(z(f, v.ql!)));
+      expectVec('sealed_leak_z', `phase_deg_${f}`, P.phaseDeg(z(f, v.ql!)));
+    }
+    expectVec('sealed_leak_z', 'z_ohm_lossless_limit_45', P.abs(z(45, 1e12)));
+    expectVec('sealed_leak_z', 'z_ohm_lossless_45', P.abs(P.impedanceFromDisplacement(45, P.sealedX(45, drv, d, v.vb_m3!), d.bl, v.re!)));
+  });
+
   it('room modes (v0.33)', () => {
     const rd = { lx: 5, ly: 4, lz: 3 };
     const m = P.roomModes(rd, 250);
