@@ -2,6 +2,12 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.58.0 (2026-12-02)
+
+- Code health, no change in what the app does. `buildlist.ts` is cut from about 2,000 to about 1,500 lines: the home speaker's build and air-speed fit are now `speakerbuild.ts`, the car subwoofer's build and its front-speaker extras `carbuild.ts`; `buildlist.ts` re-exports their public functions, so no caller changed.
+- Unused CSS audited: the nine class names with no literal use are all built at run time (comparison colours, band colours, chart overlays), so `styles.css` is unchanged.
+- No physics, spec or project-file change. The 64 mutation entries for the moved code now point at the new files; all caught, after two new tests closed gaps they had (a passive slot shared by several drivers, the car's 8th-order band-pass shared across subs).
+
 ## 1.57.0 (2026-12-02)
 
 - **Export to WinISD** on the box page's Response tab: the design as a WinISD project (`.wpr`) and its driver as a driver file (`.wdr`). The formats were read from files WinISD saved (a test compares the app's output with them, kept in `packages/app/test/fixtures/winisd/`), not written from memory. Sealed, ported (round or rectangular port), 4th and 6th order band-pass and passive-radiator boxes; "Drivers sharing the box" sets WinISD's driver count, an isobaric design is written as the single driver with WinISD's isobaric switch on. Horn, transmission line, TQWT and 8th-order band-pass are refused with a reason.

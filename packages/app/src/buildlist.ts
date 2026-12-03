@@ -4,16 +4,21 @@
 // Spec: "Cabinet, cut list and sheets". Metric only (millimetres on the page, metres inside).
 import * as P from '@soundsystemdesigner/physics';
 import { baffleDepthOf, boxWallsOf, DEFAULT_TAPER, outerOf } from './build';
-import { type FrontRing, checkFront, ringOf, tweeterName, wooferName } from './carfront';
-import { type CarSub, computeCarElectric, computeCarSub, mountDepthCm } from './carsub';
-import { type BaffleGeo, arrangementOf, slotLabel } from './loudspeaker';
+import type { FrontRing } from './carfront';
+import { computeCarElectric, computeCarSub } from './carsub';
+import type { BaffleGeo } from './loudspeaker';
 import { type Mount, MOTOR_CLEAR_M, designMount, driverLabel, driverPrice } from './mount';
 import type { PriceKey } from './pricing';
 import { type Design, builtHorn, portForSpeed, portLabel, portSpeedOf, bp6RearPortLengthM, bp8InnerPortLengthM, bp8RearPortLengthM, compute, driverOf, flareOf, isIso, portLengthOf, portOpeningM, prOf, tlGeometryOf, tlLineVolumeM3 } from './model';
-import { DEFAULT_PLACEMENT, type Band, type Project, bandDriverPowerW, bandName, summary } from './system';
+import { type Band, type Project, bandDriverPowerW, bandName, summary } from './system';
 import { type Units, formatLength } from './units';
 import type { DriverAt, PortOffset } from './build';
+import { fitCar } from './carbuild';
+import { fitSpeaker, speakerBaffle, speakerBuild } from './speakerbuild';
 import { DRIVER_WALLS, type DriverWall, type WallFrame, edgeRoom, holdIn, wallFrames } from './walls';
+
+export { carBuild } from './carbuild';
+export { speakerBaffle, speakerBuild };
 
 /** Joint spacing for screws, m. */
 export const SCREW_SPACING = 0.15;
@@ -26,9 +31,9 @@ export const HOLE_MARGIN = 0.02;
 /** Space between two holes on a speaker baffle, m. */
 export const HOLE_GAP = 0.03;
 /** Smallest interior side and depth of a speaker cabinet, m. */
-const MIN_INTERIOR = 0.05;
-const MIN_DEPTH = 0.1;
-const ceilTenth = (v: number): number => Math.ceil(v * 10 - 1e-9) / 10;
+export const MIN_INTERIOR = 0.05;
+export const MIN_DEPTH = 0.1;
+export const ceilTenth = (v: number): number => Math.ceil(v * 10 - 1e-9) / 10;
 
 export interface Cutout {
   kind: 'driver' | 'port';
@@ -210,7 +215,7 @@ const mm = (m: number): number => Math.round(m * 1000);
 /** Below this the stock is too thin for screws: 3 mm, 1/8 in and 1/16 in flat stock for desktop builds. */
 export const THIN_STOCK_MM = 4;
 
-const fl = (m: number, u: Units): string => `${formatLength(m * 1000, u)} ${u}`;
+export const fl = (m: number, u: Units): string => `${formatLength(m * 1000, u)} ${u}`;
 /** Joint length in metres as text: metres, or feet. */
 const fj = (m: number, u: Units): string => (u === 'in' ? `${(m / 0.3048).toFixed(1)} ft` : `${m.toFixed(1)} m`);
 
@@ -221,13 +226,13 @@ const portCutout = (d: Design): Cutout => {
   return { kind: 'port', shape: 'rect', wM: o.wM, hM: o.hM, diameterM: Math.max(o.wM, o.hM) };
 };
 /** A port of the design at a length. */
-const portBuilt = (d: Design, lengthM: number): PortBuild => {
+export const portBuilt = (d: Design, lengthM: number): PortBuild => {
   const c = portCutout(d);
   return c.shape === 'rect'
     ? { diameterM: Math.sqrt((4 * c.wM! * c.hM!) / Math.PI), lengthM, shape: 'rect', wM: c.wM, hM: c.hM, ...(d.portOnWall ? { onWall: true, vertical: c.hM! > c.wM! } : {}) }
     : { diameterM: c.diameterM, lengthM };
 };
-const portCut = (x: PortBuild): Cutout => (x.shape === 'rect' ? { kind: 'port', shape: 'rect', wM: x.wM, hM: x.hM, diameterM: Math.max(x.wM!, x.hM!), ...(x.onWall ? { onWall: true } : {}) } : { kind: 'port', diameterM: x.diameterM });
+export const portCut = (x: PortBuild): Cutout => (x.shape === 'rect' ? { kind: 'port', shape: 'rect', wM: x.wM, hM: x.hM, diameterM: Math.max(x.wM!, x.hM!), ...(x.onWall ? { onWall: true } : {}) } : { kind: 'port', diameterM: x.diameterM });
 /**
  * Air a slot against a wall displaces (1.20): its outer box less the side the wall stands in for, (long + 2 wall) x (short + wall)
  * over its length, m^3.
@@ -238,7 +243,7 @@ export const slotPortDisplacement = (longM: number, shortM: number, lengthM: num
  * against a wall at its outer box less the wall's side. `outerM` is a double baffle's outer layer: that much of the port's length runs
  * through the outer baffle, outside the box (1.20).
  */
-const portDispOf = (x: PortBuild, wallM: number, outerM = 0): number => {
+export const portDispOf = (x: PortBuild, wallM: number, outerM = 0): number => {
   const len = Math.max(x.lengthM - outerM, 0);
   if (x.shape !== 'rect') return P.portDisplacement(x.diameterM, len);
   if (x.onWall) return slotPortDisplacement(Math.max(x.wM!, x.hM!), Math.min(x.wM!, x.hM!), len, wallM);
@@ -271,7 +276,7 @@ export function isoBuild(d: Design, pairs: number, m: Mount, t: number): { disp:
 export const ISO_TUNNEL_GAP = 0.01;
 
 /** The sheet pieces of rectangular ports (inside w x h, length l): top and bottom, and two sides. */
-function rectPortParts(ports: PortBuild[], wallM: number, slopeDeg?: number): NonNullable<BandBuild['parts']> {
+export function rectPortParts(ports: PortBuild[], wallM: number, slopeDeg?: number): NonNullable<BandBuild['parts']> {
   const out: NonNullable<BandBuild['parts']> = [];
   const groups = new Map<string, { x: PortBuild; n: number }>();
   for (const x of ports) if (x.shape === 'rect') {
@@ -296,7 +301,7 @@ function rectPortParts(ports: PortBuild[], wallM: number, slopeDeg?: number): No
   return out;
 }
 /** Warnings when the placed holes run outside the baffle or each other. */
-function fitHoles(name: string, holes: Hole[], wO: number, hO: number, u: Units, warnings: string[]): void {
+export function fitHoles(name: string, holes: Hole[], wO: number, hO: number, u: Units, warnings: string[]): void {
   if (holes.length === 0) return;
   const ext = holes.map((h) => ({ ...sizeOf(h), cx: h.cx, cy: h.cy }));
   const left = Math.min(...ext.map((h) => h.cx - h.w / 2));
@@ -307,11 +312,11 @@ function fitHoles(name: string, holes: Hole[], wO: number, hO: number, u: Units,
   if (top < HOLE_MARGIN - 1e-9 || bottom > hO - HOLE_MARGIN + 1e-9) warnings.push(`${name}: the holes do not fit the ${fl(hO, u)} high baffle. Use fewer rows, a taller box or smaller parts.`);
 }
 /** Drivers firing at the floor need room to breathe: about a quarter of the cone diameter, and the port the same. */
-function floorWarning(name: string, l: Design['layout'], widest: number, u: Units, warnings: string[]): void {
+export function floorWarning(name: string, l: Design['layout'], widest: number, u: Units, warnings: string[]): void {
   if (l.facing === 'down' && l.clearanceCm / 100 < widest / 4 - 1e-9) warnings.push(`${name}: the drivers fire down with ${fl(l.clearanceCm / 100, u)} of floor clearance; leave at least ${fl(widest / 4, u)} (a quarter of the widest hole) or the output chokes.`);
 }
 /** Front and back counts of a push-pull cabinet; an odd or single driver is not push-pull. */
-const pushPullSplit = (n: number, on: boolean): { front: number; back: number } => (on && n >= 2 ? { front: Math.ceil(n / 2), back: Math.floor(n / 2) } : { front: n, back: 0 });
+export const pushPullSplit = (n: number, on: boolean): { front: number; back: number } => (on && n >= 2 ? { front: Math.ceil(n / 2), back: Math.floor(n / 2) } : { front: n, back: 0 });
 
 /** Where a cabinet's baffle holes sit, to scale: centred across, stacked and centred down, y from the top edge (m). */
 export interface HolePos {
@@ -406,7 +411,7 @@ export function driverFixed(c: Cabinet): string | null {
 
 /** A cabinet's wall thickness, m: with a board per wall (1.48), the thickest, so a hole held that far in clears every wall. */
 /** Panels cut from a board of their own (1.48); undefined: the wall material. */
-const withT = (ps: P.Panel[], t?: number): P.Panel[] => (t === undefined ? ps : ps.map((p) => ({ ...p, t })));
+export const withT = (ps: P.Panel[], t?: number): P.Panel[] => (t === undefined ? ps : ps.map((p) => ({ ...p, t })));
 
 const wallOf = (c: Cabinet): number => (c.walls ? Math.max(c.walls.front, c.walls.back, c.walls.top, c.walls.bottom, c.walls.sides) : (c.geometry.wO - c.geometry.wI) / 2);
 
@@ -658,13 +663,13 @@ export function taperHoleNarrow(g: P.TaperGeometry, hole: { cy: number; h: numbe
 }
 
 /** The other brace kinds were asked for, but no box of this band is a plain rectangle to take them. */
-const braceShapeWarning = (name: string): string => `${name}: the shelf, dowel, rib, corner, block and magnet braces are for a rectangular box; this one is built without them.`;
+export const braceShapeWarning = (name: string): string => `${name}: the shelf, dowel, rib, corner, block and magnet braces are for a rectangular box; this one is built without them.`;
 
 /** How far the deepest driver among the cut-outs reaches in behind the inside of the front, m (0 without one). */
-const reachOf = (cutouts: readonly Cutout[], t: number): number => Math.max(0, ...cutouts.map((h) => (h.kind === 'driver' && h.mount ? h.mount.depthM - t + MOTOR_CLEAR_M : 0)));
+export const reachOf = (cutouts: readonly Cutout[], t: number): number => Math.max(0, ...cutouts.map((h) => (h.kind === 'driver' && h.mount ? h.mount.depthM - t + MOTOR_CLEAR_M : 0)));
 
 /** Lining for the walls of a tapered box other than the baffle, m2 (to a tenth). */
-function taperLining(tg: P.TaperGeometry): number {
+export function taperLining(tg: P.TaperGeometry): number {
   const side = tg.slantI * (tg.axis === 'plan' ? tg.hI : tg.dI);
   const rest = tg.axis === 'plan' ? tg.narrowI * tg.hI + ((tg.wideI + tg.narrowI) / 2) * tg.dI * 2 : ((tg.wideI + tg.narrowI) / 2) * tg.hI + (tg.wideI + tg.narrowI) * tg.dI;
   return ceilTenth(2 * side + rest);
@@ -674,7 +679,7 @@ function taperLining(tg: P.TaperGeometry): number {
  * The box of a band. A tapered shape (`allowTaper`, the walls with no divider) is built when the band asks for one; otherwise a rectangle.
  * Its baffle is the front at the wide end, so `geometry` describes that and `taper` the whole shape; braces are frames across the interior.
  */
-function cabinet(title: string, vNetM3: number, dispM3: number, b: Band, tM: number, divider: boolean | number, cutouts: Cutout[], shape?: { rw: number; rh: number; rd: number }, allowTaper = false): Cabinet {
+export function cabinet(title: string, vNetM3: number, dispM3: number, b: Band, tM: number, divider: boolean | number, cutouts: Cutout[], shape?: { rw: number; rh: number; rd: number }, allowTaper = false): Cabinet {
   const o = shape ? { ...b.build, ...shape } : b.build;
   const kind = o.shape ?? 'box';
   if (allowTaper && kind !== 'box') {
@@ -874,7 +879,7 @@ export function proportionWarning(name: string, g: { wI: number; hI: number; dI:
 /** Axial standing-wave frequencies of the interior, Hz (c / 2L): standard room-mode physics, not from the Cookbook. */
 export const axialModesHz = (g: { wI: number; hI: number; dI: number }): { w: number; h: number; d: number } => ({ w: P.C / (2 * g.wI), h: P.C / (2 * g.hI), d: P.C / (2 * g.dI) });
 
-function bandBuild(b: Band, name: string, shop: Project['shop'], u: Units): BandBuild {
+export function bandBuild(b: Band, name: string, shop: Project['shop'], u: Units): BandBuild {
   const d = b.design;
   const t = shop.thicknessMm / 1000;
   const outerT = outerOf(b.build, shop.thicknessMm);
@@ -1084,218 +1089,9 @@ function bandBuild(b: Band, name: string, shop: Project['shop'], u: Units): Band
   return { name, summary: summary(d), count: b.count / n, driver: dname, drivers: [{ name: dname, qty: n * driversPer(d), ...driverPrice(d) }, ...extraDrivers], cabinets, horn, port: ports[0] ?? null, ports, ...(innerPorts.length ? { innerPorts } : {}), warnings, ...(parts.length ? { parts } : {}), ...(stuffing > 0 ? { stuffingKg: stuffing } : {}) };
 }
 
-/**
- * A tapered box whose baffle (the wide end: wI wide, hI high inside) is fixed: only the depth follows from the air. `solveTaper` scales
- * proportions, so the depth proportion that makes the scale 1 is found by passes (the braces' wood depends on the size).
- */
-function solveTaperFixedBaffle(vNet: number, disp: number, wI: number, hI: number, taper: number, axis: P.TaperAxis, t: number, brace: P.Brace, shelfFrac: readonly number[] = [], braceFrac?: readonly number[]): P.TaperGeometry {
-  let g = P.solveTaper(vNet, disp, wI, hI, 1, taper, axis, t, brace, shelfFrac, braceFrac);
-  for (let pass = 0; pass < 8; pass++) {
-    const rd = (vNet + disp + g.braceM3 + g.shelfM3) / (((1 + taper) / 2) * wI * hI);
-    g = P.solveTaper(vNet, disp, wI, hI, rd, taper, axis, t, brace, shelfFrac, braceFrac);
-  }
-  return g;
-}
-
-/**
- * One cabinet for a loudspeaker: the baffle is the size asked for, the depth follows from the air its chambers hold plus
- * everything inside (drivers, port tubes, chamber partitions, braces). Drivers sit centred across the baffle in the
- * arrangement's order from the top, the whole stack a third of the way down; ports go under the lowest driver.
- */
-export function speakerBuild(p: Project): BandBuild {
-  const sp = p.speaker;
-  const arr = arrangementOf(sp.arrangement);
-  const name = 'Speaker';
-  const u = p.units;
-  const t = p.shop.thicknessMm / 1000;
-  const outerT = outerOf(sp, p.shop.thicknessMm);
-  const warnings: string[] = [];
-  // a board per wall (1.48), rectangular cabinets only: the baffle size you asked for is the outside, so the inside loses each wall's own
-  const bw0 = boxWallsOf(sp, t);
-  const bwRect = bw0 && sp.boxShape === 'box' ? bw0 : undefined;
-  if (bw0 && !bwRect) warnings.push(`${name}: a board per panel is for a rectangular cabinet; this ${sp.boxShape === 'trapezoid' ? 'trapezoid' : 'tower'} is built from the wall material throughout.`);
-  const W = bwRect ?? P.sameWalls(t);
-  const wI = Math.max(sp.baffleWidthCm / 100 - 2 * W.sides, MIN_INTERIOR);
-  const hI = Math.max(sp.baffleHeightCm / 100 - W.top - W.bottom, MIN_INTERIOR);
-  const drivers: BandBuild['drivers'] = [];
-  const ports: BandBuild['ports'] = [];
-  const prHoles: Cutout[] = [];
-  const diameters: number[] = [];
-  const mounts: Mount[] = [];
-  let air = 0;
-  let disp = 0;
-  const isoParts: NonNullable<BandBuild['parts']> = [];
-  arr.slots.forEach((spec, k) => {
-    const s = sp.slots[k]!;
-    const d = s.design;
-    const driver = driverOf(d);
-    const dname = driverLabel(d);
-    drivers.push({ name: dname, qty: spec.count * driversPer(d), ...driverPrice(d) });
-    const m = designMount(d);
-    mounts.push(m);
-    diameters.push(m.cutoutM);
-    const iso = isoBuild(d, spec.count, m, t);
-    isoParts.push(...iso.parts);
-    disp += spec.count * P.driverDisplacementMount(driver.sd, d.layout.mount === 'out') + iso.disp;
-    // an open-baffle driver has no chamber, and a tweeter has its sealed back built in: neither adds air or a partition
-    if (s.open || spec.role === 'tweeter') return;
-    air += d.volumeL / 1000;
-    if (d.type === 'bandpass' || d.type === 'bandpass6' || d.type === 'bandpass8' || d.type === 'horn' || d.type === 'tline' || d.type === 'tqwt') warnings.push(`${slotLabel(arr, k)}: a ${d.type} slot is built as a sealed chamber here; the cut list has no ${d.type === 'horn' ? 'horn' : d.type === 'tline' || d.type === 'tqwt' ? 'line' : 'divider'}. Use sealed, ported or passive radiator.`);
-    if (d.type === 'passive') {
-      // one radiator for each driver of the slot, each in its share of the air; its hole goes on the baffle with the others
-      const each: Design = { ...d, volumeL: d.volumeL / spec.count };
-      const pr = prOf(each);
-      const prDia = 2 * Math.sqrt(pr.radiator.sdp / Math.PI);
-      for (let i = 0; i < spec.count; i++) {
-        prHoles.push({ kind: 'driver', diameterM: prDia });
-        disp += P.driverDisplacementMount(pr.radiator.sdp, false);
-      }
-      drivers.push({ name: `Passive radiator, ${fmtCm(prDia * 100)} cm cone`, qty: spec.count });
-      warnings.push(pr.addedKg >= 0 ? `${slotLabel(arr, k)}: add ${Math.round(pr.addedKg * 1000)} g to each passive radiator (clay, lead or a metal weight stuck to the centre) to tune the box to ${Math.round(d.tuneHz)} Hz; check the tuning by measuring the impedance dip and adjust.` : `${slotLabel(arr, k)}: each passive radiator alone is heavier than ${Math.round(d.tuneHz)} Hz needs (it tunes to ${Math.round(pr.fbHz)} Hz). Use a lighter or more compliant radiator.`);
-    }
-    if (d.type === 'ported') {
-      for (let i = 0; i < spec.count; i++) {
-        const lengthM = portLengthOf(d, d.volumeL / spec.count);
-        if (!(lengthM > 0)) {
-          warnings.push(`${slotLabel(arr, k)}: the port does not fit (its length comes out negative), so the cut list has no port tube. Fix the tuning, diameter or volume.`);
-          break;
-        }
-        const built = portBuilt(d, lengthM);
-        ports.push(built);
-        disp += portDispOf(built, t, outerT);
-      }
-    }
-  });
-  // chambers in baffle order from the top: a shared slot is one chamber (where it first appears), separate ones one per driver
-  const chamberAir: number[] = [];
-  const seen = new Set<number>();
-  for (const k of arr.layout) {
-    const s = sp.slots[k]!;
-    const spec = arr.slots[k]!;
-    if (s.open || spec.role === 'tweeter') continue;
-    if (sp.chambers === 'separate') chamberAir.push(s.design.volumeL / spec.count);
-    else if (!seen.has(k)) {
-      seen.add(k);
-      chamberAir.push(s.design.volumeL);
-    }
-  }
-  const partitions = Math.max(chamberAir.length - 1, 0);
-  // the other brace kinds (1.33) in a rectangular cabinet; the magnet support reaches the deepest driver
-  const spExtra = sp.extraBraces ?? [];
-  const spReach = Math.max(0, ...mounts.map((m) => m.depthM - W.front + MOTOR_CLEAR_M));
-  let braces = 0;
-  let nBraces = 0;
-  let dI = MIN_DEPTH;
-  for (let pass = 0; pass < 8; pass++) {
-    // the shelves are wI x dI x t each, so their wood grows with the depth: solve for it directly
-    dI = Math.max((air + disp + braces) / (wI * Math.max(hI - partitions * W.inner, MIN_INTERIOR)), MIN_DEPTH);
-    nBraces = P.braceCount(sp.brace, dI);
-    braces = nBraces * P.braceVolume(wI, hI, W.inner) + P.extraBracesVolume(spExtra, wI, hI, dI, W.inner, spReach);
-  }
-  // a trapezoid or tower: the baffle is its wide end; it needs one chamber, one column, a baffle facing front and the ports under the drivers
-  const lay1 = sp.slots[0]!.design.layout;
-  const wantShape = sp.boxShape;
-  const taperOk = lay1.cols <= 1 && lay1.facing === 'front';
-  // the air above each chamber partition, as a share of all of it: where the shelves go
-  const totalAir = chamberAir.reduce((a, b) => a + b, 0);
-  let running = 0;
-  const shelfFrac = chamberAir.slice(0, -1).map((a) => (running += a) / totalAir);
-  const tg = wantShape !== 'box' && taperOk ? solveTaperFixedBaffle(air, disp, wI, hI, sp.taper, wantShape === 'trapezoid' ? 'plan' : 'height', t, sp.brace, shelfFrac, sp.braceAt) : undefined;
-  if (wantShape !== 'box' && !tg) warnings.push(`${name}: the ${wantShape === 'trapezoid' ? 'trapezoid' : 'tapered tower'} shape needs one column of drivers and a baffle facing front; this has ${lay1.cols > 1 ? 'several columns' : 'a baffle facing down'}, so it is built rectangular.`);
-  if (tg) {
-    dI = tg.dI;
-    nBraces = tg.braces;
-    warnings.push(`${name}: the ${tg.axis === 'plan' ? 'side walls angle in over the depth' : 'side walls lean in over the height'}: ${fl(tg.wideO, u)} wide at the ${tg.axis === 'plan' ? 'front' : 'bottom'}, ${fl(tg.narrowO, u)} at the ${tg.axis === 'plan' ? 'back' : 'top'}, ${fl(tg.dO, u)} deep, sides at ${tg.angleDeg.toFixed(1)} degrees (bevel the edges). The baffle is the wide end, so its width and height are the ones you asked for.`);
-  }
-  const g: P.BoxGeometry = tg
-    ? { wI: tg.wideI, hI: tg.hI, dI: tg.dI, wO: tg.wideO, hO: tg.hO, dO: tg.dO, braces: tg.braces, braceAt: tg.braceAt, netM3: tg.netM3 }
-    : P.outsideOf({ wI, hI, dI, wO: 0, hO: 0, dO: 0, braces: nBraces, braceAt: P.braceSpots(nBraces, dI, W.inner, sp.braceAt), netM3: wI * hI * dI - disp - braces - partitions * wI * dI * W.inner }, W);
-  const panels = tg ? P.taperPanels(tg) : [...P.boxPanels(g, bwRect ?? t, false), ...withT(P.extraBracePanels(spExtra, wI, hI, dI, spReach), bwRect?.inner)];
-  if (tg && spExtra.length) warnings.push(`${name}: the shelf, dowel, rib, corner, block and magnet braces are for a rectangular cabinet; this ${wantShape === 'trapezoid' ? 'trapezoid' : 'tower'} is built without them.`);
-  if (partitions > 0 && !tg) panels.push({ name: 'Chamber partition', l: wI, w: dI, qty: partitions, ...(bwRect ? { t: bwRect.inner } : {}) });
-  // each shelf sits where the air above it has run out: the interior is shared out in proportion to the chambers' air
-  const shelves = tg ? tg.shelfAt : shelfFrac.map((f) => hI * f);
-
-  // the holes: drivers in layout order from the top, then the ports. One column (the default) stacks them; more columns lay the
-  // same order out row by row. A baffle facing down is the bottom panel, so its height is the depth.
-  const lay0 = sp.slots[0]!.design.layout;
-  const down = lay0.facing === 'down';
-  const baffleH = down ? g.dO : g.hO;
-  const pp = sp.portPos;
-  // the back wall: the narrow end of a plan trapezoid, otherwise as wide as the baffle (a tower's back is a trapezoid like its front)
-  const rearW = tg?.axis === 'plan' ? tg.narrowO : g.wO;
-  const portHoles = ports.map(portCut);
-  // a port under the drivers (the default) is part of the stack; one beside a driver or on the back is placed after it
-  const below = pp.place === 'below';
-  const slotHoles = below ? portHoles.filter((x) => x.onWall) : [];
-  const stack: Cutout[] = [...arr.layout.map((k) => ({ kind: 'driver' as const, diameterM: diameters[k]!, mount: mounts[k]! })), ...(below ? portHoles.filter((x) => !x.onWall) : []), ...prHoles];
-  let holes: Hole[];
-  if (lay0.cols > 1) {
-    holes = gridHoles(arr.layout.map((k) => ({ kind: 'driver' as const, diameterM: diameters[k]!, mount: mounts[k]! })), [...(below ? portHoles : []), ...prHoles], lay0.cols, g.wO, baffleH, W.sides, down ? W.back : W.bottom);
-  } else {
-    const room = (h: Cutout): number => h.diameterM + 2 * frameRing(h);
-    const total = stack.reduce((a, h) => a + room(h), 0) + HOLE_GAP * Math.max(stack.length - 1, 0);
-    let y = Math.max(HOLE_MARGIN - (stack[0] ? frameRing(stack[0]) : 0), (baffleH - total) / 3);
-    const top = y;
-    holes = stack.map((h) => {
-      // a chamber shelf across this hole: the hole (and everything after it) moves down to clear the shelf by a hole gap, so each
-      // driver sits wholly inside one chamber and no motor runs into a shelf. Shelves are measured from the top of the interior.
-      if (!down) {
-        for (const s of shelves) {
-          const shelfTop = W.top + s - HOLE_GAP;
-          const shelfBottom = W.top + s + W.inner + HOLE_GAP;
-          if (y < shelfBottom && y + room(h) > shelfTop) y = shelfBottom;
-        }
-      }
-      const cy = y + room(h) / 2;
-      y += room(h) + HOLE_GAP;
-      return { ...h, cx: g.wO / 2, cy };
-    });
-    // a slot lies on the bottom wall (or against a side when it stands up), not in the stack
-    for (const sl of slotHoles) holes.push(sl.hM! > sl.wM! ? { ...sl, cx: W.sides + sl.wM! / 2, cy: baffleH / 2 } : { ...sl, cx: g.wO / 2, cy: baffleH - (down ? W.back : W.bottom) - sl.hM! / 2 });
-    const bottom = holes.length ? Math.max(...holes.map((h) => h.cy + h.diameterM / 2)) : 0;
-    const widest = Math.max(...stack.map((h) => h.diameterM));
-    if (widest + 2 * HOLE_MARGIN > g.wO) warnings.push(`${name}: the ${fl(widest, u)} hole does not fit the ${formatLength(g.wO * 1000, u)} wide baffle. Make the baffle wider or choose a smaller driver.`);
-    if (Math.max(top + total, bottom) + HOLE_MARGIN > baffleH + 1e-9) warnings.push(`${name}: the drivers and ports do not all fit the ${fl(baffleH, u)} high baffle. Make it taller.`);
-  }
-  let rearHoles: Hole[] | undefined;
-  if (portHoles.length && !below) {
-    const dx = pp.dxCm / 100;
-    const dy = pp.dyCm / 100;
-    if (pp.place === 'rear') {
-      // on the back wall, seen from behind: a third of the way down, centred, then nudged
-      rearHoles = portHoles.map((h, i) => ({ ...h, cx: rearW / 2 + dx + i * (sizeOf(h).w + HOLE_GAP), cy: baffleH / 3 + dy }));
-    } else {
-      // beside the first (top) or last (bottom) driver of the layout, on its right or left; further ports continue outwards
-      const ref = holes[pp.place.startsWith('top') ? 0 : arr.layout.length - 1]!;
-      const dir = pp.place.endsWith('right') ? 1 : -1;
-      let edge = ref.cx + (dir * sizeOf(ref).w) / 2;
-      portHoles.forEach((h) => {
-        const w = sizeOf(h).w;
-        edge += dir * HOLE_GAP;
-        holes.push({ ...h, cx: edge + (dir * w) / 2 + dx, cy: ref.cy + dy });
-        edge += dir * w;
-      });
-    }
-  }
-  if (lay0.cols > 1 || !below) fitHoles(name, holes, g.wO, baffleH, u, warnings);
-  if (rearHoles) fitHoles(`${name} (back wall)`, rearHoles, rearW, baffleH, u, warnings);
-  floorWarning(name, lay0, Math.max(...stack.map((h) => h.diameterM)), u, warnings);
-  const parts = [...rectPortParts(ports, t), ...isoParts];
-  const cab: Cabinet = { title: 'Cabinet', geometry: g, panels, cutouts: [...stack, ...slotHoles, ...(below ? [] : portHoles)], holes, ...(bwRect ? { walls: bwRect } : {}), ...(rearHoles ? { rearHoles } : {}), shelves, facing: down ? 'down' : 'front', clearanceM: down ? lay0.clearanceCm / 100 : 0, magnetOut: sp.slots.some((s) => s.design.layout.mount === 'out'), liningM2: tg ? taperLining(tg) : ceilTenth(2 * (g.wI * g.hI + g.wI * g.dI + g.hI * g.dI) - g.wI * g.hI), ...(tg ? { taper: tg } : {}), ...(!tg && spExtra.length ? { extraBraces: { items: spExtra, reachM: spReach } } : {}) };
-  if (tg?.axis === 'height') {
-    for (const h of [...holePositions(cab), ...holePositions(cab, true)]) {
-      const wide = taperHoleNarrow(tg, h);
-      if (wide !== null) warnings.push(`${name}: the ${fl(h.w, u)} ${h.kind === 'driver' ? 'driver' : 'port'} hole reaches ${fl(Math.max(wide - h.w, 0) / 2, u)} from the leaning side wall at its upper edge; the baffle is ${fl(wide, u)} wide there. Move it down, make the speaker taller or less tapered, or use a smaller hole.`);
-    }
-  }
-  const sums = arr.slots.map((spec, k) => `${slotLabel(arr, k)}: ${driverOf(sp.slots[k]!.design).name}`);
-  return { name, summary: `${arr.label}. ${sums.join(', ')}`, count: sp.quantity, driver: drivers[0]!.name, drivers, cabinets: [cab], horn: null, port: ports[0] ?? null, ports, warnings, ...(parts.length ? { parts } : {}) };
-}
-
-const sizeOf = (c: Cutout): { w: number; h: number } => (c.shape === 'rect' ? { w: c.wM!, h: c.hM! } : { w: c.diameterM, h: c.diameterM });
+export const sizeOf = (c: Cutout): { w: number; h: number } => (c.shape === 'rect' ? { w: c.wM!, h: c.hM! } : { w: c.diameterM, h: c.diameterM });
 /** How much a driver's frame reaches past its cut-out on each side, m (0 for a port): holes are spaced by their frames (1.20). */
-const frameRing = (c: Cutout): number => (c.kind === 'driver' && c.mount ? Math.max((c.mount.outsideM - c.diameterM) / 2, 0) : 0);
+export const frameRing = (c: Cutout): number => (c.kind === 'driver' && c.mount ? Math.max((c.mount.outsideM - c.diameterM) / 2, 0) : 0);
 
 /**
  * Where a driver's frame (its outside diameter) runs past the baffle's edge, or over another driver's frame or a port opening (1.20).
@@ -1360,191 +1156,8 @@ export function gridHoles(drivers: Cutout[], allPorts: Cutout[], cols: number, w
   return out;
 }
 
-/** The front speakers of a car install: the checks they add, their drivers and the adapter ring parts. */
-function carFrontExtras(fr: CarSub['front']): { ring: FrontRing | null; warnings: string[]; drivers: BandBuild['drivers']; parts: NonNullable<BandBuild['parts']> } {
-  const ring = fr.enabled ? ringOf(fr) : null;
-  const warnings: string[] = [];
-  const drivers: BandBuild['drivers'] = [];
-  const parts: NonNullable<BandBuild['parts']> = [];
-  if (fr.enabled) {
-    warnings.push(...checkFront(fr).warnings);
-    const wName = wooferName(fr);
-    drivers.push({ name: `${wName} (front, one each side)`, qty: 2, ...(fr.wooferDriver?.price !== undefined ? { price: fr.wooferDriver.price } : {}) });
-    if (fr.type === 'component') drivers.push({ name: `${tweeterName(fr)} tweeter (front, one each side)`, qty: 2, ...(fr.tweeterDriver?.price !== undefined ? { price: fr.tweeterDriver.price } : {}) });
-    if (ring) parts.push({ part: ring.title, l: ring.outer.wCm / 100, w: ring.outer.hCm / 100, qty: 2, note: `${fmtCm(ring.thicknessCm)} cm thick; cut ${ring.outer.kind === 'round' ? 'a round' : 'an oval'} ring: the size listed is the outside's bounding rectangle, the cut-out is ${ring.inner.kind === 'round' ? `${fmtCm(ring.inner.wCm)} cm round` : `${fmtCm(ring.inner.wCm)} x ${fmtCm(ring.inner.hCm)} cm oval`}` });
-  }
-  return { ring, warnings, drivers, parts };
-}
-
-/**
- * The car subwoofer enclosure: sealed or ported, one box shared by all the subs (each sees its share of the air, each ported
- * sub has its own port), rectangular or a wedge, checked against the space it has to fit. A band-pass install is built the
- * way a PA band-pass is, one box per sub.
- */
-export function carBuild(p: Project): BandBuild {
-  const c = p.car;
-  const d = c.design;
-  const name = 'Subwoofer';
-  const u = p.units;
-  const t = p.shop.thicknessMm / 1000;
-  const driver = driverOf(d);
-  const dname = driverLabel(d);
-  if (d.type === 'bandpass' || d.type === 'bandpass6' || d.type === 'bandpass8') {
-    // one box per sub: every volume of the install's air is shared out (the 8th-order box's inner front chamber too)
-    const n = c.count;
-    const band: Band = {
-      design: { ...d, volumeL: d.volumeL / n, frontVolumeL: d.frontVolumeL / n, bp8: { ...d.bp8, innerVolumeL: d.bp8.innerVolumeL / n } },
-      count: c.count,
-      series: c.series,
-      perBox: 1,
-      ampPowerW: c.ampPowerW,
-      ampLoadOhm: c.ampLoadOhm,
-      ampMinLoadOhm: c.ampMinLoadOhm,
-      build: c.build,
-      trimDb: 0,
-      delayMs: 0,
-      invert: false,
-      solo: false,
-      mute: false,
-      placement: DEFAULT_PLACEMENT,
-    };
-    const bb = bandBuild(band, name, p.shop, u);
-    if (c.shape === 'wedge') bb.warnings.push(`${name}: a band-pass box is built rectangular; the wedge shape is for sealed, ported and passive-radiator boxes.`);
-    // the boxes side by side against the vehicle space
-    const g0 = bb.cabinets[0]!.geometry;
-    const outsideAll: [number, number, number] = [g0.wO * n, g0.hO, g0.dO];
-    const spc = c.space;
-    const spaceDims: [number, number, number] | null = spc.id !== 'none' ? [spc.wCm / 100, spc.hCm / 100, spc.dCm / 100] : null;
-    const fitsAll = !spaceDims || (outsideAll[0] <= spaceDims[0] + 1e-9 && outsideAll[1] <= spaceDims[1] + 1e-9 && outsideAll[2] <= spaceDims[2] + 1e-9);
-    if (spaceDims && !fitsAll) bb.warnings.push(`${name}: ${n > 1 ? `the ${n} boxes side by side are` : 'the box is'} ${formatLength(outsideAll[0] * 1000, u)} x ${formatLength(outsideAll[1] * 1000, u)} x ${fl(outsideAll[2], u)} outside and the space is ${formatLength(spaceDims[0] * 1000, u)} x ${formatLength(spaceDims[1] * 1000, u)} x ${fl(spaceDims[2], u)}. Use a smaller box or another space.`);
-    bb.fit = { fits: fitsAll, outside: outsideAll, space: spaceDims };
-    const fx = carFrontExtras(c.front);
-    bb.warnings.push(...fx.warnings);
-    bb.drivers.push(...fx.drivers);
-    if (fx.parts.length) bb.parts = [...(bb.parts ?? []), ...fx.parts];
-    if (fx.ring) bb.rings = [fx.ring];
-    return bb;
-  }
-  const warnings: string[] = [];
-  if (d.type === 'horn' || d.type === 'tline' || d.type === 'tqwt') warnings.push(`${name}: ${d.type === 'horn' ? 'a horn' : d.type === 'tline' ? 'a transmission line' : 'a TQWT'} is built as a sealed box here (a car has no room for it). Use sealed, ported, passive radiator or band-pass.`);
-  const ports: BandBuild['ports'] = [];
-  const lay = d.layout;
-  const side = lay.pushPull && lay.pushPullStyle === 'side' && c.count >= 2;
-  const nOut = side ? (lay.mount === 'out' ? Math.ceil(c.count / 2) : Math.floor(c.count / 2)) : lay.mount === 'out' ? c.count : 0;
-  const iso = isoBuild(d, c.count, designMount(d), t);
-  let disp = (c.count - nOut) * P.driverDisplacementMount(driver.sd, false) + nOut * P.driverDisplacementMount(driver.sd, true) + iso.disp;
-  if (d.type === 'ported') {
-    for (let i = 0; i < c.count; i++) {
-      const lengthM = portLengthOf(d, d.volumeL / c.count);
-      if (!(lengthM > 0)) {
-        warnings.push(`${name}: the port does not fit (its length comes out negative), so the cut list has no port tube. Fix the tuning, diameter or volume.`);
-        break;
-      }
-      const built = portBuilt(d, lengthM);
-      ports.push(built);
-      disp += portDispOf(built, t, outerOf(c.build, p.shop.thicknessMm));
-    }
-  }
-  const prHoles: Cutout[] = [];
-  let prDriver: { name: string; qty: number } | null = null;
-  if (d.type === 'passive') {
-    // one radiator for each sub, each in its share of the air; the holes go on the baffle with the subs'
-    const pr = prOf({ ...d, volumeL: d.volumeL / c.count });
-    const prDia = 2 * Math.sqrt(pr.radiator.sdp / Math.PI);
-    for (let i = 0; i < c.count; i++) {
-      prHoles.push({ kind: 'driver', diameterM: prDia });
-      disp += P.driverDisplacementMount(pr.radiator.sdp, false);
-    }
-    prDriver = { name: `Passive radiator, ${fmtCm(prDia * 100)} cm cone`, qty: c.count };
-    warnings.push(pr.addedKg >= 0 ? `${name}: add ${Math.round(pr.addedKg * 1000)} g to each passive radiator (clay, lead or a metal weight stuck to the centre) to tune the box to ${Math.round(d.tuneHz)} Hz; check the tuning by measuring the impedance dip and adjust.` : `${name}: each passive radiator alone is heavier than ${Math.round(d.tuneHz)} Hz needs (it tunes to ${Math.round(pr.fbHz)} Hz). Use a lighter or more compliant radiator.`);
-  }
-  const vNet = d.volumeL / 1000;
-  const o = c.build;
-  const wedge = c.shape === 'wedge';
-  const dm = designMount(d);
-  const driverDia = dm.cutoutM;
-  const split = side ? { front: c.count, back: 0 } : pushPullSplit(c.count, lay.pushPull);
-  if (lay.pushPull && c.count < 2) warnings.push(`${name}: push-pull needs at least two subs; this install has one.`);
-  if (lay.pushPull && c.count % 2 === 1) warnings.push(`${name}: push-pull works in pairs; ${c.count} subs leaves one unpaired on the front.`);
-  const down = lay.facing === 'down' && !wedge;
-  if (lay.facing === 'down' && wedge) warnings.push(`${name}: a wedge box cannot fire down; it is built firing front.`);
-  const frontDrivers0: Cutout[] = Array.from({ length: split.front }, (_, i) => ({ kind: 'driver', diameterM: driverDia, mount: dm, ...(side ? { magnetOut: (i < Math.ceil(c.count / 2)) === (lay.mount === 'out') } : {}) }));
-  const rearDrivers0: Cutout[] = Array.from({ length: split.back }, () => ({ kind: 'driver', diameterM: driverDia, mount: dm }));
-  let g: P.BoxGeometry;
-  let panels: P.Panel[];
-  let cabWedge: P.WedgeGeometry | undefined;
-  let baffleH: number;
-  let outside: [number, number, number];
-  let lining: number;
-  let carReach = 0;
-  // a board per wall (1.48)
-  const bw = boxWallsOf(o, t);
-  const W = bw ?? P.sameWalls(t);
-  if (wedge) {
-    const w = P.solveWedge(vNet, disp, o.rw, o.rh, o.rd, c.taper, W);
-    cabWedge = w;
-    g = { wI: w.wI, hI: w.slantO - W.top - W.bottom, dI: w.dBottomI, wO: w.wO, hO: w.slantO, dO: w.dBottomI + W.front + W.back, braces: 0, netM3: w.netM3 };
-    panels = P.wedgePanels(w, bw);
-    baffleH = w.slantO;
-    outside = [w.wO, w.hO, w.dBottomI + W.front + W.back];
-    lining = ceilTenth(w.wI * w.hI + w.wI * w.dBottomI + w.wI * w.dTopI + w.hI * (w.dBottomI + w.dTopI));
-  } else {
-    carReach = reachOf(frontDrivers0, W.front);
-    const g0 = P.solveBox(vNet, disp, o.rw, o.rh, o.rd, W.inner, o.brace, false, o.braceAt, o.extraBraces ?? [], carReach);
-    g = bw ? P.outsideOf(g0, bw) : g0;
-    panels = [...P.boxPanels(g, bw ?? t, false), ...withT(P.extraBracePanels(o.extraBraces ?? [], g.wI, g.hI, g.dI, carReach), bw?.inner)];
-    baffleH = g.hO;
-    outside = [g.wO, g.hO, g.dO];
-    lining = ceilTenth(2 * (g.wI * g.hI + g.wI * g.dI + g.hI * g.dI) - g.wI * g.hI);
-  }
-  if (down) baffleH = g.dO;
-  let holes = gridHoles(frontDrivers0, [...ports.map(portCut), ...prHoles], lay.cols, g.wO, baffleH, W.sides, down ? W.back : W.bottom);
-  if (cabWedge) {
-    // a slot on the bottom of a wedge lies level on the bottom panel (1.30): its opening in the slope is taller by slant / height
-    const k = cabWedge.slantO / cabWedge.hO;
-    holes = holes.map((h) => (slotSlide(h) === 'x' ? { ...h, hM: h.hM! * k, cy: baffleH - (W.bottom + h.hM! / 2) * k } : h));
-  }
-  const rearHoles = rearDrivers0.length ? gridHoles(rearDrivers0, [], lay.cols, g.wO, baffleH) : undefined;
-  const cutouts: Cutout[] = holes.map((h) => ({ kind: h.kind, diameterM: h.diameterM, shape: h.shape, wM: h.wM, hM: h.hM, ...(h.mount ? { mount: h.mount } : {}), ...(h.onWall ? { onWall: true } : {}) }));
-  // the holes must stay inside the baffle with a margin: the placement starts at the margin when a row is wider than the baffle
-  const ext = holes.map((h) => ({ ...sizeOf(h), cx: h.cx, cy: h.cy }));
-  const left = Math.min(...ext.map((h) => h.cx - h.w / 2));
-  const right = Math.max(...ext.map((h) => h.cx + h.w / 2));
-  const topEdge = Math.min(...ext.map((h) => h.cy - h.h / 2));
-  const bottomEdge = Math.max(...ext.map((h) => h.cy + h.h / 2));
-  if (left < HOLE_MARGIN - 1e-9 || right > g.wO - HOLE_MARGIN + 1e-9) warnings.push(`${name}: the holes in a row do not fit the ${formatLength(g.wO * 1000, u)} wide baffle. Make the box wider or use fewer or smaller subs.`);
-  if (topEdge < HOLE_MARGIN - 1e-9 || bottomEdge > baffleH - HOLE_MARGIN + 1e-9) warnings.push(`${name}: the sub${ports.length ? 's and ports' : 's'} do not fit the ${fl(baffleH, u)} high baffle. Make the box taller${wedge ? ' or less sloped' : ''}.`);
-  if (rearHoles) fitHoles(name, rearHoles, g.wO, baffleH, u, warnings);
-  floorWarning(name, { ...lay, facing: down ? 'down' : 'front' }, driverDia, u, warnings);
-  // the driver needs depth behind the baffle: the shallowest part of the box is the top of a wedge
-  const need = mountDepthCm(driver.name) / 100;
-  const depth = cabWedge ? Math.min(cabWedge.dBottomI, cabWedge.dTopI) : g.dI;
-  if (need > 0 && depth < need) warnings.push(`${name}: the box is ${fl(depth, u)} deep inside and this driver needs about ${fl(need, u)} behind the baffle. Make it deeper or choose a shallow-mount sub.`);
-
-  // a port runs along the depth of the box: one longer than the inside is deep has to be folded
-  const longest = ports.length ? Math.max(...ports.map((x) => x.lengthM)) : 0;
-  const portRoom = cabWedge ? Math.min(...holes.filter((h) => h.kind === 'port').map((h) => wedgePortRoom(cabWedge!, h.cy, W.bottom, slotSlide(h) === 'x'))) : g.dI;
-  if (longest > portRoom + 1e-9) warnings.push(`${name}: the ports are ${fl(longest, u)} long and the box ${cabWedge ? `has ${fl(portRoom, u)} of room behind the baffle` : `is ${fl(portRoom, u)} deep inside`}. Fold them (a bent tube or a slot port), use a narrower port, tune higher or add air.`);
-  const sp = c.space;
-  const limited = sp.id !== 'none';
-  const space: [number, number, number] | null = limited ? [sp.wCm / 100, sp.hCm / 100, sp.dCm / 100] : null;
-  const fits = !space || (outside[0] <= space[0] + 1e-9 && outside[1] <= space[1] + 1e-9 && outside[2] <= space[2] + 1e-9);
-  if (space && !fits) warnings.push(`${name}: the box is ${formatLength(outside[0] * 1000, u)} x ${formatLength(outside[1] * 1000, u)} x ${fl(outside[2], u)} outside and the space is ${formatLength(space[0] * 1000, u)} x ${formatLength(space[1] * 1000, u)} x ${fl(space[2], u)}. Use Fit to the space, a smaller box, or a wedge.`);
-
-  // the front speakers: the adapter rings they sit on, and what the fit check says
-  const fx = carFrontExtras(c.front);
-  warnings.push(...fx.warnings);
-  const frontDrivers = fx.drivers;
-  const ring = fx.ring;
-  if (wedge && o.extraBraces?.length) warnings.push(braceShapeWarning(name));
-  const parts: NonNullable<BandBuild['parts']> = [...iso.parts, ...rectPortParts(ports, t, cabWedge ? (Math.atan2(cabWedge.dBottomI - cabWedge.dTopI, cabWedge.hO) * 180) / Math.PI : undefined), ...fx.parts];
-  const cab: Cabinet = { title: wedge ? 'Wedge box' : 'Box', geometry: g, panels, cutouts, holes, ...(bw ? { walls: bw } : {}), ...(rearHoles ? { rearHoles } : {}), facing: down ? 'down' : 'front', magnetOut: lay.mount === 'out', clearanceM: down ? lay.clearanceCm / 100 : 0, wedge: cabWedge, outside, liningM2: lining, ...(!wedge && o.extraBraces?.length ? { extraBraces: { items: o.extraBraces, reachM: carReach } } : {}) };
-  const sum = `${c.count > 1 ? `${c.count} x ` : ''}${driver.name}, ${fmtL(d.volumeL)} L ${d.type}${wedge ? ' wedge' : ''}`;
-  return { name, summary: sum, count: 1, driver: dname, drivers: [{ name: dname, qty: c.count * driversPer(d), ...driverPrice(d) }, ...(prDriver ? [prDriver] : []), ...frontDrivers], cabinets: [cab], horn: null, port: ports[0] ?? null, ports, warnings, fit: { fits, outside, space }, parts, rings: ring ? [ring] : [] };
-}
-
-const fmtCm = (v: number): string => (Math.round(v * 10) / 10).toString();
-const fmtL = (v: number): string => (v < 10 ? v.toFixed(1) : v.toFixed(0));
+export const fmtCm = (v: number): string => (Math.round(v * 10) / 10).toString();
+export const fmtL = (v: number): string => (v < 10 ? v.toFixed(1) : v.toFixed(0));
 
 /** Where a brace-frame row's braces go, behind the inside of the front ("Brace frame 2 of 3" is the second one); empty for other rows. */
 export function bracePlaces(c: Cabinet, pn: P.Panel, u: Units): string {
@@ -1573,9 +1186,9 @@ export function panelNote(pn: P.Panel, u: Units): string {
 }
 
 /** Air speeds the port fit tries, m/s: the clean target first, then a little faster each step up to the most it should run. */
-const FIT_SPEEDS: readonly number[] = Array.from({ length: P.PORT_SPEED_MAX - P.PORT_SPEED_TARGET + 1 }, (_, k) => P.PORT_SPEED_TARGET + k);
+export const FIT_SPEEDS: readonly number[] = Array.from({ length: P.PORT_SPEED_MAX - P.PORT_SPEED_TARGET + 1 }, (_, k) => P.PORT_SPEED_TARGET + k);
 /** Steps of a PA box's depth when even the fastest port does not fit: 10 % deeper each, up to about 4 times. */
-const FIT_GROW: readonly number[] = Array.from({ length: 16 }, (_, k) => 1.1 ** k);
+export const FIT_GROW: readonly number[] = Array.from({ length: 16 }, (_, k) => 1.1 ** k);
 
 /**
  * Whether every front port of a build fits inside its cabinet: the tube inside the box (its length less the baffle it passes through,
@@ -1595,7 +1208,7 @@ export function wedgePortRoom(w: P.WedgeGeometry, cy: number, t: number, level =
 }
 
 /** Whether a grown box still takes its widest hole across its baffle (a deeper box holding the same air has a smaller face). */
-const facesFit = (bb: BandBuild): boolean => bb.cabinets.every((c) => c.cutouts.every((h) => sizeOf(h).w + 2 * HOLE_MARGIN <= c.geometry.wO + 1e-9 && sizeOf(h).h + 2 * HOLE_MARGIN <= c.geometry.hO + 1e-9));
+export const facesFit = (bb: BandBuild): boolean => bb.cabinets.every((c) => c.cutouts.every((h) => sizeOf(h).w + 2 * HOLE_MARGIN <= c.geometry.wO + 1e-9 && sizeOf(h).h + 2 * HOLE_MARGIN <= c.geometry.hO + 1e-9));
 
 export function portsFit(bb: BandBuild, frontM: number, facingDown = false): boolean {
   const c = bb.cabinets[0];
@@ -1604,9 +1217,9 @@ export function portsFit(bb: BandBuild, frontM: number, facingDown = false): boo
   return bb.ports.every((x) => x.lengthM - frontM <= room - x.diameterM + 1e-9);
 }
 
-const speedText = (ps: P.PortSpeed, powerW: number, who: string): string =>
+export const speedText = (ps: P.PortSpeed, powerW: number, who: string): string =>
   `air speed in the port ${ps.speedMs.toFixed(1)} m/s at ${Math.round(powerW)} W per driver (${who})${ps.limited ? ', the cone held at Xmax' : ''}`;
-const speedWarning = (name: string, ps: P.PortSpeed): string | null =>
+export const speedWarning = (name: string, ps: P.PortSpeed): string | null =>
   ps.speedMs > P.PORT_SPEED_MAX + 1e-9 ? `${name}: the air in the port reaches ${ps.speedMs.toFixed(1)} m/s, above ${P.PORT_SPEED_MAX} m/s: expect port noise. Widen the port, use more ports or turn on Size the port for air speed.` : null;
 
 /**
@@ -1651,65 +1264,8 @@ function fitBand(b: Band, name: string, shop: Project['shop'], u: Units): BandBu
   return v;
 }
 
-/** The home speaker with its ported slots sized for air speed (1.20): each at its driver's rated power, 17 m/s and up to 30 where the tube does not fit; the cabinet's depth comes from its air, so it does not grow. */
-function fitSpeaker(p: Project): BandBuild {
-  const sp = p.speaker;
-  const arr = arrangementOf(sp.arrangement);
-  const frontM = baffleDepthOf(sp, p.shop.thicknessMm, sp.slots[0]!.design.layout.facing === 'down');
-  const ported = arr.slots.map((spec, k) => ({ k, count: spec.count, s: sp.slots[k]! })).filter((x) => x.s.design.type === 'ported' && !x.s.open);
-  const withSpeed = (speed: number): Project => ({
-    ...p,
-    speaker: {
-      ...sp,
-      slots: sp.slots.map((s, k) => {
-        const x = ported.find((y) => y.k === k);
-        return x && s.design.portAuto ? { ...s, design: portForSpeed(s.design, driverOf(s.design).pe, speed, s.design.volumeL / x.count) } : s;
-      }),
-    },
-  });
-  let q = p;
-  let v = speakerBuild(p);
-  let fits = portsFit(v, frontM);
-  if (ported.some((x) => x.s.design.portAuto)) {
-    for (const speed of FIT_SPEEDS) {
-      q = withSpeed(speed);
-      v = speakerBuild(q);
-      fits = portsFit(v, frontM);
-      if (fits) break;
-    }
-  }
-  v.notes = [];
-  for (const x of ported) {
-    const des = q.speaker.slots[x.k]!.design;
-    const power = driverOf(des).pe;
-    const ps = portSpeedOf(des, power, des.volumeL / x.count);
-    if (!ps) continue;
-    v.notes.push(`${slotLabel(arr, x.k)}: port ${portLabel(des)}; ${speedText(ps, power, "the driver's rated power")}.`);
-    const sw = speedWarning(slotLabel(arr, x.k), ps);
-    if (sw) v.warnings.push(sw);
-  }
-  if (!fits) v.warnings.push('Speaker: a port tube is longer than the cabinet is deep (it must end a port\'s width short of the back wall). Make the baffle smaller so the cabinet gets deeper, use a narrower port, or put the port on the back.');
-  return v;
-}
-
-/**
- * The speaker's front baffle for the diffraction model (1.50): its outside outline and where each slot's drivers sit on it, m from the
- * top-left, as the cut list places them (drivers moved by hand included). Null when the baffle fires at the floor.
- */
-export function speakerBaffle(p: Project): BaffleGeo | null {
-  const sp = p.speaker;
-  const bb = fitSpeaker(p);
-  const c = bb.cabinets[0]!;
-  if (c.facing === 'down') return null;
-  if (sp.driverAt?.length && !sp.slots.some((s) => isIso(s.design))) placeDrivers(c, sp.driverAt, bb.name, p.units, []);
-  const front = wallsWithHoles(c).find((w) => w.wall === 'front');
-  const layout = arrangementOf(sp.arrangement).layout;
-  const spots = (front?.holes ?? []).filter((h) => h.kind === 'driver' && h.dk !== undefined && h.dk < layout.length).map((h) => ({ slot: layout[h.dk!]!, x: h.cx, y: h.cy }));
-  return { outline: frontOutline(c), spots };
-}
-
 /** A cabinet's front baffle outline, outside, m from the top-left: a tower's narrows towards the top; a plan trapezoid's front is its wide end. */
-function frontOutline(c: Cabinet): [number, number][] {
+export function frontOutline(c: Cabinet): [number, number][] {
   const tg = c.taper;
   const w = tg ? tg.wideO : c.geometry.wO;
   const h = c.geometry.hO;
@@ -1733,40 +1289,6 @@ export function bandBaffles(p: Project): (BaffleGeo | null)[] {
     const spots = (front?.holes ?? []).filter((h) => h.kind === 'driver').map((h) => ({ slot: 0, x: h.cx, y: h.cy }));
     return spots.length ? { outline: frontOutline(c), spots } : null;
   });
-}
-
-/** The car subwoofer with its port sized for air speed (1.20): at the amplifier's power shared over the subs, 17 m/s and up to 30 where the tube does not fit the box. */
-function fitCar(p: Project): BandBuild {
-  const c = p.car;
-  const d = c.design;
-  if (d.type !== 'ported') return carBuild(p);
-  const power = c.ampPowerW / c.count;
-  const chamberL = d.volumeL / c.count;
-  const frontM = baffleDepthOf(c.build, p.shop.thicknessMm, d.layout.facing === 'down');
-  let des = d;
-  let grow = 1;
-  let v = carBuild(p);
-  if (d.portAuto) {
-    search: for (const g of FIT_GROW) {
-      for (const speed of g === 1 ? FIT_SPEEDS : [P.PORT_SPEED_MAX]) {
-        des = portForSpeed(d, power, speed, chamberL);
-        grow = g;
-        v = carBuild({ ...p, car: { ...c, design: des, build: { ...c.build, rd: c.build.rd * g } } });
-        if (portsFit(v, frontM) && (g === 1 || facesFit(v))) break search;
-      }
-    }
-    if (!(portsFit(v, frontM) && (grow === 1 || facesFit(v)))) {
-      grow = 1;
-      des = portForSpeed(d, power, P.PORT_SPEED_MAX, chamberL);
-      v = carBuild({ ...p, car: { ...c, design: des } });
-    }
-  }
-  const ps = portSpeedOf(des, power, chamberL)!;
-  v.notes = [`Subwoofer: port ${portLabel(des)}; ${speedText(ps, power, "the amplifier's power shared over the subs")}.`];
-  if (grow > 1 + 1e-9) v.notes.push(`Subwoofer: the port did not fit at ${P.PORT_SPEED_MAX} m/s, so the box is ${Math.round((grow - 1) * 100)} % deeper than its proportions (the air is the same; the tuning holds). Check it still fits the space.`);
-  const sw = speedWarning('Subwoofer', ps);
-  if (sw) v.warnings.push(sw);
-  return v;
 }
 
 /** A double baffle's outer layer: the hole a driver's frame sits in, its outside diameter plus this, m (1 mm all round). */

@@ -315,3 +315,16 @@ describe('port position', () => {
     expect(L.sanitizeLoudspeaker({}).portPos.place).toBe('below');
   });
 });
+
+describe('a passive slot shared by several drivers', () => {
+  it('each driver of the slot gets its own radiator hole and the BOM counts them', () => {
+    const arr = L.arrangementOf('wtw');
+    const k = arr.slots.findIndex((s) => s.count === 2);
+    expect(k).toBeGreaterThanOrEqual(0);
+    const b = B.computeBuild(project(speaker('wtw', (s) => (s.slots[k]!.design.type = 'passive')))).bands[0]!;
+    const pr = b.drivers.find((d) => d.name.startsWith('Passive radiator'))!;
+    expect(pr.qty).toBe(2);
+    const radiators = b.cabinets[0]!.cutouts.filter((h) => h.kind === 'driver').length - arr.slots.reduce((a, s) => a + s.count, 0) ;
+    expect(radiators).toBe(2);
+  });
+});

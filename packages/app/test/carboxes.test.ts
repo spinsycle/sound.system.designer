@@ -89,6 +89,7 @@ describe('carBandpassDefaults', () => {
 });
 
 describe('the car evaluator shares every volume among the subs', () => {
+it('the 8th-order build shares the inner chamber out too: count 2 with doubled air builds the same box as count 1', () => {    const one = car((x) => {      x.space = { ...NO_SPACE };      x.design = { ...x.design, ...C.carBandpassDefaults(x.design, 'bandpass8', 1) };    });    const two = car((x) => {      x.count = 2;      x.space = { ...NO_SPACE };      x.design = { ...one.design, volumeL: one.design.volumeL * 2, frontVolumeL: one.design.frontVolumeL * 2, bp8: { ...one.design.bp8, innerVolumeL: one.design.bp8.innerVolumeL * 2 } };    });    const a = build(one).cabinets[0]!.geometry;    const b = build(two).cabinets[0]!.geometry;    expect(b.dI).toBeCloseTo(a.dI, 6);    expect(b.hI).toBeCloseTo(a.hI, 6);  });
   it('count 2 with doubled air (rear, front and the 8th order\'s inner chamber) is count 1 per sub', () => {
     const one = car((x) => (x.design = { ...x.design, ...C.carBandpassDefaults(x.design, 'bandpass8', 1) }));
     const two = car((x) => {
