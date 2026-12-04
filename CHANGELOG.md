@@ -2,6 +2,10 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## Unreleased
+
+- Fix: the 3D view now follows a big change of size (loading a taller or smaller starting point cut the box off or left it tiny until the page was reopened). The orbit angle is kept; small edits and drags do not move the camera.
+
 ## 1.58.0 (2026-12-02)
 
 - Code health, no change in what the app does. `buildlist.ts` is cut from about 2,000 to about 1,500 lines: the home speaker's build and air-speed fit are now `speakerbuild.ts`, the car subwoofer's build and its front-speaker extras `carbuild.ts`; `buildlist.ts` re-exports their public functions, so no caller changed.

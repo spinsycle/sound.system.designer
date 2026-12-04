@@ -22,6 +22,8 @@ interface Rig {
   group: THREE.Group;
   /** The view the camera was last framed for; a new view frames again. */
   framed: string | null;
+  /** The largest side, m, the camera was last framed for. */
+  framedSize: number;
   /** The handle that drags the picked brace along the depth, or the picked port across its baffle. */
   tc: TransformControls;
 }
@@ -97,6 +99,9 @@ interface Look {
   frameKey: string;
   picked: Picked | null;
 }
+
+/** Whether the largest side changed enough since the last framing for the camera to follow: small edits and drags leave it alone. */
+export const sizeJumped = (framed: number, now: number): boolean => now > framed * 1.5 || now < framed / 1.5;
 
 function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clashes, hidden, frameKey, picked }: Look): void {
   rig.tc.detach();
@@ -358,13 +363,18 @@ function build(rig: Rig, layout: Layout3, { explode, transparent, speakers, clas
     rig.tc.showY = tag.what === 'driver' || (tag.what === 'port' && tag.ref.slide !== 'x');
     rig.tc.attach(pickedMesh);
   }
+  const r = Math.max(w, h, d, 0.3);
+  const target = new THREE.Vector3(centre.x, centre.y, -d / 2);
   if (rig.framed !== frameKey) {
-    const r = Math.max(w, h, d, 0.3);
     rig.camera.position.set(centre.x + r * 1.3, centre.y + r * 0.9, r * 1.9 + 0.2);
-    rig.controls.target.set(centre.x, centre.y, -d / 2);
-    rig.controls.update();
-    rig.framed = frameKey;
-  }
+  } else if (sizeJumped(rig.framedSize, r)) {
+    // a much bigger or smaller box in the same view (a starting point loaded): keep the orbit angle, scale the distance
+    rig.camera.position.sub(rig.controls.target).multiplyScalar(r / rig.framedSize).add(target);
+  } else return;
+  rig.controls.target.copy(target);
+  rig.controls.update();
+  rig.framed = frameKey;
+  rig.framedSize = r;
 }
 
 const NO_WALLS: ReadonlySet<Wall> = new Set();
@@ -452,7 +462,7 @@ export function Scene3D({
         if (tag && d.length() > 1e-6) moveOne.current?.({ band: tag.band, k: tag.ref.k, what: tag.what }, { x: d.x, y: d.y, z: d.z });
       }
     });
-    const r: Rig = { renderer, scene, camera, controls, group, framed: null, tc };
+    const r: Rig = { renderer, scene, camera, controls, group, framed: null, framedSize: 0, tc };
     rig.current = r;
 
     // a click that did not orbit picks the nearest wall under the pointer
