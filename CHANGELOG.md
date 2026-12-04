@@ -2,6 +2,12 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
+## 1.58.2 (2026-12-04)
+
+- Fix: **Compare box types** and **Find drivers for this box** scrolled sideways in the left column, hiding columns. The tables now fit.
+- Fix: on the **As built** charts the Design and Fitted curves were invisible (since 1.56). They are drawn now.
+- No physics, spec or project-file change.
+
 ## 1.58.1 (2026-12-04)
 
 - Fix: the 3D view now follows a big change of size (loading a taller or smaller starting point cut the box off or left it tiny until the page was reopened). The orbit angle is kept; small edits and drags do not move the camera.
