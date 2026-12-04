@@ -9,7 +9,7 @@ driver presets, or enter the Thiele-Small specifications of your actual drivers 
 or measure them with the Driver Probe rig, and use them throughout your enclosure and system designs.
 
 Windows desktop app (also runs in a browser).
-Version 1.44.0.
+Version 1.58.0.
 
 > **Disclaimer:** every number here is a calculated estimate from a simplified model, not a measurement of a real
 > loudspeaker. Use it to explore and compare designs, then check anything you build, or rely on for safety, against real
@@ -24,6 +24,18 @@ Version 1.44.0.
 
 **[Download the Windows installer](https://github.com/spinsycle/sound.system.designer/releases/latest)** (unsigned: if
 SmartScreen warns, choose More info, then Run anyway). The [User Guide (PDF)](docs/User-Guide.pdf) covers every page of the app.
+
+**New since 1.44:**
+
+- **Place it where you want it (1.45 to 1.49):** drivers, passive radiators and ports on any wall, dragged in the 3D view; a board
+  thickness per panel; thin flat stock down to 1/16 in; resize a box by dragging a face while it keeps its air.
+- **Closer to a real box (1.50 to 1.52):** baffle edge diffraction, directivity with polar maps, spin curves and a VituixCAD export,
+  voice-coil inductance, and port pipe resonances.
+- **Measurements (1.53, 1.56):** put measured FRD and ZMA files on a driver, and fit a finished box's measured impedance for its real
+  volume, tuning and leakage, with port advice (the **As built** tab).
+- **Room and ears (1.54, 1.55):** floor, wall and corner placement, a **Room** page with room modes and a sub position search, and a
+  **Listen** page that plays your own audio file through your designs.
+- **WinISD export (1.57):** project and driver files.
 
 - **Boxes and horns:** sealed, ported, passive-radiator, band-pass and horn-loaded boxes (front-loaded horns and rear-loaded scoops;
   exponential, hyperbolic, tractrix and conical flares), transmission lines, and, new in 1.9, the **6th-order band-pass** (a
@@ -181,6 +193,14 @@ More, by topic:
 | --- | --- |
 | ![Crossover plots](docs/screenshots/crossover.png) | ![Crossover schematic](docs/screenshots/crossover-schematic.png) |
 
+| Room: modes and sub positions | Listen |
+| --- | --- |
+| ![Room](docs/screenshots/room.png) | ![Listen](docs/screenshots/listen.png) |
+
+| Directivity | Measured driver on a box |
+| --- | --- |
+| ![Directivity](docs/screenshots/directivity.png) | ![Measured](docs/screenshots/measured-driver.png) |
+
 | Compare box types | Tapered tower |
 | --- | --- |
 | ![Compare box types](docs/screenshots/compare-box-types.png) | ![Tapered tower](docs/screenshots/tapered-tower.png) |
@@ -200,7 +220,7 @@ Every box type has its own screenshots in [docs/box-types.md](docs/box-types.md)
 
 ## Install
 
-Run `Sound System Designer_1.44.0_x64-setup.exe` (a per-user installer: no administrator rights, adds a Start menu entry
+Run `Sound System Designer_1.58.0_x64-setup.exe` (a per-user installer: no administrator rights, adds a Start menu entry
 and a desktop shortcut, and an uninstaller in Settings, Apps). It is not code-signed, so Windows SmartScreen will warn on
 the first run: choose More info, Run anyway. It needs the Microsoft WebView2 runtime, which Windows 11 includes.
 
@@ -261,8 +281,8 @@ Limits compared with the desktop app:
 - The sheet layout is a simple heuristic, not an optimal nesting.
 - The Brief model is not deterministic and sometimes gives a poor or refused design; the warnings column is the
   calculators judging it.
-- Home speakers use an ideal crossover (the Crossover page has the parts), on-axis response only (no vertical lobing between the
-  drivers of an MTM, no tweeter beaming or edge diffraction), and build a ported slot with front ports. A project saved by
+- Home speakers use an ideal crossover (the Crossover page has the parts), directivity is a piston-on-a-baffle estimate (no cabinet depth, no
+  cone breakup unless measured), and build a ported slot with front ports. A project saved by
   1.2 does not open in 1.1 (the file version is 2); 1.1 files open in 1.2.
 - Car audio: the cabin gain is a generic rule of thumb per vehicle type, not a measurement of any car; the sub's limits
   are for a steady sine (an amplifier matched to them looks small beside the driver's rating); the front speakers sit in a
