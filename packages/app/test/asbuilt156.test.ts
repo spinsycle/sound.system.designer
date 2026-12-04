@@ -1,4 +1,5 @@
 // 1.56: the As built readout: fitted numbers against the design, the port advice, the leak flag, and putting the fit into the design.
+import { readFileSync } from 'node:fs';
 import * as P from '@soundsystemdesigner/physics';
 import { describe, expect, it } from 'vitest';
 import { asBuilt, asBuiltKindOf } from '../src/asbuilt';
@@ -142,5 +143,12 @@ describe('the file (1.56)', () => {
     const few = { kind: 'zma' as const, freqHz: [500, 600, 700, 800, 900], mag: [8, 8, 8, 8, 8], phaseDeg: null };
     expect(asBuilt(d, few).ok).toBe(false);
     expect(asBuilt(d, { kind: 'frd', freqHz: grid, mag: grid.map(() => 90), phaseDeg: null }).ok).toBe(false);
+  });
+});
+
+describe('the As built charts (1.56)', () => {
+  it('the design and fitted curves have a line colour, or they are drawn invisible', () => {
+    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+    for (const label of ['Design', 'Fitted']) expect(css).toMatch(new RegExp(`\\.overlay-${label}\\s*\\{[^}]*stroke:`));
   });
 });

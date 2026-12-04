@@ -197,6 +197,10 @@ More, by topic:
 | --- | --- |
 | ![Room](docs/screenshots/room.png) | ![Listen](docs/screenshots/listen.png) |
 
+| As built: the finished box against the design |
+| --- |
+| ![As built](docs/screenshots/as-built.png) |
+
 | Directivity | Measured driver on a box |
 | --- | --- |
 | ![Directivity](docs/screenshots/directivity.png) | ![Measured](docs/screenshots/measured-driver.png) |

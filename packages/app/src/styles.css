@@ -469,6 +469,10 @@ th {
   stroke: var(--bin);
 }
 
+/* As built: the design and the fitted model beside the measurement */
+.overlay-Design { stroke: #9ccf7a; }
+.overlay-Fitted { stroke: #d9a6e0; }
+
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -1066,6 +1070,32 @@ td.left.note-cell {
   color: var(--fav);
 }
 
+/* the 400 px left column: tighter cells and shrinkable plots, so nothing is scrolled out of sight */
+.dp-left .comparetable th,
+.dp-left .comparetable td {
+  padding-left: 3px;
+  font-size: 11.5px;
+}
+.dp-left .comparetable button {
+  padding: 1px 2px;
+  font-size: 11px;
+}
+/* twelve columns: the finder gives up some side padding as well */
+.dp-left .driverfinder {
+  padding-inline: 4px;
+}
+.dp-left .driverranking th,
+.dp-left .driverranking td {
+  padding-left: 2px;
+  font-size: 11px;
+}
+.dp-left .driverranking button {
+  padding: 1px 2px;
+  font-size: 11px;
+}
+.dp-left .comparepanel .charts {
+  grid-template-columns: minmax(0, 1fr);
+}
 .comparetable td.best {
   color: var(--fav);
 }
