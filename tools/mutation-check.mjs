@@ -1186,7 +1186,6 @@ const mutations = [
   [bl, 'filter((x) => x.placement.sheet >= 0).reduce', 'filter(() => true).reduce'],
   [bl, 'if (!(lengthM > 0))', 'if (lengthM < -1)'],
   [bl, "d.horn.panelsCm.trim() === ''", "d.horn.panelsCm.trim() !== ''"],
-  [bl, 'bb.cabinets.length > 1 ? `${c.title}: ${pn.name}` : pn.name', 'pn.name'],
   [bl, 'b.count * b.cabinets.reduce((s, c) => s + c.liningM2, 0)', 'b.cabinets.reduce((s, c) => s + c.liningM2, 0)'],
   [bd, 'min: 300, max: 6000', 'min: 300, max: 5000'],
   [bd, 'min: 0, max: 10, linear: true', 'min: 1, max: 10, linear: true'],

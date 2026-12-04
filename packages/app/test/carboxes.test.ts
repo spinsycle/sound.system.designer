@@ -56,7 +56,7 @@ describe('passiveDefaults', () => {
 describe('carBandpassDefaults', () => {
   it('a 6th-order start for one sub is the helper result for the car passband (30 to 60 Hz), with ports that fit', () => {
     const d = { ...base, ...C.carBandpassDefaults(base, 'bandpass6', 1) } as M.Design;
-    const a = P.bandpass6Design(M.driverOf(base), C.CAR_BANDPASS_PASSBAND.loHz, C.CAR_BANDPASS_PASSBAND.hiHz, 7);
+    const a = P.bandpass6Design(M.driverOf(base), 30, 60, 7);
     expect(d.type).toBe('bandpass6');
     expect(d.volumeL).toBeCloseTo(a.rearL, 1);
     expect(d.frontVolumeL).toBeCloseTo(a.frontL, 1);
