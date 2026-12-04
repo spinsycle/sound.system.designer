@@ -2,7 +2,7 @@
 
 Each release is tagged `good-<date>-v<version>` in this repository.
 
-## Unreleased
+## 1.58.1 (2026-12-04)
 
 - Fix: the 3D view now follows a big change of size (loading a taller or smaller starting point cut the box off or left it tiny until the page was reopened). The orbit angle is kept; small edits and drags do not move the camera.
 
